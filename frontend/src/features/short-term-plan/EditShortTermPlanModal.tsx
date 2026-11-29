@@ -59,19 +59,19 @@ export function EditShortTermPlanModal({
       setConfigId(plan.configuration_id || "none");
       setStartDate(plan.start_date || "");
       setEndDate(plan.end_date || "");
-      setDurationDays(plan.duration_days || 100);
+      setDurationDays(plan.duration_days || 90);
       setStatus(plan.status || "active");
     }
   }, [isOpen, plan]);
 
   if (!plan) return null;
 
-  // Auto-sync duration and dates
+  // Auto-sync duration and dates with inclusive day math
   const handleStartDateChange = (newStart: string) => {
     setStartDate(newStart);
     if (newStart && durationDays > 0) {
       const d = new Date(newStart);
-      d.setDate(d.getDate() + Number(durationDays));
+      d.setDate(d.getDate() + (Number(durationDays) - 1));
       setEndDate(d.toISOString().split("T")[0]);
     }
   };
@@ -80,7 +80,7 @@ export function EditShortTermPlanModal({
     setEndDate(newEnd);
     if (startDate && newEnd) {
       const diffMs = new Date(newEnd).getTime() - new Date(startDate).getTime();
-      const diff = Math.round(diffMs / 86400000);
+      const diff = Math.round(diffMs / 86400000) + 1;
       if (diff > 0) {
         setDurationDays(diff);
       }
@@ -91,7 +91,7 @@ export function EditShortTermPlanModal({
     setDurationDays(days);
     if (startDate && days > 0) {
       const d = new Date(startDate);
-      d.setDate(d.getDate() + Number(days));
+      d.setDate(d.getDate() + (Number(days) - 1));
       setEndDate(d.toISOString().split("T")[0]);
     }
   };

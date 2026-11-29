@@ -158,7 +158,7 @@ export function ShortTermPlanView() {
     calendar_system: "EC" as CalendarSystem,
     start_date: "2026-11-10",
     end_date: "2027-02-07",
-    duration_days: 100,
+    duration_days: 90,
     duration_months: 3,
     default_frequency: "weekly" as ShortTermFrequency,
   });
@@ -987,10 +987,18 @@ export function ShortTermPlanView() {
                   value={planForm.configuration_id}
                   onValueChange={(v) => {
                     const matched = configs.find((c) => c.configuration_id === v);
+                    const days = matched?.duration_days || planForm.duration_days;
+                    let newEnd = planForm.end_date;
+                    if (planForm.start_date && days > 0) {
+                      const d = new Date(planForm.start_date);
+                      d.setDate(d.getDate() + (days - 1));
+                      newEnd = d.toISOString().split("T")[0];
+                    }
                     setPlanForm({
                       ...planForm,
                       configuration_id: v,
-                      duration_days: matched?.duration_days || planForm.duration_days,
+                      duration_days: days,
+                      end_date: newEnd,
                     });
                   }}
                 >
@@ -1019,7 +1027,7 @@ export function ShortTermPlanView() {
                     let newEnd = planForm.end_date;
                     if (planForm.start_date && days > 0) {
                       const d = new Date(planForm.start_date);
-                      d.setDate(d.getDate() + days);
+                      d.setDate(d.getDate() + (days - 1));
                       newEnd = d.toISOString().split("T")[0];
                     }
                     setPlanForm({
@@ -1052,7 +1060,7 @@ export function ShortTermPlanView() {
                     let newEnd = planForm.end_date;
                     if (d && planForm.duration_days > 0) {
                       const dt = new Date(d);
-                      dt.setDate(dt.getDate() + Number(planForm.duration_days));
+                      dt.setDate(dt.getDate() + (Number(planForm.duration_days) - 1));
                       newEnd = dt.toISOString().split("T")[0];
                     }
                     setPlanForm({ ...planForm, start_date: d, end_date: newEnd });
@@ -1068,7 +1076,7 @@ export function ShortTermPlanView() {
                     let newDays = planForm.duration_days;
                     if (planForm.start_date && d) {
                       const diffMs = new Date(d).getTime() - new Date(planForm.start_date).getTime();
-                      const days = Math.round(diffMs / 86400000);
+                      const days = Math.round(diffMs / 86400000) + 1;
                       if (days > 0 && days <= 365) {
                         newDays = days;
                       }

@@ -177,14 +177,14 @@ class ShortTermPlanService {
       throw Object.assign(new Error("start_date must be before end_date"), { status: 400 });
     }
 
-    const durationDays = Number(data.duration_days) || (Number(data.duration_months) ? Number(data.duration_months) * 30 : 100);
-    if (durationDays > 365) {
-      throw Object.assign(new Error("Short-term plan duration must be less than or equal to 1 year (365 days)"), { status: 400 });
-    }
     const diffMs = new Date(endDate).getTime() - new Date(startDate).getTime();
-    const actualDays = Math.round(diffMs / 86400000);
+    const actualDays = Math.round(diffMs / 86400000) + 1;
     if (actualDays > 366) {
       throw Object.assign(new Error("The difference between start_date and end_date cannot exceed 1 year"), { status: 400 });
+    }
+    const durationDays = Number(data.duration_days) || actualDays || (Number(data.duration_months) ? Number(data.duration_months) * 30 : 90);
+    if (durationDays > 365) {
+      throw Object.assign(new Error("Short-term plan duration must be less than or equal to 1 year (365 days)"), { status: 400 });
     }
 
     let configId = data.configuration_id || null;
@@ -234,7 +234,7 @@ class ShortTermPlanService {
       updates.start_date = startDate;
       updates.end_date = endDate;
       const diffMs = new Date(endDate).getTime() - new Date(startDate).getTime();
-      const actualDays = Math.round(diffMs / 86400000);
+      const actualDays = Math.round(diffMs / 86400000) + 1;
       updates.duration_days = Number(data.duration_days) || actualDays;
       updates.duration_months = Math.max(1, Math.round(updates.duration_days / 30));
     } else if (data.duration_days !== undefined) {
