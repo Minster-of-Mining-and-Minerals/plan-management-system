@@ -2,17 +2,24 @@
 
 import React, { useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { RegionalNationalPlansTab } from "./RegionalNationalPlansTab";
 import { RegionalNationalDashboardTab } from "./RegionalNationalDashboardTab";
 import { RegionalAssignedRequirementsTab } from "./RegionalAssignedRequirementsTab";
 import { RegionalPublicationHistoryTab } from "./RegionalPublicationHistoryTab";
-import { BarChart3, Globe, Layers, History, ShieldCheck } from "lucide-react";
+import { BarChart3, Layers, History, ShieldCheck, ListTree } from "lucide-react";
+import type { NationalReportingPlan } from "@/redux/types/nationalReporting";
 
 interface Props {
   regionId: string;
 }
 
 export function RegionalNationalReportingView({ regionId }: Props) {
-  const [activeTab, setActiveTab] = useState("dashboard");
+  const [activeTab, setActiveTab] = useState("plans");
+  const [selectedPlan, setSelectedPlan] = useState<NationalReportingPlan | null>(null);
+
+  const handleSelectPlan = (plan: NationalReportingPlan) => {
+    setSelectedPlan(plan);
+  };
 
   return (
     <div className="space-y-6">
@@ -27,7 +34,7 @@ export function RegionalNationalReportingView({ regionId }: Props) {
             National Reporting Mandates
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-            Prepare potential mappings with regional plan nodes, confirm reporting periods, and transmit validated achievements to the Federal National Gateway.
+            Select a master national plan container, review mandated KPIs, and transmit validated regional achievements to the Federal National Gateway.
           </p>
         </div>
       </div>
@@ -35,26 +42,51 @@ export function RegionalNationalReportingView({ regionId }: Props) {
       {/* Navigation Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
         <TabsList>
-          <TabsTrigger value="dashboard">
+          <TabsTrigger value="plans" className="gap-1.5">
+            <ListTree className="h-4 w-4" />
+            Plan Drafts & Containers
+          </TabsTrigger>
+          <TabsTrigger value="dashboard" className="gap-1.5">
             <BarChart3 className="h-4 w-4" />
-            National Reporting Dashboard
+            National Dashboard
           </TabsTrigger>
-          <TabsTrigger value="assigned">
+          <TabsTrigger value="assigned" className="gap-1.5">
             <Layers className="h-4 w-4" />
-            Assigned Indicators & Mappings
+            Assigned KPIs & Mappings
           </TabsTrigger>
-          <TabsTrigger value="history">
+          <TabsTrigger value="history" className="gap-1.5">
             <History className="h-4 w-4" />
             Publication Receipts & History
           </TabsTrigger>
         </TabsList>
+
+        <TabsContent value="plans" className="space-y-6 outline-none">
+          {!selectedPlan ? (
+            <RegionalNationalPlansTab
+              regionId={regionId}
+              onSelectPlan={handleSelectPlan}
+            />
+          ) : (
+            <RegionalAssignedRequirementsTab
+              regionId={regionId}
+              planId={selectedPlan.plan_id}
+              activePlan={selectedPlan}
+              onBackToPlans={() => setSelectedPlan(null)}
+            />
+          )}
+        </TabsContent>
 
         <TabsContent value="dashboard" className="space-y-6 outline-none">
           <RegionalNationalDashboardTab regionId={regionId} />
         </TabsContent>
 
         <TabsContent value="assigned" className="space-y-6 outline-none">
-          <RegionalAssignedRequirementsTab regionId={regionId} />
+          <RegionalAssignedRequirementsTab
+            regionId={regionId}
+            planId={selectedPlan?.plan_id}
+            activePlan={selectedPlan}
+            onBackToPlans={selectedPlan ? () => setSelectedPlan(null) : undefined}
+          />
         </TabsContent>
 
         <TabsContent value="history" className="space-y-6 outline-none">
@@ -64,4 +96,3 @@ export function RegionalNationalReportingView({ regionId }: Props) {
     </div>
   );
 }
-

@@ -277,14 +277,47 @@ class RegionalNationalReportingService {
   /**
    * List active national reporting plans for regional selection & scoped reporting
    */
-  async listActiveNationalPlansForRegion() {
-    return db.NationalReportingPlan
-      ? db.NationalReportingPlan.findAll({
-          where: { is_active: true },
-          attributes: ["plan_id", "title", "start_date", "end_date", "calendar_system", "status"],
-          order: [["created_at", "DESC"]],
-        })
-      : [];
+  async listActiveNationalPlansForRegion(regionId = null) {
+    if (!db.NationalReportingPlan) return [];
+
+    const include = [
+      {
+        model: NationalReportingRequirement,
+        as: "requirements",
+        attributes: ["requirement_id", "code", "title", "expected_unit", "frequency", "is_active"],
+      },
+    ];
+
+    if (regionId) {
+      include[0].include = [
+        {
+          model: NationalReportingAssignment,
+          as: "assignments",
+          where: { region_id: regionId, status: "active" },
+          attributes: ["assignment_id", "region_id", "status", "annual_target"],
+        },
+      ];
+    }
+
+    const plans = await db.NationalReportingPlan.findAll({
+      where: { is_active: true },
+      include,
+      order: [["created_at", "DESC"]],
+    });
+
+    return plans.map((p) => {
+      const plan = p.toJSON();
+      const reqs = plan.requirements || [];
+      const assignedCount = regionId
+        ? reqs.filter((r) => r.assignments && r.assignments.length > 0).length
+        : reqs.length;
+
+      return {
+        ...plan,
+        total_kpis: reqs.length,
+        total_assigned_kpis: assignedCount,
+      };
+    });
   }
 
   /**
@@ -364,7 +397,7 @@ class RegionalNationalReportingService {
         {
           model: db.RegionalStructure,
           as: "regionalStructure",
-          attributes: ["regional_structure_id", "name", "code", "level"],
+          attributes: ["regional_structure_id", "name", "level"],
           required: false,
         },
       ],
@@ -2075,7 +2108,7 @@ class RegionalNationalReportingService {
         {
           model: db.RegionalStructure,
           as: "regionalStructure",
-          attributes: ["regional_structure_id", "name", "code", "level"],
+          attributes: ["regional_structure_id", "name", "level"],
         },
       ],
     });

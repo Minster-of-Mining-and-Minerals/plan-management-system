@@ -114,11 +114,21 @@ export const nationalReportingApi = baseApi.injectEndpoints({
     }),
 
     getRegionalNationalPlans: builder.query<
-      Array<{ plan_id: string; title: string; start_date: string; end_date: string; calendar_system: string; status: string }>,
-      void
+      NationalReportingPlan[],
+      { regionId?: string } | void
     >({
-      query: () => "/regional/national-reporting/plans",
+      query: (params) => ({
+        url: "/regional/national-reporting/plans",
+        params: params || {},
+      }),
       transformResponse: (res: any) => res.data || [],
+      providesTags: (result) =>
+        result
+          ? [
+              ...result.map(({ plan_id }) => ({ type: "NationalPlan" as const, id: plan_id })),
+              { type: "NationalPlan", id: "REGIONAL_LIST" },
+            ]
+          : [{ type: "NationalPlan", id: "REGIONAL_LIST" }],
     }),
 
     // ================= Federal Endpoints =================
@@ -406,9 +416,12 @@ export const nationalReportingApi = baseApi.injectEndpoints({
     // ================= Regional Endpoints =================
     getRegionalAssignedRequirements: builder.query<
       NationalReportingAssignment[],
-      { regionId: string }
+      { regionId: string; plan_id?: string }
     >({
-      query: ({ regionId }) => `/regional/national-reporting/${regionId}/requirements`,
+      query: ({ regionId, plan_id }) => ({
+        url: `/regional/national-reporting/${regionId}/requirements`,
+        params: plan_id ? { plan_id } : {},
+      }),
       transformResponse: (res: any) => res.data || [],
       providesTags: (_res, _err, { regionId }) => [
         { type: "NationalAssignment", id: `REGIONAL_${regionId}` },

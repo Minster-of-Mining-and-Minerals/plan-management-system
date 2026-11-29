@@ -10,6 +10,7 @@ import {
 import {
   NationalReportingAssignment,
   ReportingPeriod,
+  NationalReportingPlan,
 } from "@/redux/types/nationalReporting";
 import { RegionalKpiDetailView } from "./RegionalKpiDetailView";
 import { RegionalDelegateNationalKpiModal } from "./RegionalDelegateNationalKpiModal";
@@ -36,23 +37,37 @@ import {
   FolderOpen,
   Building2,
   Share2,
+  ArrowLeft,
 } from "lucide-react";
 
 interface Props {
   regionId: string;
+  planId?: string;
+  activePlan?: NationalReportingPlan | null;
+  onBackToPlans?: () => void;
 }
 
-export function RegionalAssignedRequirementsTab({ regionId }: Props) {
+export function RegionalAssignedRequirementsTab({
+  regionId,
+  planId,
+  activePlan,
+  onBackToPlans,
+}: Props) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const searchQuery = (searchParams.get("search") || "").toLowerCase().trim();
+
+  const effectivePlanId = planId || activePlan?.plan_id;
 
   const {
     data: assignments = [],
     isLoading,
     isError,
     refetch,
-  } = useGetRegionalAssignedRequirementsQuery({ regionId });
+  } = useGetRegionalAssignedRequirementsQuery({
+    regionId,
+    ...(effectivePlanId ? { plan_id: effectivePlanId } : {}),
+  });
 
   const { data: customCategories = [] } = useGetNationalCategoriesQuery();
 
@@ -569,6 +584,52 @@ export function RegionalAssignedRequirementsTab({ regionId }: Props) {
 
   return (
     <div className="space-y-6">
+      {/* Master Container Plan Breadcrumb & Back Navigation */}
+      {onBackToPlans && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-xl shadow-xs">
+          <div className="flex items-center gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onBackToPlans}
+              className="h-8 gap-1.5 text-xs bg-white dark:bg-slate-900 border-emerald-300 dark:border-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-900/40 text-emerald-800 dark:text-emerald-200"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              <span>Back to Plans</span>
+            </Button>
+            <div className="min-w-0">
+              <div className="text-[11px] font-semibold tracking-wider uppercase text-emerald-700 dark:text-emerald-400 flex items-center gap-2">
+                <span>Master Plan Container</span>
+                <span className="text-slate-300 dark:text-slate-700">•</span>
+                <Badge variant="outline" className="text-[10px] py-0 px-1.5 font-mono bg-white dark:bg-slate-900 border-emerald-300 text-emerald-800 dark:text-emerald-300">
+                  {activePlan?.calendar_system || "EC"} Calendar
+                </Badge>
+              </div>
+              <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 truncate">
+                {activePlan?.title || "2019 BUDGET YEAR SUMMARY REGIONAL PLAN"}
+              </h2>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="text-xs text-slate-600 dark:text-slate-400 font-mono bg-white/80 dark:bg-slate-900/80 px-2.5 py-1 rounded-md border border-emerald-100 dark:border-emerald-900">
+              {activePlan?.start_date} to {activePlan?.end_date}
+            </div>
+            {activePlan?.status && (
+              <Badge
+                className={`capitalize text-xs ${
+                  activePlan.status === "active"
+                    ? "bg-emerald-600 hover:bg-emerald-700 text-white"
+                    : "bg-slate-500 text-white"
+                }`}
+              >
+                {activePlan.status}
+              </Badge>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Mutually Exclusive Reporting Policy Banner */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {/* Form-Based Reporting Banner (Default) */}

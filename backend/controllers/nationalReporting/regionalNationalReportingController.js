@@ -295,7 +295,8 @@ async function delegateRegionalAssignment(req, res) {
 
 async function listNationalPlans(req, res) {
   try {
-    const plans = await regionalNationalReportingService.listActiveNationalPlansForRegion();
+    const regionId = req.params.regionId || req.query.regionId || req.user?.region_id || null;
+    const plans = await regionalNationalReportingService.listActiveNationalPlansForRegion(regionId);
     return res.status(200).json({ success: true, data: plans });
   } catch (error) {
     console.error("Error listing regional national plans:", error);
