@@ -15,6 +15,11 @@ module.exports = (sequelize, DataTypes) => {
         as: "publishedRecords",
       });
 
+      NationalReportingRequirement.belongsTo(models.NationalReportingPlan, {
+        foreignKey: "plan_id",
+        as: "plan",
+      });
+
       NationalReportingRequirement.belongsTo(models.User, {
         foreignKey: "created_by",
         as: "creator",
@@ -33,6 +38,10 @@ module.exports = (sequelize, DataTypes) => {
         type: DataTypes.UUID,
         defaultValue: DataTypes.UUIDV4,
         primaryKey: true,
+      },
+      plan_id: {
+        type: DataTypes.UUID,
+        allowNull: true,
       },
       code: {
         type: DataTypes.STRING(60),

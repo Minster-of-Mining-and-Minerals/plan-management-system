@@ -275,9 +275,27 @@ async function notifyNationalReportSubmission({
  */
 class RegionalNationalReportingService {
   /**
+   * List active national reporting plans for regional selection & scoped reporting
+   */
+  async listActiveNationalPlansForRegion() {
+    return db.NationalReportingPlan
+      ? db.NationalReportingPlan.findAll({
+          where: { is_active: true },
+          attributes: ["plan_id", "title", "start_date", "end_date", "calendar_system", "status"],
+          order: [["created_at", "DESC"]],
+        })
+      : [];
+  }
+
+  /**
    * List all assigned national requirements for a specific region with current status
    */
   async listAssignedRequirementsForRegion(regionId, filters = {}) {
+    const reqWhere = { is_active: true };
+    if (filters.plan_id && filters.plan_id !== "all") {
+      reqWhere.plan_id = filters.plan_id;
+    }
+
     const assignments = await NationalReportingAssignment.findAll({
       where: {
         region_id: regionId,
@@ -287,7 +305,7 @@ class RegionalNationalReportingService {
         {
           model: NationalReportingRequirement,
           as: "requirement",
-          where: { is_active: true },
+          where: reqWhere,
         },
         {
           model: RegionalRequirementMapping,

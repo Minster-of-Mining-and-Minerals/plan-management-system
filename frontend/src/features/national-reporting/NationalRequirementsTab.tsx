@@ -55,6 +55,7 @@ import {
   ChevronsUpDown,
   FolderOpen,
   CheckCircle2,
+  ArrowLeft,
 } from "lucide-react";
 import { toast } from "sonner";
 import { NationalUnitConfigTab } from "./NationalUnitConfigTab";
@@ -67,9 +68,17 @@ import { CalendarSystemSelector } from "@/components/ui/calendar-system-selector
 import { DualCalendarDatePicker } from "@/components/ui/dual-calendar-date-picker";
 import { CalendarDateDisplay } from "@/components/ui/calendar-date-display";
 import type { CalendarSystem } from "@/utils/calendarUtils";
+import type { NationalReportingPlan } from "@/redux/types/nationalReporting";
 
-export function NationalRequirementsTab() {
+interface NationalRequirementsTabProps {
+  planId?: string;
+  activePlan?: NationalReportingPlan | null;
+  onBackToPlans?: () => void;
+}
+
+export function NationalRequirementsTab({ planId, activePlan, onBackToPlans }: NationalRequirementsTabProps = {}) {
   const searchParams = useSearchParams();
+  const urlPlanId = searchParams.get("planId") || planId || activePlan?.plan_id;
   const searchQuery = searchParams.get("search") || "";
 
   const [categoryFilter, setCategoryFilter] = useState("all");
@@ -84,13 +93,13 @@ export function NationalRequirementsTab() {
   // Category Collapsible State
   const [collapsedCategories, setCollapsedCategories] = useState<Record<string, boolean>>({});
 
-  // Queries
+  // Queries (filtered by plan_id if provided)
   const {
     data: requirements = [],
     isLoading,
     isError,
     refetch,
-  } = useGetNationalRequirementsQuery({});
+  } = useGetNationalRequirementsQuery(urlPlanId ? { plan_id: urlPlanId } : {});
 
   const { data: unitsCatalog = {} } = useGetNationalUnitsCatalogQuery();
   const { data: customCategories = [] } = useGetNationalCategoriesQuery();
@@ -160,8 +169,8 @@ export function NationalRequirementsTab() {
   const [assignNotes, setAssignNotes] = useState("");
 
   const handleOpenCreate = () => {
-    const defaultStart = `${new Date().getFullYear()}-07-01`;
-    const defaultEnd = calculateAnnualEndDate(defaultStart);
+    const defaultStart = activePlan?.start_date || `${new Date().getFullYear()}-07-01`;
+    const defaultEnd = activePlan?.end_date || calculateAnnualEndDate(defaultStart);
     setFormData({
       code: "",
       title: "",
@@ -175,7 +184,7 @@ export function NationalRequirementsTab() {
       requires_evidence: false,
       effective_start_date: defaultStart,
       effective_end_date: defaultEnd,
-      calendar_system: "GC",
+      calendar_system: (activePlan?.calendar_system as CalendarSystem) || "EC",
       is_active: true,
     });
     setEditingReq(null);
@@ -198,21 +207,21 @@ export function NationalRequirementsTab() {
       requires_numeric: req.requires_numeric,
       requires_narrative: req.requires_narrative,
       requires_evidence: req.requires_evidence,
-      effective_start_date: req.effective_start_date || "",
-      effective_end_date: req.effective_end_date || "",
-      calendar_system: (req.calendar_system as CalendarSystem) || "GC",
+      effective_start_date: req.effective_start_date || activePlan?.start_date || "",
+      effective_end_date: req.effective_end_date || activePlan?.end_date || "",
+      calendar_system: (req.calendar_system as CalendarSystem) || (activePlan?.calendar_system as CalendarSystem) || "EC",
       is_active: req.is_active,
     });
     setIsCreateOpen(true);
   };
 
   const previewPeriods =
-    formData.effective_start_date && formData.effective_end_date
+    (formData.effective_start_date || activePlan?.start_date) && (formData.effective_end_date || activePlan?.end_date)
       ? generateReportingPeriods(
-          formData.effective_start_date,
-          formData.effective_end_date,
+          formData.effective_start_date || activePlan?.start_date || "",
+          formData.effective_end_date || activePlan?.end_date || "",
           formData.frequency,
-          formData.calendar_system
+          formData.calendar_system || activePlan?.calendar_system || "EC"
         )
       : [];
 
@@ -223,10 +232,15 @@ export function NationalRequirementsTab() {
       return;
     }
 
-    if (formData.effective_start_date && formData.effective_end_date) {
+    const effectivePlanId = urlPlanId || activePlan?.plan_id || editingReq?.plan_id;
+    const effectiveStart = activePlan?.start_date || formData.effective_start_date;
+    const effectiveEnd = activePlan?.end_date || formData.effective_end_date;
+    const effectiveCal = activePlan?.calendar_system || formData.calendar_system || "EC";
+
+    if (effectiveStart && effectiveEnd) {
       const check = validateAnnualDateRange(
-        formData.effective_start_date,
-        formData.effective_end_date
+        effectiveStart,
+        effectiveEnd
       );
       if (!check.valid) {
         toast.error(check.message);
@@ -234,14 +248,16 @@ export function NationalRequirementsTab() {
       }
     }
 
-    const payload = {
+    const payload: any = {
       ...formData,
+      plan_id: effectivePlanId,
       code: formData.code.trim().toUpperCase(),
       title: formData.title.trim(),
       description: formData.description?.trim() || null,
       expected_unit: formData.expected_unit?.trim(),
-      effective_start_date: formData.effective_start_date ? formData.effective_start_date : null,
-      effective_end_date: formData.effective_end_date ? formData.effective_end_date : null,
+      effective_start_date: effectiveStart || null,
+      effective_end_date: effectiveEnd || null,
+      calendar_system: effectiveCal,
     };
 
     try {
@@ -648,6 +664,54 @@ export function NationalRequirementsTab() {
 
   return (
     <div className="space-y-4">
+      {/* Parent Plan Breadcrumb / Back Navigation */}
+      {onBackToPlans && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-xl shadow-xs">
+          <div className="flex items-center gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onBackToPlans}
+              className="h-8 gap-1.5 text-xs bg-white dark:bg-slate-900 border-emerald-300 dark:border-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-900/40 text-emerald-800 dark:text-emerald-200"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              <span>Back to Plans</span>
+            </Button>
+            <div className="min-w-0">
+              <div className="text-[11px] font-semibold tracking-wider uppercase text-emerald-700 dark:text-emerald-400 flex items-center gap-2">
+                <span>Master Plan Container</span>
+                <span className="text-slate-300 dark:text-slate-700">•</span>
+                <Badge variant="outline" className="text-[10px] py-0 px-1.5 font-mono bg-white dark:bg-slate-900 border-emerald-300 text-emerald-800 dark:text-emerald-300">
+                  {activePlan?.calendar_system || "EC"} Calendar
+                </Badge>
+              </div>
+              <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 truncate">
+                {activePlan?.title || "2019 BUDGET YEAR SUMMARY REGIONAL PLAN"}
+              </h2>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="text-xs text-slate-600 dark:text-slate-400 font-mono bg-white/80 dark:bg-slate-900/80 px-2.5 py-1 rounded-md border border-emerald-100 dark:border-emerald-900">
+              {activePlan?.start_date} to {activePlan?.end_date}
+            </div>
+            {activePlan?.status && (
+              <Badge
+                className={`capitalize text-xs ${
+                  activePlan.status === "active"
+                    ? "bg-emerald-600 hover:bg-emerald-700 text-white"
+                    : activePlan.status === "review"
+                    ? "bg-amber-500 hover:bg-amber-600 text-white"
+                    : "bg-slate-500 text-white"
+                }`}
+              >
+                {activePlan.status}
+              </Badge>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Sub-Tabs for KPI Catalog vs Unit Configuration */}
       <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
         <Button
@@ -983,80 +1047,51 @@ export function NationalRequirementsTab() {
               </div>
             </div>
 
-            {/* Annual Reporting Period Configuration */}
-            <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3">
-              <div className="flex items-center gap-2">
-                <Calendar className="h-4 w-4 text-emerald-600" />
-                <span className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                  Annual Reporting Cycle & Date Selection
-                </span>
-              </div>
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pt-1 pb-1">
-                <p className="text-xs text-slate-500">
-                  Configure the calendar system and annual start/end dates. Periods are derived continuously across this annual range.
-                </p>
-                <CalendarSystemSelector
-                  value={formData.calendar_system}
-                  onChange={(cal) => {
-                    const autoEnd = formData.effective_start_date
-                      ? calculateAnnualEndDate(formData.effective_start_date, cal)
-                      : formData.effective_end_date;
-                    setFormData({
-                      ...formData,
-                      calendar_system: cal,
-                      effective_end_date: autoEnd || formData.effective_end_date,
-                    });
-                  }}
-                  size="sm"
-                />
+            {/* Inherited Annual Reporting Period from Master Plan */}
+            <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Calendar className="h-4 w-4 text-emerald-600" />
+                  <span className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                    Annual Reporting Timeline
+                  </span>
+                </div>
+                <Badge variant="outline" className="text-xs bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200">
+                  Inherited from Plan ({activePlan?.calendar_system || formData.calendar_system || "EC"})
+                </Badge>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
+              <div className="p-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs">
                 <div>
-                  <Label htmlFor="req-start-date" className="text-xs font-medium">
-                    Annual Start Date ({formData.calendar_system}) *
-                  </Label>
-                  <div className="mt-1">
-                    <DualCalendarDatePicker
-                      value={formData.effective_start_date}
-                      calendarSystem={formData.calendar_system}
-                      onChange={(newStart) => {
-                        const autoEnd = calculateAnnualEndDate(newStart, formData.calendar_system);
-                        setFormData({
-                          ...formData,
-                          effective_start_date: newStart,
-                          effective_end_date: autoEnd || formData.effective_end_date,
-                        });
-                      }}
-                    />
-                  </div>
-                  <p className="text-[11px] text-slate-400 mt-0.5">
-                    Selecting start date automatically computes 1-year end date in {formData.calendar_system}.
-                  </p>
+                  <span className="text-slate-500 font-medium">Master Plan: </span>
+                  <span className="font-semibold text-slate-800 dark:text-slate-200">
+                    {activePlan?.title || "2019 BUDGET YEAR SUMMARY REGIONAL PLAN"}
+                  </span>
                 </div>
-
-                <div>
-                  <Label htmlFor="req-end-date" className="text-xs font-medium">
-                    Annual End Date ({formData.calendar_system}) *
-                  </Label>
-                  <div className="mt-1">
-                    <DualCalendarDatePicker
-                      value={formData.effective_end_date}
-                      calendarSystem={formData.calendar_system}
-                      onChange={(newEnd) =>
-                        setFormData({ ...formData, effective_end_date: newEnd })
-                      }
-                    />
-                  </div>
-                  <p className="text-[11px] text-slate-400 mt-0.5">
-                    End of the full annual reporting window (~365/366 days).
-                  </p>
+                <div className="flex items-center gap-2 text-slate-600 dark:text-slate-400">
+                  <span>
+                    Range:{" "}
+                    <strong className="text-slate-900 dark:text-slate-100 font-mono">
+                      {activePlan?.start_date || formData.effective_start_date}
+                    </strong>{" "}
+                    to{" "}
+                    <strong className="text-slate-900 dark:text-slate-100 font-mono">
+                      {activePlan?.end_date || formData.effective_end_date}
+                    </strong>
+                  </span>
+                  <Badge variant="secondary" className="text-[10px]">
+                    1 Fiscal Year
+                  </Badge>
                 </div>
               </div>
+
+              <p className="text-[11px] text-slate-500">
+                All KPIs share their master container plan date range and calendar system. Frequency determines how often regional reporting is submitted during this cycle.
+              </p>
 
               {/* Recurring Periods Live Preview */}
               {previewPeriods.length > 0 && (
-                <div className="mt-3 p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg space-y-2">
+                <div className="mt-3 p-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
                       Recurring Submissions Schedule ({previewPeriods.length} Periods)
@@ -1069,16 +1104,13 @@ export function NationalRequirementsTab() {
                     {previewPeriods.map((p) => (
                       <div
                         key={p.period_index}
-                        className="p-2 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center"
+                        className="p-2 rounded bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-center"
                       >
                         <div className="text-xs font-bold text-emerald-700 dark:text-emerald-400">
                           {p.period_label}
                         </div>
-                        <div className="text-[10px] text-slate-500 mt-0.5">
-                          {p.start_date}
-                        </div>
-                        <div className="text-[10px] text-slate-400">
-                          to {p.end_date}
+                        <div className="text-[10px] text-slate-500 font-mono mt-0.5">
+                          {p.start_date} - {p.end_date}
                         </div>
                       </div>
                     ))}

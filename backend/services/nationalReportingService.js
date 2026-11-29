@@ -16,6 +16,7 @@ const {
 } = require("../utils/calendarUtils");
 
 const {
+  NationalReportingPlan,
   NationalReportingRequirement,
   NationalReportingAssignment,
   RegionalRequirementMapping,
@@ -99,7 +100,452 @@ function resolveAssignmentTarget(assignment, periodLabel = null) {
  */
 class NationalReportingService {
   /**
-   * Create a new National Reporting Requirement
+   * List National Reporting Plans with KPI counters and assignment completion status
+   */
+  async listPlans(filters = {}) {
+    const where = {};
+    if (filters.status && filters.status !== "all") {
+      where.status = filters.status;
+    }
+    if (filters.is_active !== undefined && filters.is_active !== null && filters.is_active !== "" && filters.is_active !== "all") {
+      where.is_active = filters.is_active === true || filters.is_active === "true";
+    }
+    if (filters.search) {
+      where[Op.or] = [
+        { title: { [Op.iLike]: `%${filters.search}%` } },
+        { description: { [Op.iLike]: `%${filters.search}%` } },
+      ];
+    }
+
+    const plans = await NationalReportingPlan.findAll({
+      where,
+      include: [
+        {
+          model: NationalReportingRequirement,
+          as: "requirements",
+          attributes: ["requirement_id", "code", "title", "category", "expected_unit", "frequency", "is_active"],
+          include: [
+            {
+              model: NationalReportingAssignment,
+              as: "assignments",
+              attributes: ["assignment_id", "region_id", "status", "annual_target"],
+            },
+          ],
+        },
+        {
+          model: User,
+          as: "creator",
+          attributes: ["user_id", "full_name", "email"],
+        },
+      ],
+      order: [["created_at", "DESC"]],
+    });
+
+    return plans.map((p) => {
+      const plan = p.toJSON();
+      const reqs = plan.requirements || [];
+      const totalKpis = reqs.length;
+      let assignedKpis = 0;
+      let totalAssignments = 0;
+      const assignedRegionsSet = new Set();
+
+      reqs.forEach((r) => {
+        const asgns = (r.assignments || []).filter((a) => a.status === "active");
+        if (asgns.length > 0) {
+          assignedKpis += 1;
+        }
+        totalAssignments += asgns.length;
+        asgns.forEach((a) => assignedRegionsSet.add(a.region_id));
+      });
+
+      const unassignedKpis = totalKpis - assignedKpis;
+      const assignmentCompletionRate =
+        totalKpis > 0 ? Math.round((assignedKpis / totalKpis) * 1000) / 10 : 0;
+
+      return {
+        ...plan,
+        total_kpis: totalKpis,
+        assigned_kpis: assignedKpis,
+        unassigned_kpis: unassignedKpis,
+        total_assignments: totalAssignments,
+        total_regions_covered: assignedRegionsSet.size,
+        assignment_completion_rate: assignmentCompletionRate,
+        is_fully_assigned: totalKpis > 0 && unassignedKpis === 0,
+      };
+    });
+  }
+
+  /**
+   * Get single National Reporting Plan detail
+   */
+  async getPlanDetail(planId) {
+    const planInstance = await NationalReportingPlan.findByPk(planId, {
+      include: [
+        {
+          model: User,
+          as: "creator",
+          attributes: ["user_id", "full_name", "email"],
+        },
+        {
+          model: NationalReportingRequirement,
+          as: "requirements",
+          include: [
+            {
+              model: NationalReportingAssignment,
+              as: "assignments",
+              include: [{ model: Region, as: "region", attributes: ["region_id", "name", "code"] }],
+            },
+          ],
+        },
+      ],
+      order: [[{ model: NationalReportingRequirement, as: "requirements" }, "created_at", "ASC"]],
+    });
+
+    if (!planInstance) {
+      const err = new Error("National reporting plan not found");
+      err.status = 404;
+      throw err;
+    }
+
+    const plan = planInstance.toJSON();
+    const reqs = plan.requirements || [];
+    const totalKpis = reqs.length;
+    let assignedKpis = 0;
+    let totalAssignments = 0;
+    const assignedRegionsSet = new Set();
+
+    reqs.forEach((r) => {
+      const asgns = (r.assignments || []).filter((a) => a.status === "active");
+      if (asgns.length > 0) {
+        assignedKpis += 1;
+      }
+      totalAssignments += asgns.length;
+      asgns.forEach((a) => assignedRegionsSet.add(a.region_id));
+    });
+
+    const unassignedKpis = totalKpis - assignedKpis;
+    const assignmentCompletionRate =
+      totalKpis > 0 ? Math.round((assignedKpis / totalKpis) * 1000) / 10 : 0;
+
+    return {
+      ...plan,
+      total_kpis: totalKpis,
+      assigned_kpis: assignedKpis,
+      unassigned_kpis: unassignedKpis,
+      total_assignments: totalAssignments,
+      total_regions_covered: assignedRegionsSet.size,
+      assignment_completion_rate: assignmentCompletionRate,
+      is_fully_assigned: totalKpis > 0 && unassignedKpis === 0,
+    };
+  }
+
+  /**
+   * Create a new National Reporting Plan
+   */
+  async createPlan(data, userId) {
+    if (!data.title || !data.title.trim()) {
+      const err = new Error("Plan title is required");
+      err.status = 400;
+      throw err;
+    }
+
+    const calendarSystem = normalizeCalendarSystem(data.calendar_system || "EC");
+    let startDate = data.start_date ? String(data.start_date).trim() : null;
+    let endDate = data.end_date ? String(data.end_date).trim() : null;
+
+    if (!startDate) {
+      startDate = "2026-07-08"; // Hamle 01 EC
+    }
+    if (!endDate) {
+      endDate = calculateAnnualEndDate(startDate, calendarSystem);
+    }
+
+    const val = validateAnnualDateRange(startDate, endDate);
+    if (!val.valid) {
+      const err = new Error(val.message);
+      err.status = 400;
+      throw err;
+    }
+
+    let validUserId = null;
+    if (userId) {
+      const userExists = await User.findByPk(userId);
+      if (userExists) validUserId = userId;
+    }
+
+    const plan = await NationalReportingPlan.create({
+      title: data.title.trim(),
+      description: data.description ? data.description.trim() : null,
+      duration_years: Number(data.duration_years) || 1,
+      calendar_system: calendarSystem,
+      start_date: startDate,
+      end_date: endDate,
+      status: data.status || "draft",
+      is_active: data.is_active !== undefined ? !!data.is_active : true,
+      created_by: validUserId,
+      updated_by: validUserId,
+    });
+
+    return this.getPlanDetail(plan.plan_id);
+  }
+
+  /**
+   * Update an existing National Reporting Plan
+   */
+  async updatePlan(planId, data, userId) {
+    const plan = await NationalReportingPlan.findByPk(planId);
+    if (!plan) {
+      const err = new Error("National reporting plan not found");
+      err.status = 404;
+      throw err;
+    }
+
+    if (data.title !== undefined) plan.title = String(data.title).trim();
+    if (data.description !== undefined) plan.description = data.description ? String(data.description).trim() : null;
+    if (data.status !== undefined) plan.status = data.status;
+    if (data.is_active !== undefined) plan.is_active = !!data.is_active;
+
+    let datesChanged = false;
+    let calendarSystem = plan.calendar_system;
+    if (data.calendar_system !== undefined && isValidCalendarSystem(data.calendar_system)) {
+      calendarSystem = normalizeCalendarSystem(data.calendar_system);
+      plan.calendar_system = calendarSystem;
+    }
+
+    let newStart = data.start_date !== undefined ? (data.start_date ? String(data.start_date).trim() : null) : plan.start_date;
+    let newEnd = data.end_date !== undefined ? (data.end_date ? String(data.end_date).trim() : null) : plan.end_date;
+
+    if (data.start_date !== undefined || data.end_date !== undefined) {
+      if (newStart && !newEnd) {
+        newEnd = calculateAnnualEndDate(newStart, calendarSystem);
+      }
+      if (newStart && newEnd) {
+        const val = validateAnnualDateRange(newStart, newEnd);
+        if (!val.valid) {
+          const err = new Error(val.message);
+          err.status = 400;
+          throw err;
+        }
+      }
+      if (newStart !== plan.start_date || newEnd !== plan.end_date) {
+        plan.start_date = newStart;
+        plan.end_date = newEnd;
+        datesChanged = true;
+      }
+    }
+
+    if (userId) {
+      const userExists = await User.findByPk(userId);
+      if (userExists) plan.updated_by = userId;
+    }
+
+    await plan.save();
+
+    if (datesChanged) {
+      await NationalReportingRequirement.update(
+        {
+          effective_start_date: plan.start_date,
+          effective_end_date: plan.end_date,
+          calendar_system: plan.calendar_system,
+        },
+        { where: { plan_id: planId } }
+      );
+    }
+
+    return this.getPlanDetail(plan.plan_id);
+  }
+
+  /**
+   * Initiate plan for review / reporting with validation
+   * Enforces: All KPIs in the plan must have at least one regional assignment before reporting begins
+   */
+  async initiatePlan(planId, userId) {
+    const plan = await NationalReportingPlan.findByPk(planId, {
+      include: [
+        {
+          model: NationalReportingRequirement,
+          as: "requirements",
+          include: [
+            {
+              model: NationalReportingAssignment,
+              as: "assignments",
+              where: { status: "active" },
+              required: false,
+            },
+          ],
+        },
+      ],
+    });
+
+    if (!plan) {
+      const err = new Error("National reporting plan not found");
+      err.status = 404;
+      throw err;
+    }
+
+    const reqs = plan.requirements || [];
+    if (reqs.length === 0) {
+      const err = new Error("Cannot initiate plan: Plan has no KPIs/requirements configured.");
+      err.status = 400;
+      throw err;
+    }
+
+    const unassignedReqs = reqs.filter((r) => !r.assignments || r.assignments.length === 0);
+    if (unassignedReqs.length > 0) {
+      const unassignedCodes = unassignedReqs.slice(0, 5).map((r) => r.code).join(", ");
+      const moreCount = unassignedReqs.length > 5 ? ` and ${unassignedReqs.length - 5} more` : "";
+      const err = new Error(
+        `Cannot initiate plan: ${unassignedReqs.length} KPI(s) have no regional assignments (${unassignedCodes}${moreCount}). All KPIs must be assigned to at least one region before initiating the reporting phase.`
+      );
+      err.status = 400;
+      err.unassigned_count = unassignedReqs.length;
+      throw err;
+    }
+
+    plan.status = "active";
+    if (userId) plan.updated_by = userId;
+    await plan.save();
+
+    return this.getPlanDetail(plan.plan_id);
+  }
+
+  /**
+   * Deep duplicate plan: copies all child KPIs, regional assignments, annual targets and period divisions.
+   * Completely omits published reporting data so it serves as a clean plan for the new fiscal year.
+   */
+  async duplicatePlan(planId, data = {}, userId) {
+    const sourcePlan = await NationalReportingPlan.findByPk(planId, {
+      include: [
+        {
+          model: NationalReportingRequirement,
+          as: "requirements",
+          include: [
+            {
+              model: NationalReportingAssignment,
+              as: "assignments",
+            },
+          ],
+        },
+      ],
+    });
+
+    if (!sourcePlan) {
+      const err = new Error("Source national reporting plan not found");
+      err.status = 404;
+      throw err;
+    }
+
+    const newTitle = data.title ? String(data.title).trim() : `Copy of ${sourcePlan.title}`;
+    const newStartDate = data.start_date || sourcePlan.start_date;
+    const newEndDate = data.end_date || sourcePlan.end_date;
+
+    const newPlan = await NationalReportingPlan.create({
+      title: newTitle,
+      description: sourcePlan.description,
+      duration_years: sourcePlan.duration_years,
+      calendar_system: sourcePlan.calendar_system,
+      start_date: newStartDate,
+      end_date: newEndDate,
+      status: "draft",
+      is_active: true,
+      created_by: userId || null,
+      updated_by: userId || null,
+    });
+
+    for (const req of sourcePlan.requirements || []) {
+      let newCode = req.code;
+      const codeExists = await NationalReportingRequirement.findOne({ where: { code: newCode } });
+      if (codeExists) {
+        const shortId = newPlan.plan_id.slice(0, 4);
+        newCode = `${req.code}-${shortId}`.slice(0, 60);
+      }
+
+      const newReq = await NationalReportingRequirement.create({
+        plan_id: newPlan.plan_id,
+        code: newCode,
+        title: req.title,
+        description: req.description,
+        category: req.category,
+        expected_unit: req.expected_unit,
+        unit_category: req.unit_category,
+        frequency: req.frequency,
+        requires_numeric: req.requires_numeric,
+        requires_narrative: req.requires_narrative,
+        requires_evidence: req.requires_evidence,
+        validation_rules: req.validation_rules,
+        effective_start_date: newStartDate,
+        effective_end_date: newEndDate,
+        calendar_system: newPlan.calendar_system,
+        is_active: req.is_active,
+        version_number: 1,
+        created_by: userId || null,
+      });
+
+      for (const asgn of req.assignments || []) {
+        await NationalReportingAssignment.create({
+          requirement_id: newReq.requirement_id,
+          region_id: asgn.region_id,
+          is_mandatory: asgn.is_mandatory,
+          effective_start_date: newStartDate,
+          effective_end_date: newEndDate,
+          annual_target: asgn.annual_target,
+          period_targets: asgn.period_targets,
+          reporting_phase_override: asgn.reporting_phase_override,
+          frequency_override: asgn.frequency_override,
+          calendar_system_override: asgn.calendar_system_override,
+          delegated_user_id: asgn.delegated_user_id,
+          regional_structure_id: asgn.regional_structure_id,
+          lock_overrides: asgn.lock_overrides,
+          status: "active",
+          notes: asgn.notes,
+          delegation_notes: asgn.delegation_notes,
+          assigned_by: userId || null,
+          assigned_at: new Date(),
+        });
+      }
+    }
+
+    return this.getPlanDetail(newPlan.plan_id);
+  }
+
+  /**
+   * Delete a national reporting plan
+   */
+  async deletePlan(planId, userId) {
+    const plan = await NationalReportingPlan.findByPk(planId, {
+      include: [
+        {
+          model: NationalReportingRequirement,
+          as: "requirements",
+          include: [
+            {
+              model: NationalReportingAssignment,
+              as: "assignments",
+            },
+          ],
+        },
+      ],
+    });
+
+    if (!plan) {
+      const err = new Error("National reporting plan not found");
+      err.status = 404;
+      throw err;
+    }
+
+    for (const req of plan.requirements || []) {
+      for (const asgn of req.assignments || []) {
+        await asgn.destroy();
+      }
+      await req.destroy();
+    }
+
+    await plan.destroy();
+    return { success: true, message: "National reporting plan deleted successfully" };
+  }
+
+  /**
+   * Create a new National Reporting Requirement (inheriting parent plan dates)
    */
   async createRequirement(data, userId) {
     const existing = await NationalReportingRequirement.findOne({
@@ -117,50 +563,27 @@ class NationalReportingService {
       if (userExists) validUserId = userId;
     }
 
-    if (data.calendar_system !== undefined && !isValidCalendarSystem(data.calendar_system)) {
-      const err = new Error("Invalid calendar_system. Must be 'GC' or 'EC'.");
-      err.status = 400;
-      throw err;
+    // Resolve parent plan for master dates & calendar inheritance
+    let plan = null;
+    if (data.plan_id) {
+      plan = await NationalReportingPlan.findByPk(data.plan_id);
     }
-    const calendarSystem = normalizeCalendarSystem(data.calendar_system || "GC");
-    const inputCalendar = normalizeCalendarSystem(data.input_calendar_system || "GC");
-
-    let startDate = data.effective_start_date ? String(data.effective_start_date).trim() : null;
-    let endDate = data.effective_end_date ? String(data.effective_end_date).trim() : null;
-
-    if (startDate && inputCalendar === "EC") {
-      const resStart = resolveCanonicalDateInput(startDate, "EC");
-      if (!resStart.valid) {
-        const err = new Error(resStart.message);
-        err.status = 400;
-        throw err;
-      }
-      startDate = resStart.canonicalDate;
-    }
-    if (endDate && inputCalendar === "EC") {
-      const resEnd = resolveCanonicalDateInput(endDate, "EC");
-      if (!resEnd.valid) {
-        const err = new Error(resEnd.message);
-        err.status = 400;
-        throw err;
-      }
-      endDate = resEnd.canonicalDate;
+    if (!plan) {
+      plan =
+        (await NationalReportingPlan.findOne({
+          where: { status: "active", is_active: true },
+          order: [["created_at", "DESC"]],
+        })) || (await NationalReportingPlan.findOne({ order: [["created_at", "DESC"]] }));
     }
 
-    if (startDate && !endDate) {
-      endDate = calculateAnnualEndDate(startDate, calendarSystem);
-    }
-
-    if (startDate && endDate) {
-      const val = validateAnnualDateRange(startDate, endDate);
-      if (!val.valid) {
-        const err = new Error(val.message);
-        err.status = 400;
-        throw err;
-      }
-    }
+    const calendarSystem = plan
+      ? plan.calendar_system
+      : normalizeCalendarSystem(data.calendar_system || "EC");
+    let startDate = plan ? plan.start_date : (data.effective_start_date ? String(data.effective_start_date).trim() : "2026-07-08");
+    let endDate = plan ? plan.end_date : (data.effective_end_date ? String(data.effective_end_date).trim() : "2027-07-07");
 
     const requirement = await NationalReportingRequirement.create({
+      plan_id: plan ? plan.plan_id : (data.plan_id || null),
       code: data.code.trim().toUpperCase(),
       title: data.title.trim(),
       description: data.description ? data.description.trim() : null,
@@ -321,6 +744,9 @@ class NationalReportingService {
    */
   async listRequirements(filters = {}) {
     const where = {};
+    if (filters.plan_id && filters.plan_id !== "all") {
+      where.plan_id = filters.plan_id;
+    }
     if (filters.category) {
       where.category = filters.category;
     }
@@ -339,6 +765,11 @@ class NationalReportingService {
       NationalReportingRequirement.findAll({
         where,
         include: [
+          {
+            model: NationalReportingPlan,
+            as: "plan",
+            attributes: ["plan_id", "title", "calendar_system", "start_date", "end_date", "status"],
+          },
           {
             model: NationalReportingAssignment,
             as: "assignments",
@@ -713,6 +1144,8 @@ class NationalReportingService {
         {
           model: NationalReportingRequirement,
           as: "requirement",
+          where: filters.plan_id ? { plan_id: filters.plan_id } : undefined,
+          required: Boolean(filters.plan_id),
         },
         {
           model: Region,
@@ -889,6 +1322,8 @@ class NationalReportingService {
         {
           model: NationalReportingRequirement,
           as: "requirement",
+          where: filters.plan_id ? { plan_id: filters.plan_id } : undefined,
+          required: Boolean(filters.plan_id),
         },
         {
           model: Region,
@@ -984,11 +1419,13 @@ class NationalReportingService {
     const categoryFilter = filters.category && filters.category !== "all" ? filters.category : null;
     const requirementIdFilter =
       filters.requirement_id && filters.requirement_id !== "all" ? filters.requirement_id : null;
+    const planIdFilter = filters.plan_id && filters.plan_id !== "all" ? filters.plan_id : null;
 
-    // 1. High-level metric counts (filtered by category / requirement_id if set)
+    // 1. High-level metric counts (filtered by category / requirement_id / plan_id if set)
     const reqWhere = { is_active: true };
     if (categoryFilter) reqWhere.category = categoryFilter;
     if (requirementIdFilter) reqWhere.requirement_id = requirementIdFilter;
+    if (planIdFilter) reqWhere.plan_id = planIdFilter;
     const totalRequirementsCount = await NationalReportingRequirement.count({ where: reqWhere });
 
     const assignmentWhere = { status: "active" };
@@ -1002,6 +1439,9 @@ class NationalReportingService {
     const reqIncludeWhere = { is_active: true };
     if (categoryFilter) {
       reqIncludeWhere.category = categoryFilter;
+    }
+    if (planIdFilter) {
+      reqIncludeWhere.plan_id = planIdFilter;
     }
 
     const activeAssignments = await NationalReportingAssignment.findAll({

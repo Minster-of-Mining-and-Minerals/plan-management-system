@@ -7,6 +7,9 @@ const { authenticateToken, checkPermission } = require("../../middlewares/authMi
 
 router.use(authenticateToken);
 
+// Active National Plans for Regional Selection
+router.get("/plans", regionalNationalReportingController.listNationalPlans);
+
 // List assigned requirements with mapping status for region
 router.get(
   "/:regionId/requirements",

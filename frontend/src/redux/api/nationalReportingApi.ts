@@ -1,5 +1,6 @@
 import { baseApi } from "../baseApi";
 import {
+  NationalReportingPlan,
   NationalReportingRequirement,
   NationalReportingAssignment,
   RegionalRequirementMapping,
@@ -21,10 +22,109 @@ import {
 
 export const nationalReportingApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
+    // ================= National Plans (Parent Draft Containers) =================
+    getNationalPlans: builder.query<
+      NationalReportingPlan[],
+      { status?: string; is_active?: boolean | string; search?: string } | void
+    >({
+      query: (params) => ({
+        url: "/national-reporting/plans",
+        params: params || {},
+      }),
+      transformResponse: (res: any) => res.data || [],
+      providesTags: (result) =>
+        result
+          ? [
+              ...result.map(({ plan_id }) => ({
+                type: "NationalPlan" as const,
+                id: plan_id,
+              })),
+              { type: "NationalPlan", id: "LIST" },
+            ]
+          : [{ type: "NationalPlan", id: "LIST" }],
+    }),
+
+    getNationalPlanDetail: builder.query<NationalReportingPlan, string>({
+      query: (planId) => `/national-reporting/plans/${planId}`,
+      transformResponse: (res: any) => res.data,
+      providesTags: (_res, _err, id) => [{ type: "NationalPlan", id }],
+    }),
+
+    createNationalPlan: builder.mutation<NationalReportingPlan, Partial<NationalReportingPlan>>({
+      query: (body) => ({
+        url: "/national-reporting/plans",
+        method: "POST",
+        body,
+      }),
+      transformResponse: (res: any) => res.data,
+      invalidatesTags: [{ type: "NationalPlan", id: "LIST" }],
+    }),
+
+    updateNationalPlan: builder.mutation<
+      NationalReportingPlan,
+      { planId: string; data: Partial<NationalReportingPlan> }
+    >({
+      query: ({ planId, data }) => ({
+        url: `/national-reporting/plans/${planId}`,
+        method: "PUT",
+        body: data,
+      }),
+      transformResponse: (res: any) => res.data,
+      invalidatesTags: (_res, _err, { planId }) => [
+        { type: "NationalPlan", id: planId },
+        { type: "NationalPlan", id: "LIST" },
+        { type: "NationalRequirement", id: "LIST" },
+      ],
+    }),
+
+    deleteNationalPlan: builder.mutation<{ success: boolean; message: string }, string>({
+      query: (planId) => ({
+        url: `/national-reporting/plans/${planId}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: [{ type: "NationalPlan", id: "LIST" }],
+    }),
+
+    initiateNationalPlan: builder.mutation<NationalReportingPlan, string>({
+      query: (planId) => ({
+        url: `/national-reporting/plans/${planId}/initiate`,
+        method: "POST",
+      }),
+      transformResponse: (res: any) => res.data,
+      invalidatesTags: (_res, _err, planId) => [
+        { type: "NationalPlan", id: planId },
+        { type: "NationalPlan", id: "LIST" },
+      ],
+    }),
+
+    duplicateNationalPlan: builder.mutation<
+      NationalReportingPlan,
+      { planId: string; data?: { title?: string; start_date?: string; end_date?: string } }
+    >({
+      query: ({ planId, data }) => ({
+        url: `/national-reporting/plans/${planId}/duplicate`,
+        method: "POST",
+        body: data || {},
+      }),
+      transformResponse: (res: any) => res.data,
+      invalidatesTags: [
+        { type: "NationalPlan", id: "LIST" },
+        { type: "NationalRequirement", id: "LIST" },
+      ],
+    }),
+
+    getRegionalNationalPlans: builder.query<
+      Array<{ plan_id: string; title: string; start_date: string; end_date: string; calendar_system: string; status: string }>,
+      void
+    >({
+      query: () => "/regional/national-reporting/plans",
+      transformResponse: (res: any) => res.data || [],
+    }),
+
     // ================= Federal Endpoints =================
     getNationalRequirements: builder.query<
       NationalReportingRequirement[],
-      { category?: string; is_active?: boolean | string; search?: string } | void
+      { plan_id?: string; category?: string; is_active?: boolean | string; search?: string } | void
     >({
       query: (params) => ({
         url: "/national-reporting",
@@ -203,6 +303,7 @@ export const nationalReportingApi = baseApi.injectEndpoints({
     getNationalDashboardSummary: builder.query<
       NationalDashboardSummary,
       {
+        plan_id?: string;
         reporting_year?: number | string;
         reporting_period_label?: string;
         region_id?: string;
@@ -222,6 +323,7 @@ export const nationalReportingApi = baseApi.injectEndpoints({
       RegionalNationalDashboardSummary,
       {
         regionId: string;
+        plan_id?: string;
         reporting_year?: number | string;
         reporting_period_label?: string;
         category?: string;
@@ -507,6 +609,14 @@ export const nationalReportingApi = baseApi.injectEndpoints({
 });
 
 export const {
+  useGetNationalPlansQuery,
+  useGetNationalPlanDetailQuery,
+  useCreateNationalPlanMutation,
+  useUpdateNationalPlanMutation,
+  useDeleteNationalPlanMutation,
+  useInitiateNationalPlanMutation,
+  useDuplicateNationalPlanMutation,
+  useGetRegionalNationalPlansQuery,
   useGetNationalRequirementsQuery,
   useGetNationalRequirementByIdQuery,
   useCreateNationalRequirementMutation,

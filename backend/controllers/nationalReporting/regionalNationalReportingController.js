@@ -293,7 +293,18 @@ async function delegateRegionalAssignment(req, res) {
   }
 }
 
+async function listNationalPlans(req, res) {
+  try {
+    const plans = await regionalNationalReportingService.listActiveNationalPlansForRegion();
+    return res.status(200).json({ success: true, data: plans });
+  } catch (error) {
+    console.error("Error listing regional national plans:", error);
+    return res.status(error.status || 500).json({ success: false, message: error.message });
+  }
+}
+
 module.exports = {
+  listNationalPlans,
   listAssignedRequirements,
   getRegionalDashboardSummary,
   createPotentialMapping,

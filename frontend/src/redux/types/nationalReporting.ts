@@ -1,5 +1,36 @@
+export interface NationalReportingPlan {
+  plan_id: string;
+  title: string;
+  description?: string | null;
+  duration_years: number;
+  calendar_system: "GC" | "EC";
+  start_date: string;
+  end_date: string;
+  status: "draft" | "under_review" | "active" | "completed" | "archived" | string;
+  is_active: boolean;
+  total_kpis?: number;
+  assigned_kpis?: number;
+  unassigned_kpis?: number;
+  total_assignments?: number;
+  total_regions_covered?: number;
+  assignment_completion_rate?: number;
+  is_fully_assigned?: boolean;
+  created_by?: string | null;
+  updated_by?: string | null;
+  created_at?: string;
+  updated_at?: string;
+  creator?: {
+    user_id: string;
+    full_name: string;
+    email: string;
+  } | null;
+  requirements?: NationalReportingRequirement[];
+}
+
 export interface NationalReportingRequirement {
   requirement_id: string;
+  plan_id?: string | null;
+  plan?: NationalReportingPlan | null;
   code: string;
   title: string;
   description?: string | null;

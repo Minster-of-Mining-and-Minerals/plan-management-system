@@ -6,6 +6,7 @@ import {
   useGetNationalDashboardSummaryQuery,
   useGetNationalCategoriesQuery,
   useGetNationalRequirementsQuery,
+  useGetNationalPlansQuery,
 } from "@/redux/api/nationalReportingApi";
 import { useGetRegionsQuery } from "@/redux/api/regionApi";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -62,6 +63,7 @@ export function NationalDashboardTab() {
   const currentYear = new Date().getFullYear();
 
   // Primary cascaded filters
+  const [planFilter, setPlanFilter] = useState<string>("all");
   const [yearFilter, setYearFilter] = useState<string>("all");
   const [periodFilter, setPeriodFilter] = useState<string>("all");
   const [regionFilter, setRegionFilter] = useState<string>("all");
@@ -81,11 +83,16 @@ export function NationalDashboardTab() {
   const [indicatorCompletenessFilter, setIndicatorCompletenessFilter] = useState<string>("all");
   const [indicatorOverachievedOnly, setIndicatorOverachievedOnly] = useState<boolean>(false);
 
+  const { data: plans = [] } = useGetNationalPlansQuery();
   const { data: regions = [] } = useGetRegionsQuery({ is_active: true });
   const { data: customCategories = [] } = useGetNationalCategoriesQuery();
-  const { data: allRequirements = [] } = useGetNationalRequirementsQuery({ is_active: true });
+  const { data: allRequirements = [] } = useGetNationalRequirementsQuery({
+    is_active: true,
+    ...(planFilter !== "all" ? { plan_id: planFilter } : {}),
+  });
 
   const { data: summary, isLoading } = useGetNationalDashboardSummaryQuery({
+    plan_id: planFilter !== "all" ? planFilter : undefined,
     reporting_year: yearFilter !== "all" ? yearFilter : "all",
     reporting_period_label: periodFilter !== "all" ? periodFilter : undefined,
     region_id: regionFilter !== "all" ? regionFilter : undefined,
@@ -669,6 +676,21 @@ export function NationalDashboardTab() {
             <span className="text-xs font-semibold uppercase text-slate-500 tracking-wider mr-1">
               Cascaded Filters:
             </span>
+
+            <Select value={planFilter} onValueChange={setPlanFilter}>
+              <SelectTrigger className="w-[240px] bg-emerald-50/70 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-700 font-semibold text-xs text-emerald-900 dark:text-emerald-100">
+                <SelectValue placeholder="Master Plan" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All National Plans ({plans.length})</SelectItem>
+                {plans.map((p) => (
+                  <SelectItem key={p.plan_id} value={p.plan_id}>
+                    {p.title}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
             <Select value={yearFilter} onValueChange={setYearFilter}>
               <SelectTrigger className="w-[140px] bg-slate-50 dark:bg-slate-950 text-xs">
                 <SelectValue placeholder="Year" />

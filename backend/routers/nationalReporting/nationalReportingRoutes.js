@@ -7,6 +7,15 @@ const { authenticateToken, checkPermission, checkAnyPermission } = require("../.
 
 router.use(authenticateToken);
 
+// National Plans Management (Parent Draft Containers)
+router.get("/plans", checkPermission("national_reporting", "read_requirement"), nationalReportingController.listPlans);
+router.post("/plans", checkPermission("national_reporting", "create_requirement"), nationalReportingController.createPlan);
+router.get("/plans/:planId", checkPermission("national_reporting", "read_requirement"), nationalReportingController.getPlanDetail);
+router.put("/plans/:planId", checkPermission("national_reporting", "update_requirement"), nationalReportingController.updatePlan);
+router.delete("/plans/:planId", checkPermission("national_reporting", "delete_requirement"), nationalReportingController.deletePlan);
+router.post("/plans/:planId/duplicate", checkPermission("national_reporting", "create_requirement"), nationalReportingController.duplicatePlan);
+router.post("/plans/:planId/initiate", checkPermission("national_reporting", "create_requirement"), nationalReportingController.initiatePlan);
+
 // Units Catalog & Custom Measurements
 router.get("/units-catalog", nationalReportingController.getUnitsCatalog);
 router.post(

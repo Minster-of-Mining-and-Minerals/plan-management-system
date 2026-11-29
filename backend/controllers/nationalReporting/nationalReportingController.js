@@ -461,7 +461,84 @@ async function updatePeriodConfigs(req, res) {
   }
 }
 
+async function listPlans(req, res) {
+  try {
+    const plans = await nationalReportingService.listPlans(req.query);
+    return res.status(200).json({ success: true, data: plans });
+  } catch (error) {
+    console.error("Error listing national plans:", error);
+    return res.status(error.status || 500).json({ success: false, message: error.message });
+  }
+}
+
+async function getPlanDetail(req, res) {
+  try {
+    const plan = await nationalReportingService.getPlanDetail(req.params.planId);
+    return res.status(200).json({ success: true, data: plan });
+  } catch (error) {
+    console.error("Error getting national plan detail:", error);
+    return res.status(error.status || 500).json({ success: false, message: error.message });
+  }
+}
+
+async function createPlan(req, res) {
+  try {
+    const plan = await nationalReportingService.createPlan(req.body, req.user?.user_id);
+    return res.status(201).json({ success: true, message: "National plan created successfully", data: plan });
+  } catch (error) {
+    console.error("Error creating national plan:", error);
+    return res.status(error.status || 400).json({ success: false, message: error.message });
+  }
+}
+
+async function updatePlan(req, res) {
+  try {
+    const plan = await nationalReportingService.updatePlan(req.params.planId, req.body, req.user?.user_id);
+    return res.status(200).json({ success: true, message: "National plan updated successfully", data: plan });
+  } catch (error) {
+    console.error("Error updating national plan:", error);
+    return res.status(error.status || 400).json({ success: false, message: error.message });
+  }
+}
+
+async function deletePlan(req, res) {
+  try {
+    const result = await nationalReportingService.deletePlan(req.params.planId, req.user?.user_id);
+    return res.status(200).json({ success: true, ...result });
+  } catch (error) {
+    console.error("Error deleting national plan:", error);
+    return res.status(error.status || 400).json({ success: false, message: error.message });
+  }
+}
+
+async function initiatePlan(req, res) {
+  try {
+    const plan = await nationalReportingService.initiatePlan(req.params.planId, req.user?.user_id);
+    return res.status(200).json({ success: true, message: "Plan initiated successfully into reporting phase", data: plan });
+  } catch (error) {
+    console.error("Error initiating national plan:", error);
+    return res.status(error.status || 400).json({ success: false, message: error.message, unassigned_count: error.unassigned_count });
+  }
+}
+
+async function duplicatePlan(req, res) {
+  try {
+    const plan = await nationalReportingService.duplicatePlan(req.params.planId, req.body, req.user?.user_id);
+    return res.status(201).json({ success: true, message: "National plan duplicated successfully", data: plan });
+  } catch (error) {
+    console.error("Error duplicating national plan:", error);
+    return res.status(error.status || 400).json({ success: false, message: error.message });
+  }
+}
+
 module.exports = {
+  listPlans,
+  getPlanDetail,
+  createPlan,
+  updatePlan,
+  deletePlan,
+  initiatePlan,
+  duplicatePlan,
   createRequirement,
   updateRequirement,
   deleteRequirement,

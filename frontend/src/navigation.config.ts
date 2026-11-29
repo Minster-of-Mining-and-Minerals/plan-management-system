@@ -216,8 +216,14 @@ export const PRIVATE_CATEGORIZED_NAVIGATION: NavCategory[] = [
         ],
         children: [
           {
-            title: "National Dashboard",
+            title: "Plan Draft",
             url: "/national-reporting",
+            icon: ListTree,
+            anyPermissions: ["NATIONAL_REPORTING:READ_REQUIREMENT", "NATIONAL_REPORTING:MANAGE"],
+          },
+          {
+            title: "National Dashboard",
+            url: "/national-reporting/dashboard",
             icon: LayoutDashboard,
             anyPermissions: ["NATIONAL_REPORTING:READ_DASHBOARD", "NATIONAL_REPORTING:MANAGE"],
           },

@@ -158,6 +158,7 @@ export const baseApi = createApi({
     "DeviceRestriction",
     "IpRestriction",
     "SessionLog",
+    "NationalPlan",
     "NationalRequirement",
     "NationalAssignment",
     "NationalMapping",
