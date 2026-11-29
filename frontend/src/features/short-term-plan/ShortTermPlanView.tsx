@@ -175,10 +175,47 @@ export function ShortTermPlanView() {
     target_mode: "cumulative" as "cumulative" | "milestone" | "continuous",
     reporting_frequency: "weekly" as ShortTermFrequency,
     allow_narrative_only_updates: true,
+    government_structure_id: "",
+    internal_structure_id: "",
+    assigned_user_id: "",
   });
 
   // Assign KPI Dialog
   const [assigningKpi, setAssigningKpi] = useState<ShortTermKpi | null>(null);
+
+  // Constrain available sectors to Mother Sector and its children
+  const allowedKpiSectors = useMemo(() => {
+    const motherSectorId = planDetail?.government_structure_id;
+    if (!motherSectorId) return sectors;
+    const directMatch = sectors.find((s) => s.government_structure_id === motherSectorId);
+    const childMatches = sectors.filter((s: any) => s.parent_id === motherSectorId);
+    const combined = directMatch ? [directMatch, ...childMatches] : sectors;
+    return combined.length > 0 ? combined : sectors;
+  }, [sectors, planDetail?.government_structure_id]);
+
+  const kpiAvailableDepts = useMemo(() => {
+    if (!kpiForm.government_structure_id || kpiForm.government_structure_id === "none") {
+      return internalDepts;
+    }
+    return internalDepts.filter(
+      (d) => d.government_structure_id === kpiForm.government_structure_id
+    );
+  }, [internalDepts, kpiForm.government_structure_id]);
+
+  const kpiAvailableUsers = useMemo(() => {
+    let filtered = users;
+    if (kpiForm.government_structure_id && kpiForm.government_structure_id !== "none") {
+      filtered = filtered.filter(
+        (u) => !u.government_structure_id || u.government_structure_id === kpiForm.government_structure_id
+      );
+    }
+    if (kpiForm.internal_structure_id && kpiForm.internal_structure_id !== "none") {
+      filtered = filtered.filter(
+        (u) => u.internal_structure_id === kpiForm.internal_structure_id
+      );
+    }
+    return filtered;
+  }, [users, kpiForm.government_structure_id, kpiForm.internal_structure_id]);
 
   const allKpis = planDetail?.kpis || [];
   const filteredKpis = useMemo(() => {
@@ -206,27 +243,34 @@ export function ShortTermPlanView() {
     setKpiForm({
       code: "",
       title: "",
-      unit: "Number",
+      unit: "በቁጥር",
       total_target: "",
       evaluation_mode: "number",
       target_mode: "cumulative",
       reporting_frequency: planDetail?.default_frequency || "weekly",
       allow_narrative_only_updates: true,
+      government_structure_id: planDetail?.government_structure_id || "",
+      internal_structure_id: "",
+      assigned_user_id: "",
     });
     setIsKpiModalOpen(true);
   };
 
   const openEditKpi = (kpi: ShortTermKpi) => {
     setEditingKpi(kpi);
+    const firstAsgn = kpi.assignments?.[0];
     setKpiForm({
       code: kpi.code,
       title: kpi.title,
       unit: kpi.unit,
       total_target: kpi.total_target !== null && kpi.total_target !== undefined ? String(kpi.total_target) : "",
-      evaluation_mode: kpi.evaluation_mode || "number",
+      evaluation_mode: kpi.evaluation_mode || (kpi.unit?.includes("በመቶኛ") ? "percentage" : "number"),
       target_mode: kpi.target_mode || "cumulative",
       reporting_frequency: kpi.reporting_frequency || "weekly",
       allow_narrative_only_updates: kpi.allow_narrative_only_updates,
+      government_structure_id: firstAsgn?.government_structure_id || planDetail?.government_structure_id || "",
+      internal_structure_id: firstAsgn?.internal_structure_id || "",
+      assigned_user_id: firstAsgn?.assigned_user_id || "",
     });
     setIsKpiModalOpen(true);
   };
@@ -273,8 +317,11 @@ export function ShortTermPlanView() {
           target_mode: kpiForm.target_mode,
           reporting_frequency: kpiForm.reporting_frequency,
           allow_narrative_only_updates: kpiForm.allow_narrative_only_updates,
+          government_structure_id: kpiForm.government_structure_id && kpiForm.government_structure_id !== "none" ? kpiForm.government_structure_id : undefined,
+          internal_structure_id: kpiForm.internal_structure_id && kpiForm.internal_structure_id !== "none" ? kpiForm.internal_structure_id : undefined,
+          assigned_user_id: kpiForm.assigned_user_id && kpiForm.assigned_user_id !== "none" ? kpiForm.assigned_user_id : undefined,
         }).unwrap();
-        toast.success("Short-term KPI added");
+        toast.success("Short-term KPI added successfully");
       }
       setIsKpiModalOpen(false);
     } catch (err: any) {
@@ -1111,7 +1158,7 @@ export function ShortTermPlanView() {
 
       {/* Add / Edit KPI Dialog */}
       <Dialog open={isKpiModalOpen} onOpenChange={setIsKpiModalOpen}>
-        <DialogContent className="sm:max-w-[540px]">
+        <DialogContent className="sm:max-w-[620px]">
           <DialogHeader>
             <DialogTitle className="text-base font-bold">
               {editingKpi ? `Edit KPI (${editingKpi.code})` : "Add Short-Term KPI"}
@@ -1125,7 +1172,21 @@ export function ShortTermPlanView() {
               </div>
               <div>
                 <Label className="text-xs font-semibold">Unit *</Label>
-                <Input value={kpiForm.unit} onChange={(e) => setKpiForm({ ...kpiForm, unit: e.target.value })} placeholder="Number / %" required />
+                <Input
+                  value={kpiForm.unit}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    const isPct = val.includes("በመቶኛ");
+                    const isNum = val.includes("በቁጥር") || val.includes("ቁጥር");
+                    setKpiForm((prev) => ({
+                      ...prev,
+                      unit: val,
+                      evaluation_mode: isPct ? "percentage" : isNum ? "number" : prev.evaluation_mode,
+                    }));
+                  }}
+                  placeholder="Number / % / በቁጥር / በመቶኛ..."
+                  required
+                />
               </div>
             </div>
             <div>
@@ -1160,6 +1221,100 @@ export function ShortTermPlanView() {
                 </Select>
               </div>
             </div>
+
+            {/* Cascaded Assignment Section (Constrained to Mother Sector Hierarchy) */}
+            <div className="pt-2.5 border-t border-slate-200 dark:border-slate-800 space-y-2">
+              <div className="flex items-center justify-between">
+                <Label className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                  <Building2 className="h-3.5 w-3.5 text-emerald-600" />
+                  Cascaded Assignment (Optional)
+                </Label>
+                <span className="text-[10px] text-slate-400">Mother: {planDetail?.sector?.name || "All Sectors"}</span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div>
+                  <Label className="text-[11px] font-medium text-slate-500 mb-1 block">Sector / Institution</Label>
+                  <Select
+                    value={kpiForm.government_structure_id || "none"}
+                    onValueChange={(v) => {
+                      setKpiForm((prev) => ({
+                        ...prev,
+                        government_structure_id: v === "none" ? "" : v,
+                        internal_structure_id: "",
+                        assigned_user_id: "",
+                      }));
+                    }}
+                  >
+                    <SelectTrigger className="text-xs h-8">
+                      <SelectValue placeholder="Select Sector" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Unassigned Sector</SelectItem>
+                      {allowedKpiSectors.map((s) => (
+                        <SelectItem key={s.government_structure_id} value={s.government_structure_id}>
+                          {s.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div>
+                  <Label className="text-[11px] font-medium text-slate-500 mb-1 block">Department</Label>
+                  <Select
+                    value={kpiForm.internal_structure_id || "none"}
+                    onValueChange={(v) => {
+                      setKpiForm((prev) => ({
+                        ...prev,
+                        internal_structure_id: v === "none" ? "" : v,
+                        assigned_user_id: "",
+                      }));
+                    }}
+                    disabled={!kpiForm.government_structure_id}
+                  >
+                    <SelectTrigger className="text-xs h-8">
+                      <SelectValue placeholder="All Departments" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">All Departments</SelectItem>
+                      {kpiAvailableDepts.map((d) => (
+                        <SelectItem key={d.internal_structure_id} value={d.internal_structure_id}>
+                          {d.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div>
+                  <Label className="text-[11px] font-medium text-slate-500 mb-1 block">Assigned User</Label>
+                  <Select
+                    value={kpiForm.assigned_user_id || "none"}
+                    onValueChange={(v) => {
+                      setKpiForm((prev) => ({
+                        ...prev,
+                        assigned_user_id: v === "none" ? "" : v,
+                      }));
+                    }}
+                    disabled={!kpiForm.government_structure_id}
+                  >
+                    <SelectTrigger className="text-xs h-8">
+                      <SelectValue placeholder="Any User" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Any in Department</SelectItem>
+                      {kpiAvailableUsers.map((u) => (
+                        <SelectItem key={u.user_id} value={u.user_id}>
+                          {u.full_name} ({u.email})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+            </div>
+
             <DialogFooter className="pt-2">
               <Button type="button" variant="outline" size="sm" onClick={() => setIsKpiModalOpen(false)}>Cancel</Button>
               <Button type="submit" size="sm" disabled={isAddingKpi || isUpdatingKpi}>

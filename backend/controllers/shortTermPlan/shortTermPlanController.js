@@ -31,7 +31,7 @@ async function getPlanDetail(req, res) {
 
 async function addKpi(req, res) {
   try {
-    const data = await shortTermPlanService.addKpi(req.params.planId, req.body);
+    const data = await shortTermPlanService.addKpi(req.params.planId, req.body, req.user?.user_id);
     return res.status(201).json({ success: true, data });
   } catch (err) {
     return res.status(err.status || 500).json({ success: false, message: err.message });

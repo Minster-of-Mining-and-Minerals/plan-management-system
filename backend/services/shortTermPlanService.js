@@ -524,7 +524,7 @@ class ShortTermPlanService {
     return item;
   }
 
-  async addKpi(planId, data) {
+  async addKpi(planId, data, userId) {
     const plan = await ShortTermPlan.findByPk(planId);
     if (!plan) throw Object.assign(new Error("Short-term plan not found"), { status: 404 });
 
@@ -533,14 +533,17 @@ class ShortTermPlanService {
     }
 
     const existingCount = await ShortTermKpi.count({ where: { short_term_plan_id: planId } });
+    const resolvedEvalMode =
+      data.evaluation_mode ||
+      (data.unit && String(data.unit).includes("በመቶኛ") ? "percentage" : "number");
 
-    return ShortTermKpi.create({
+    const kpi = await ShortTermKpi.create({
       short_term_plan_id: planId,
       code: data.code.trim().toUpperCase(),
       title: data.title.trim(),
       unit: data.unit ? data.unit.trim() : "Number",
       total_target: data.total_target !== undefined && data.total_target !== "" ? Number(data.total_target) : null,
-      evaluation_mode: normalizeEvaluationMode(data.evaluation_mode || "number"),
+      evaluation_mode: normalizeEvaluationMode(resolvedEvalMode),
       target_mode: data.target_mode || "cumulative",
       reporting_frequency: normalizeFrequency(data.reporting_frequency || plan.default_frequency),
       requires_numeric: data.requires_numeric !== undefined ? Boolean(data.requires_numeric) : true,
@@ -548,6 +551,27 @@ class ShortTermPlanService {
       allow_narrative_only_updates: data.allow_narrative_only_updates !== undefined ? Boolean(data.allow_narrative_only_updates) : true,
       order_index: data.order_index !== undefined ? Number(data.order_index) : existingCount + 1,
     });
+
+    // Optional cascaded assignment at KPI creation level (Sector -> Dept -> User)
+    const targetSectorId = data.government_structure_id || (data.assigned_user_id || data.internal_structure_id ? plan.government_structure_id : null);
+    if (targetSectorId || data.internal_structure_id || data.assigned_user_id) {
+      try {
+        await this.assignKpi(
+          kpi.short_term_kpi_id,
+          {
+            government_structure_id: targetSectorId || plan.government_structure_id,
+            internal_structure_id: data.internal_structure_id || null,
+            assigned_user_id: data.assigned_user_id || null,
+            planned_target: data.total_target !== undefined && data.total_target !== "" ? Number(data.total_target) : null,
+          },
+          userId
+        );
+      } catch (assignErr) {
+        console.warn("Auto-assignment on addKpi warning:", assignErr.message);
+      }
+    }
+
+    return kpi;
   }
 
   async assignKpi(kpiId, payload, userId) {

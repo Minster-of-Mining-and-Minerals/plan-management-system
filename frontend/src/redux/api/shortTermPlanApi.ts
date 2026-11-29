@@ -146,6 +146,9 @@ export const shortTermPlanApi = baseApi.injectEndpoints({
         target_mode?: "cumulative" | "milestone" | "continuous";
         reporting_frequency?: ShortTermFrequency;
         allow_narrative_only_updates?: boolean;
+        government_structure_id?: string | null;
+        internal_structure_id?: string | null;
+        assigned_user_id?: string | null;
       }
     >({
       query: ({ planId, ...body }) => ({
