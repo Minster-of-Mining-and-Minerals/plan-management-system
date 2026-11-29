@@ -4,6 +4,7 @@ const path = require("path");
 require("dotenv").config({ path: path.join(__dirname, "../.env") });
 const { v4: uuidv4 } = require("uuid");
 const bcrypt = require("bcrypt");
+const { Op } = require("sequelize");
 const db = require("../models");
 const { seedRegionalTestUsers } = require("./seed-regional-test-users");
 
@@ -74,12 +75,8 @@ async function reseedRegionalPermissionsAndUsers() {
     const now = new Date();
     for (const pDef of REQUIRED_REGIONAL_PERMISSIONS) {
       let perm = await Permission.findOne({
-        where: sequelize.where(
-          sequelize.fn("LOWER", sequelize.col("resource")),
-          pDef.resource.toLowerCase()
-        ),
         where: {
-          [sequelize.Op.and]: [
+          [Op.and]: [
             sequelize.where(
               sequelize.fn("LOWER", sequelize.col("resource")),
               pDef.resource.toLowerCase()
