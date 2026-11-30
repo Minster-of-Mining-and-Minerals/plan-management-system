@@ -49,10 +49,6 @@ export default function Home() {
               {t("heading.line1")} <span className="text-[#efc23f]">{t("heading.line2")}</span>
             </h1>
 
-            <p className="text-lg sm:text-xl font-medium text-[#e6edf1]" lang="am">
-              ከመሬት በታች እስከ ብሔራዊ ግብ፤ አንድ ዕቅድ፣ አንድ መድረክ።
-            </p>
-
             <p className="max-w-[52ch] text-lg sm:text-xl leading-relaxed text-[#d4dee4]">{t("description")}</p>
 
             <div className="flex flex-wrap items-center gap-4 pt-2">
