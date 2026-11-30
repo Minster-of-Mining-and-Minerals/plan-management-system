@@ -26,6 +26,7 @@ import {
   Layers,
   Share2,
   Sliders,
+  SlidersHorizontal,
 } from "lucide-react";
 
 export type NavItem = {
@@ -137,6 +138,12 @@ export const PRIVATE_CATEGORIZED_NAVIGATION: NavCategory[] = [
             url: "/admin/production/items",
             icon: Scale,
             anyPermissions: ["PRODUCTION_ITEMS:READ", "PRODUCTION_ITEMS:MANAGE"],
+          },
+          {
+            title: "Reporting Configuration",
+            url: "/admin/production/configuration",
+            icon: SlidersHorizontal,
+            anyPermissions: ["PRODUCTION_FREQUENCIES:READ", "PRODUCTION_FREQUENCIES:MANAGE", "COMPANY_PRODUCTION:MANAGE"],
           },
           {
             title: "Reporting Frequencies",

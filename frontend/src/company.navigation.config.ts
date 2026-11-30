@@ -9,6 +9,7 @@ import {
   Paintbrush,
   Factory,
   FileBadge,
+  SlidersHorizontal,
   type LucideIcon,
 } from "lucide-react";
 
@@ -55,6 +56,16 @@ export const COMPANY_CATEGORIZED_NAVIGATION: NavCategory[] = [
         title: "Productions",
         url: "/company/productions",
         icon: Factory,
+        anyPermissions: [
+          "COMPANY_PRODUCTION:READ",
+          "COMPANY_PRODUCTION_REPORTS:READ",
+          "COMPANY_DASHBOARD:VIEW",
+        ],
+      },
+      {
+        title: "Reporting Configuration",
+        url: "/company/production/configuration",
+        icon: SlidersHorizontal,
         anyPermissions: [
           "COMPANY_PRODUCTION:READ",
           "COMPANY_PRODUCTION_REPORTS:READ",

@@ -43,6 +43,8 @@ import {
   PieChart as PieChartIcon,
   AlertTriangle,
   RefreshCw,
+  SlidersHorizontal,
+  Info,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -84,8 +86,10 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Switch } from "@/components/ui/switch";
 import {
   useGetProductionDetailQuery,
+  useUpdateAssignmentMutation,
   useSaveTargetProposalMutation,
   useSubmitTargetProposalMutation,
   useSubmitReportMutation,
@@ -662,6 +666,73 @@ export function CompanyProductionDetailView({
     }
   };
 
+  // Mutation to update assignment custom window settings
+  const [updateAssignment, { isLoading: isUpdatingAssignmentWindow }] = useUpdateAssignmentMutation();
+
+  // Local state for Window Configuration Tab
+  const [windowIsCustom, setWindowIsCustom] = useState<boolean>(false);
+  const [windowOpenDays, setWindowOpenDays] = useState<number>(0);
+  const [windowCloseDays, setWindowCloseDays] = useState<number>(5);
+  const [windowAllowGrace, setWindowAllowGrace] = useState<boolean>(true);
+  const [windowNotes, setWindowNotes] = useState<string>("");
+  const [windowFormInitialized, setWindowFormInitialized] = useState<boolean>(false);
+
+  // Sync window settings when assignment loads
+  useEffect(() => {
+    if (assignment && !windowFormInitialized) {
+      const isCustom = Boolean(assignment.is_custom_reporting_window);
+      const freq = assignment.reportingFrequency;
+      setWindowIsCustom(isCustom);
+      setWindowOpenDays(
+        isCustom
+          ? (assignment.reporting_phase_open_days_before ?? 0)
+          : (freq?.reporting_phase_open_days_before ?? 0)
+      );
+      setWindowCloseDays(
+        isCustom
+          ? (assignment.reporting_phase_close_days_after ?? 5)
+          : (freq?.reporting_phase_close_days_after ?? 5)
+      );
+      setWindowAllowGrace(
+        isCustom
+          ? assignment.allow_grace_period !== false
+          : freq?.allow_grace_period !== false
+      );
+      setWindowNotes(assignment.custom_window_notes || "");
+      setWindowFormInitialized(true);
+    }
+  }, [assignment, windowFormInitialized]);
+
+  // Handler to save reporting window settings
+  const handleSaveWindowSettings = async () => {
+    if (!assignmentId) return;
+    try {
+      await updateAssignment({
+        id: assignmentId,
+        data: {
+          is_custom_reporting_window: windowIsCustom,
+          reporting_phase_open_days_before: windowIsCustom ? (Number(windowOpenDays) || 0) : null,
+          reporting_phase_close_days_after: windowIsCustom ? (Number(windowCloseDays) || 0) : null,
+          allow_grace_period: windowIsCustom ? Boolean(windowAllowGrace) : undefined,
+          custom_window_notes: windowIsCustom ? windowNotes.trim() : null,
+        },
+      }).unwrap();
+
+      actionFeedback.success(
+        windowIsCustom
+          ? "Custom reporting schedule window saved for this production assignment."
+          : "Reporting window reset to follow global frequency defaults.",
+        { title: "Window Settings Saved" }
+      );
+      refetchDetail();
+    } catch (err: any) {
+      actionFeedback.error(
+        err?.data?.message || err?.message || "Failed to update reporting window settings.",
+        { title: "Save Failed" }
+      );
+    }
+  };
+
   if (isDetailLoading) {
     return <Loading01 />;
   }
@@ -879,6 +950,21 @@ export function CompanyProductionDetailView({
             <TabsTrigger value="responsibilities">
               <Users className="h-4 w-4" />
               <span>Department Roles</span>
+            </TabsTrigger>
+
+            {/* TAB 6: REPORTING WINDOW & FREQUENCY SETTINGS (6TH) */}
+            <TabsTrigger value="reporting-settings">
+              <SlidersHorizontal className="h-4 w-4" />
+              <span>Reporting Settings</span>
+              {windowIsCustom ? (
+                <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 border-amber-500/40 text-amber-600 bg-amber-50/50">
+                  Custom
+                </Badge>
+              ) : (
+                <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 border-emerald-500/40 text-emerald-600 bg-emerald-50/50">
+                  Global
+                </Badge>
+              )}
             </TabsTrigger>
           </TabsList>
         </div>
@@ -2627,6 +2713,214 @@ export function CompanyProductionDetailView({
               </DialogFooter>
             </DialogContent>
           </Dialog>
+        </TabsContent>
+
+        {/* =========================================================================
+            TAB 6: REPORTING WINDOW & FREQUENCY SETTINGS (6TH)
+        ========================================================================= */}
+        <TabsContent value="reporting-settings" className="space-y-6">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {/* Left 2 Cols: Configuration Card */}
+            <div className="md:col-span-2 space-y-6">
+              <Card className="border shadow-sm">
+                <CardHeader>
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <CardTitle className="text-lg font-bold flex items-center gap-2">
+                        <SlidersHorizontal className="h-5 w-5 text-primary" />
+                        Reporting Window & Schedule Settings
+                      </CardTitle>
+                      <CardDescription className="text-xs mt-1">
+                        Configure submission timing rules, early opening days, and grace periods for this production item.
+                      </CardDescription>
+                    </div>
+                    {windowIsCustom ? (
+                      <Badge variant="outline" className="text-amber-600 border-amber-500/40 bg-amber-50/50 text-xs">
+                        Custom Schedule Active
+                      </Badge>
+                    ) : (
+                      <Badge variant="outline" className="text-emerald-600 border-emerald-500/40 bg-emerald-50/50 text-xs">
+                        Inheriting Global Rules
+                      </Badge>
+                    )}
+                  </div>
+                </CardHeader>
+
+                <CardContent className="space-y-6">
+                  {/* Mode Selector */}
+                  <div className="flex items-center justify-between p-4 border rounded-xl bg-card shadow-xs">
+                    <div className="space-y-1">
+                      <Label className="text-sm font-semibold">Enable Custom Reporting Window Override</Label>
+                      <p className="text-xs text-muted-foreground">
+                        When enabled, this company production item will use its own timing rules rather than the global frequency defaults.
+                      </p>
+                    </div>
+                    <Switch
+                      checked={windowIsCustom}
+                      onCheckedChange={setWindowIsCustom}
+                    />
+                  </div>
+
+                  {/* Window Controls Form */}
+                  <div className={`space-y-5 p-5 border rounded-xl transition-colors ${
+                    windowIsCustom ? "bg-muted/10 border-border" : "bg-muted/30 border-dashed opacity-80"
+                  }`}>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="space-y-1.5">
+                        <Label className="text-xs font-semibold flex items-center gap-1.5">
+                          <Sparkles className="h-3.5 w-3.5 text-blue-500" />
+                          Open Lead Days Before Period End
+                        </Label>
+                        <Input
+                          type="number"
+                          min="0"
+                          max="60"
+                          disabled={!windowIsCustom}
+                          value={windowOpenDays}
+                          onChange={(e) => setWindowOpenDays(parseInt(e.target.value) || 0)}
+                          className="font-mono text-sm"
+                        />
+                        <p className="text-[11px] text-muted-foreground">
+                          Days before the period finish date when reports can start being submitted.
+                        </p>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <Label className="text-xs font-semibold flex items-center gap-1.5">
+                          <Clock className="h-3.5 w-3.5 text-amber-500" />
+                          Grace Period Days After Period End
+                        </Label>
+                        <Input
+                          type="number"
+                          min="0"
+                          max="180"
+                          disabled={!windowIsCustom}
+                          value={windowCloseDays}
+                          onChange={(e) => setWindowCloseDays(parseInt(e.target.value) || 0)}
+                          className="font-mono text-sm"
+                        />
+                        <p className="text-[11px] text-muted-foreground">
+                          Days following period finish before report submission is permanently locked past.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between border p-3.5 rounded-lg bg-background">
+                      <div className="space-y-0.5">
+                        <Label className="text-xs font-semibold">Allow Grace Period Submissions</Label>
+                        <p className="text-[11px] text-muted-foreground">
+                          Allow submission during grace days with a late/grace warning indicator.
+                        </p>
+                      </div>
+                      <Switch
+                        disabled={!windowIsCustom}
+                        checked={windowAllowGrace}
+                        onCheckedChange={setWindowAllowGrace}
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-semibold">Audit Reason / Schedule Justification</Label>
+                      <Textarea
+                        rows={3}
+                        disabled={!windowIsCustom}
+                        placeholder="e.g. Schedule extended due to concession remote telemetry setup..."
+                        value={windowNotes}
+                        onChange={(e) => setWindowNotes(e.target.value)}
+                        className="text-xs"
+                      />
+                      <p className="text-[11px] text-muted-foreground">
+                        Document the regulatory or operational reason for overriding standard timing.
+                      </p>
+                    </div>
+                  </div>
+                </CardContent>
+
+                <CardFooter className="flex justify-between items-center border-t p-4 bg-muted/10">
+                  <div className="text-xs text-muted-foreground">
+                    {windowIsCustom ? "Custom parameters will apply immediately upon saving." : "Saving will reset parameters to global frequency standards."}
+                  </div>
+                  <Button
+                    size="sm"
+                    onClick={handleSaveWindowSettings}
+                    disabled={isUpdatingAssignmentWindow}
+                    className="font-semibold"
+                  >
+                    <Save className="h-4 w-4 mr-1.5" />
+                    Save Window Settings
+                  </Button>
+                </CardFooter>
+              </Card>
+            </div>
+
+            {/* Right Col: Active Timing Summary & Guidance */}
+            <div className="space-y-6">
+              <Card className="border shadow-sm">
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-sm font-bold flex items-center gap-2">
+                    <Clock className="h-4 w-4 text-primary" />
+                    Effective Timing Summary
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4 text-xs">
+                  <div className="p-3 rounded-lg border bg-muted/30 space-y-2">
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Frequency:</span>
+                      <span className="font-semibold text-foreground">{assignment?.reportingFrequency?.name || "Standard Frequency"}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Code:</span>
+                      <span className="font-mono uppercase">{assignment?.reportingFrequency?.code || "N/A"}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Target Depth:</span>
+                      <span className="font-mono capitalize">{targetDepth}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Window Source:</span>
+                      <span className="font-semibold">
+                        {windowIsCustom ? "Company Custom Override" : "Global System Default"}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="space-y-3 pt-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-muted-foreground">Opens:</span>
+                      <span className="font-semibold font-mono">
+                        {windowOpenDays > 0 ? `${windowOpenDays} days prior to end` : "On period end date"}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-muted-foreground">Grace Limit:</span>
+                      <span className="font-semibold font-mono">
+                        +{windowCloseDays} days past end
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-muted-foreground">Grace Allowed:</span>
+                      <Badge
+                        variant="outline"
+                        className={`text-[10px] h-5 ${windowAllowGrace ? "text-emerald-600 border-emerald-500/30" : "text-amber-600 border-amber-500/30"}`}
+                      >
+                        {windowAllowGrace ? "Yes" : "Strict Lock"}
+                      </Badge>
+                    </div>
+                  </div>
+
+                  <div className="p-3 rounded-lg border border-blue-200/50 bg-blue-50/50 dark:bg-blue-950/20 text-muted-foreground space-y-1">
+                    <div className="font-semibold text-blue-900 dark:text-blue-300 flex items-center gap-1.5">
+                      <Info className="h-4 w-4" />
+                      Dynamic Status Logic
+                    </div>
+                    <p className="text-[11px] leading-relaxed">
+                      Periodic reporting uses these day offsets to evaluate whether periods are <span className="font-semibold text-emerald-600">Open</span>, in <span className="font-semibold text-amber-600">Grace Period</span>, <span className="font-semibold text-slate-500">Locked Future</span>, or <span className="font-semibold text-red-500">Locked Past</span>.
+                    </p>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+          </div>
         </TabsContent>
       </Tabs>
 
