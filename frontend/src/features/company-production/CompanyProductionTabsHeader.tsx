@@ -6,6 +6,7 @@ import {
   Factory,
   FilePlus2,
   ClipboardList,
+  SlidersHorizontal,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSession } from "next-auth/react";
@@ -37,6 +38,11 @@ export function CompanyProductionTabsHeader({ companyId: propCompanyId }: { comp
       name: "Report History & Compliance",
       href: `${basePath}/reports`,
       icon: ClipboardList,
+    },
+    {
+      name: "Reporting Configuration",
+      href: `${basePath}/configuration`,
+      icon: SlidersHorizontal,
     },
   ];
 
