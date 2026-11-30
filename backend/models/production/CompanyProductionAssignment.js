@@ -132,6 +132,28 @@ module.exports = (sequelize, DataTypes) => {
         allowNull: true,
         defaultValue: "days",
       },
+      is_custom_reporting_window: {
+        type: DataTypes.BOOLEAN,
+        allowNull: false,
+        defaultValue: false,
+      },
+      reporting_phase_open_days_before: {
+        type: DataTypes.INTEGER,
+        allowNull: true,
+      },
+      reporting_phase_close_days_after: {
+        type: DataTypes.INTEGER,
+        allowNull: true,
+      },
+      allow_grace_period: {
+        type: DataTypes.BOOLEAN,
+        allowNull: false,
+        defaultValue: true,
+      },
+      custom_window_notes: {
+        type: DataTypes.TEXT,
+        allowNull: true,
+      },
       is_active: {
         type: DataTypes.BOOLEAN,
         allowNull: false,

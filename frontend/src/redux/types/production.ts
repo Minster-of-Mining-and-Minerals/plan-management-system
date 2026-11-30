@@ -42,6 +42,10 @@ export interface ProductionReportingFrequency {
   interval_days?: number | null;
   description?: string | null;
   calendar_basis: string;
+  reporting_phase_open_days_before?: number;
+  reporting_phase_close_days_after?: number;
+  allow_grace_period?: boolean;
+  phase_description?: string | null;
   is_active: boolean;
 }
 
@@ -155,6 +159,11 @@ export interface CompanyProductionAssignment {
   allow_past_reporting?: boolean;
   past_reporting_duration?: number | null;
   past_reporting_unit?: "days" | "months" | "quarters" | "semi_annual" | "years" | string | null;
+  is_custom_reporting_window?: boolean;
+  reporting_phase_open_days_before?: number | null;
+  reporting_phase_close_days_after?: number | null;
+  allow_grace_period?: boolean;
+  custom_window_notes?: string | null;
   allow_report_updates?: boolean;
   is_active: boolean;
   notes?: string | null;
@@ -472,6 +481,8 @@ export interface TargetAmendmentComparison {
 
 export type ReportingPeriodClassification =
   | "CURRENT"
+  | "OPEN"
+  | "GRACE_PERIOD"
   | "AVAILABLE"
   | "AVAILABLE_PAST"
   | "COMPLETED"

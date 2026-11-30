@@ -85,6 +85,11 @@ export function CompanyProductionAssignmentsView() {
   const [editRequiresReview, setEditRequiresReview] = useState(false);
   const [editNotes, setEditNotes] = useState("");
   const [editIsActive, setEditIsActive] = useState(true);
+  const [editIsCustomReportingWindow, setEditIsCustomReportingWindow] = useState(false);
+  const [editReportingPhaseOpenDaysBefore, setEditReportingPhaseOpenDaysBefore] = useState("5");
+  const [editReportingPhaseCloseDaysAfter, setEditReportingPhaseCloseDaysAfter] = useState("5");
+  const [editAllowGracePeriod, setEditAllowGracePeriod] = useState(true);
+  const [editCustomWindowNotes, setEditCustomWindowNotes] = useState("");
   const [editError, setEditError] = useState("");
 
   const { data: editCompanyLicenses = [] } = useGetCompanyLicensesQuery(editingAssignment?.company_id || "", {
@@ -250,6 +255,11 @@ export function CompanyProductionAssignmentsView() {
     setEditRequiresReview(!!assignment.requires_review);
     setEditNotes(assignment.notes || "");
     setEditIsActive(assignment.is_active !== false);
+    setEditIsCustomReportingWindow(Boolean(assignment.is_custom_reporting_window));
+    setEditReportingPhaseOpenDaysBefore(String(assignment.reporting_phase_open_days_before ?? 5));
+    setEditReportingPhaseCloseDaysAfter(String(assignment.reporting_phase_close_days_after ?? 5));
+    setEditAllowGracePeriod(assignment.allow_grace_period !== undefined ? Boolean(assignment.allow_grace_period) : true);
+    setEditCustomWindowNotes(assignment.custom_window_notes || "");
     setEditError("");
     setIsEditModalOpen(true);
   };
@@ -280,6 +290,11 @@ export function CompanyProductionAssignmentsView() {
           effective_from: editEffectiveFrom,
           effective_to: editEffectiveTo || null,
           requires_review: editRequiresReview,
+          is_custom_reporting_window: editIsCustomReportingWindow,
+          reporting_phase_open_days_before: editIsCustomReportingWindow ? parseInt(editReportingPhaseOpenDaysBefore, 10) || 0 : null,
+          reporting_phase_close_days_after: editIsCustomReportingWindow ? parseInt(editReportingPhaseCloseDaysAfter, 10) || 0 : null,
+          allow_grace_period: editIsCustomReportingWindow ? editAllowGracePeriod : true,
+          custom_window_notes: editIsCustomReportingWindow ? editCustomWindowNotes.trim() || null : null,
           notes: editNotes ? editNotes.trim() : null,
           is_active: editIsActive,
         },
@@ -430,13 +445,41 @@ export function CompanyProductionAssignmentsView() {
     },
     {
       accessorKey: "reportingFrequency",
-      header: "Reporting Frequency",
-      cell: ({ row }) => (
-        <Badge variant="outline" className="capitalize bg-muted/40 text-xs">
-          <Clock className="h-3 w-3 mr-1 text-muted-foreground" />
-          {row.original.reportingFrequency?.name || "Daily"}
-        </Badge>
-      ),
+      header: "Reporting Frequency & Window",
+      cell: ({ row }) => {
+        const isCustom = row.original.is_custom_reporting_window;
+        const freqName = row.original.reportingFrequency?.name || "Daily";
+        const openDays = isCustom
+          ? row.original.reporting_phase_open_days_before ?? 0
+          : row.original.reportingFrequency?.reporting_phase_open_days_before ?? 0;
+        const closeDays = isCustom
+          ? row.original.reporting_phase_close_days_after ?? 0
+          : row.original.reportingFrequency?.reporting_phase_close_days_after ?? 0;
+        const allowGrace = isCustom
+          ? row.original.allow_grace_period !== false
+          : row.original.reportingFrequency?.allow_grace_period !== false;
+
+        return (
+          <div className="space-y-1">
+            <Badge variant="outline" className="capitalize bg-muted/40 text-xs">
+              <Clock className="h-3 w-3 mr-1 text-muted-foreground" />
+              {freqName}
+            </Badge>
+
+            <div className="flex items-center gap-1 flex-wrap">
+              {isCustom ? (
+                <Badge variant="secondary" className="text-[10px] font-mono bg-purple-50 text-purple-700 dark:bg-purple-950/40 dark:text-purple-300 border-purple-200">
+                  Custom: T-{openDays}d / +{closeDays}d
+                </Badge>
+              ) : (
+                <Badge variant="outline" className="text-[10px] font-mono bg-slate-50 text-slate-600 border-slate-200">
+                  Default: T-{openDays}d {allowGrace ? `/ +${closeDays}d` : ""}
+                </Badge>
+              )}
+            </div>
+          </div>
+        );
+      },
     },
     {
       accessorKey: "target_allocation_depth",
@@ -1165,6 +1208,84 @@ export function CompanyProductionAssignmentsView() {
               </div>
 
               <div className="space-y-2 pt-1 border-t">
+                {/* Reporting Window Configuration */}
+                <div className="p-3 rounded-lg border border-purple-200 dark:border-purple-900/60 bg-purple-50/40 dark:bg-purple-950/20 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <label htmlFor="editCustomWindow" className="text-xs font-semibold cursor-pointer text-purple-950 dark:text-purple-200 block">
+                        Custom Reporting Window Override
+                      </label>
+                      <p className="text-[10px] text-muted-foreground">
+                        Customize period open lead days and grace period close days for this assignment
+                      </p>
+                    </div>
+                    <input
+                      type="checkbox"
+                      id="editCustomWindow"
+                      checked={editIsCustomReportingWindow}
+                      onChange={(e) => setEditIsCustomReportingWindow(e.target.checked)}
+                      className="rounded text-purple-600 focus:ring-purple-500 h-4 w-4"
+                    />
+                  </div>
+
+                  {editIsCustomReportingWindow ? (
+                    <div className="space-y-3 pt-2 border-t border-purple-200/60 dark:border-purple-900/40">
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-[11px] font-medium mb-1">Opens (Days Before End)</label>
+                          <Input
+                            type="number"
+                            min="0"
+                            value={editReportingPhaseOpenDaysBefore}
+                            onChange={(e) => setEditReportingPhaseOpenDaysBefore(e.target.value)}
+                            className="h-8 text-xs"
+                            placeholder="e.g. 5"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-medium mb-1">Grace Window (Days After End)</label>
+                          <Input
+                            type="number"
+                            min="0"
+                            value={editReportingPhaseCloseDaysAfter}
+                            onChange={(e) => setEditReportingPhaseCloseDaysAfter(e.target.value)}
+                            className="h-8 text-xs"
+                            placeholder="e.g. 5"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          id="editAllowGrace"
+                          checked={editAllowGracePeriod}
+                          onChange={(e) => setEditAllowGracePeriod(e.target.checked)}
+                          className="rounded text-purple-600 focus:ring-purple-500 h-3.5 w-3.5"
+                        />
+                        <label htmlFor="editAllowGrace" className="text-[11px] font-medium cursor-pointer">
+                          Allow Grace Period Submissions
+                        </label>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-medium mb-1">Custom Window Justification</label>
+                        <Input
+                          value={editCustomWindowNotes}
+                          onChange={(e) => setEditCustomWindowNotes(e.target.value)}
+                          className="h-8 text-xs"
+                          placeholder="e.g., Concession agreement special terms"
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="text-[11px] text-muted-foreground italic flex items-center gap-1.5 pt-1 border-t border-purple-200/40 dark:border-purple-900/30">
+                      <Clock className="h-3 w-3 text-purple-500 shrink-0" />
+                      <span>Inherits global frequency default window for reporting open & grace periods.</span>
+                    </div>
+                  )}
+                </div>
+
                 <div className="flex items-center gap-2">
                   <input
                     type="checkbox"

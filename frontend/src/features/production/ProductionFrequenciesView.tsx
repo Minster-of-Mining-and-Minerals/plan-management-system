@@ -31,11 +31,16 @@ export function ProductionFrequenciesView() {
 
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingFrequency, setEditingFrequency] = useState<ProductionReportingFrequency | null>(null);
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
   const [intervalDays, setIntervalDays] = useState("30");
   const [description, setDescription] = useState("");
   const [calendarBasis, setCalendarBasis] = useState("gregorian");
+  const [openDaysBefore, setOpenDaysBefore] = useState("5");
+  const [closeDaysAfter, setCloseDaysAfter] = useState("5");
+  const [allowGracePeriod, setAllowGracePeriod] = useState(true);
+  const [phaseDescription, setPhaseDescription] = useState("");
   const [formError, setFormError] = useState("");
 
   // Sandbox Simulator State
@@ -46,29 +51,65 @@ export function ProductionFrequenciesView() {
     { year: simYear, allocationDepth: simDepth }
   );
 
-  const handleCreateFrequency = async (e: React.FormEvent) => {
+  const handleSaveFrequency = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError("");
 
-    if (!name.trim() || !code.trim()) {
+    if (!name.trim() || (!editingFrequency && !code.trim())) {
       setFormError("Frequency Name and Code are required.");
       return;
     }
 
     try {
-      await createFrequency({
-        name: name.trim(),
-        code: code.trim().toLowerCase(),
-        interval_days: parseInt(intervalDays, 10) || null,
-        description: description.trim() || undefined,
-        calendar_basis: calendarBasis,
-      }).unwrap();
+      if (editingFrequency) {
+        await updateFrequency({
+          id: editingFrequency.frequency_id,
+          data: {
+            name: name.trim(),
+            interval_days: parseInt(intervalDays, 10) || null,
+            description: description.trim() || null,
+            calendar_basis: calendarBasis,
+            reporting_phase_open_days_before: parseInt(openDaysBefore, 10) || 0,
+            reporting_phase_close_days_after: parseInt(closeDaysAfter, 10) || 0,
+            allow_grace_period: allowGracePeriod,
+            phase_description: phaseDescription.trim() || null,
+          },
+        }).unwrap();
+      } else {
+        await createFrequency({
+          name: name.trim(),
+          code: code.trim().toLowerCase(),
+          interval_days: parseInt(intervalDays, 10) || null,
+          description: description.trim() || undefined,
+          calendar_basis: calendarBasis,
+          reporting_phase_open_days_before: parseInt(openDaysBefore, 10) || 0,
+          reporting_phase_close_days_after: parseInt(closeDaysAfter, 10) || 0,
+          allow_grace_period: allowGracePeriod,
+          phase_description: phaseDescription.trim() || undefined,
+        }).unwrap();
+      }
 
       setIsModalOpen(false);
+      setEditingFrequency(null);
       refetch();
     } catch (err: any) {
-      setFormError(err.data?.message || err.message || "Failed to create frequency.");
+      setFormError(err.data?.message || err.message || "Failed to save frequency.");
     }
+  };
+
+  const handleOpenEdit = (freq: ProductionReportingFrequency) => {
+    setEditingFrequency(freq);
+    setName(freq.name || "");
+    setCode(freq.code || "");
+    setIntervalDays(String(freq.interval_days || "30"));
+    setDescription(freq.description || "");
+    setCalendarBasis(freq.calendar_basis || "gregorian");
+    setOpenDaysBefore(String(freq.reporting_phase_open_days_before ?? 5));
+    setCloseDaysAfter(String(freq.reporting_phase_close_days_after ?? 5));
+    setAllowGracePeriod(freq.allow_grace_period !== undefined ? Boolean(freq.allow_grace_period) : true);
+    setPhaseDescription(freq.phase_description || "");
+    setFormError("");
+    setIsModalOpen(true);
   };
 
   const handleToggleActive = async (freq: ProductionReportingFrequency) => {
@@ -113,6 +154,38 @@ export function ProductionFrequenciesView() {
       ),
     },
     {
+      id: "reporting_window",
+      header: "Default Window & Grace",
+      cell: ({ row }) => {
+        const openBefore = row.original.reporting_phase_open_days_before ?? 0;
+        const closeAfter = row.original.reporting_phase_close_days_after ?? 0;
+        const allowGrace = row.original.allow_grace_period !== false;
+        return (
+          <div className="space-y-1">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <Badge variant="outline" className="text-[10px] font-mono bg-blue-50/50 text-blue-700 border-blue-200">
+                Opens: T-{openBefore}d
+              </Badge>
+              {allowGrace ? (
+                <Badge variant="outline" className="text-[10px] font-mono bg-amber-50/50 text-amber-700 border-amber-200">
+                  Grace: +{closeAfter}d
+                </Badge>
+              ) : (
+                <Badge variant="outline" className="text-[10px] font-mono bg-slate-50 text-slate-500 border-slate-200">
+                  No Grace
+                </Badge>
+              )}
+            </div>
+            {row.original.phase_description && (
+              <span className="block text-[10px] text-muted-foreground truncate max-w-[200px]" title={row.original.phase_description}>
+                {row.original.phase_description}
+              </span>
+            )}
+          </div>
+        );
+      },
+    },
+    {
       accessorKey: "calendar_basis",
       header: "Calendar",
       cell: ({ row }) => (
@@ -128,7 +201,15 @@ export function ProductionFrequenciesView() {
       id: "actions",
       header: "Action",
       cell: ({ row }) => (
-        <div className="text-right">
+        <div className="flex items-center justify-end gap-1">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => handleOpenEdit(row.original)}
+            className="h-7 text-xs text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50"
+          >
+            Configure
+          </Button>
           <Button
             variant="ghost"
             size="sm"
@@ -294,13 +375,17 @@ export function ProductionFrequenciesView() {
         </div>
       </div>
 
-      {/* Add Frequency Modal */}
+      {/* Add / Edit Frequency Modal */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-2xl bg-card border shadow-2xl p-6 text-foreground animate-in fade-in zoom-in-95 duration-150">
-            <h2 className="text-xl font-bold mb-1">Add Reporting Frequency</h2>
+          <div className="w-full max-w-lg rounded-2xl bg-card border shadow-2xl p-6 text-foreground animate-in fade-in zoom-in-95 duration-150">
+            <h2 className="text-xl font-bold mb-1">
+              {editingFrequency ? `Configure Frequency: ${editingFrequency.name}` : "Add Reporting Frequency"}
+            </h2>
             <p className="text-xs text-muted-foreground mb-4">
-              Define a new cadence for company production reporting schedules.
+              {editingFrequency
+                ? "Update cadence, default reporting time windows, and grace periods."
+                : "Define a new cadence for company production reporting schedules."}
             </p>
 
             {formError && (
@@ -309,7 +394,7 @@ export function ProductionFrequenciesView() {
               </div>
             )}
 
-            <form onSubmit={handleCreateFrequency} className="space-y-4 text-sm">
+            <form onSubmit={handleSaveFrequency} className="space-y-4 text-sm max-h-[80vh] overflow-y-auto pr-1">
               <div>
                 <label className="block text-xs font-medium mb-1">Frequency Name *</label>
                 <Input
@@ -324,10 +409,17 @@ export function ProductionFrequenciesView() {
                 <label className="block text-xs font-medium mb-1">Unique Code *</label>
                 <Input
                   required
+                  disabled={Boolean(editingFrequency)}
                   placeholder="e.g., bi_weekly"
                   value={code}
                   onChange={(e) => setCode(e.target.value)}
+                  className={editingFrequency ? "bg-muted cursor-not-allowed" : ""}
                 />
+                {editingFrequency && (
+                  <span className="text-[11px] text-muted-foreground mt-0.5 block">
+                    Code cannot be modified once created.
+                  </span>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -353,6 +445,79 @@ export function ProductionFrequenciesView() {
                 </div>
               </div>
 
+              {/* Reporting Time & Window Configuration Section */}
+              <div className="p-3.5 rounded-xl border bg-muted/30 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h4 className="text-xs font-semibold text-foreground">
+                      Default Reporting Time & Grace Window
+                    </h4>
+                    <p className="text-[11px] text-muted-foreground">
+                      Baseline window applied to company production items using this frequency.
+                    </p>
+                  </div>
+                  <Badge variant="secondary" className="text-[10px]">
+                    Global Default
+                  </Badge>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium mb-1">
+                      Opens (Days Before Period End)
+                    </label>
+                    <Input
+                      type="number"
+                      min="0"
+                      placeholder="e.g., 5"
+                      value={openDaysBefore}
+                      onChange={(e) => setOpenDaysBefore(e.target.value)}
+                    />
+                    <span className="text-[10px] text-muted-foreground mt-0.5 block">
+                      Lead time before period ends.
+                    </span>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium mb-1">
+                      Grace Window (Days After End)
+                    </label>
+                    <Input
+                      type="number"
+                      min="0"
+                      placeholder="e.g., 5"
+                      value={closeDaysAfter}
+                      onChange={(e) => setCloseDaysAfter(e.target.value)}
+                    />
+                    <span className="text-[10px] text-muted-foreground mt-0.5 block">
+                      Grace window before lock.
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 pt-1">
+                  <input
+                    type="checkbox"
+                    id="allowGracePeriod"
+                    checked={allowGracePeriod}
+                    onChange={(e) => setAllowGracePeriod(e.target.checked)}
+                    className="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                  />
+                  <label htmlFor="allowGracePeriod" className="text-xs font-medium text-foreground cursor-pointer">
+                    Allow Grace Period Submissions
+                  </label>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium mb-1">Window Phase Guidelines</label>
+                  <Input
+                    placeholder="e.g., Reporting opens 5 days prior; 5 days grace allowed after month end."
+                    value={phaseDescription}
+                    onChange={(e) => setPhaseDescription(e.target.value)}
+                  />
+                </div>
+              </div>
+
               <div>
                 <label className="block text-xs font-medium mb-1">Description</label>
                 <textarea
@@ -368,7 +533,10 @@ export function ProductionFrequenciesView() {
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => setIsModalOpen(false)}
+                  onClick={() => {
+                    setIsModalOpen(false);
+                    setEditingFrequency(null);
+                  }}
                   disabled={isCreating}
                 >
                   Cancel
@@ -378,7 +546,7 @@ export function ProductionFrequenciesView() {
                   className="bg-indigo-600 hover:bg-indigo-700 text-white"
                   disabled={isCreating}
                 >
-                  {isCreating ? "Saving..." : "Create Frequency"}
+                  {isCreating ? "Saving..." : editingFrequency ? "Update Frequency" : "Create Frequency"}
                 </Button>
               </div>
             </form>

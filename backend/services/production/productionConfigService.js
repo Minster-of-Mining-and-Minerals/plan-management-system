@@ -383,7 +383,17 @@ async function listFrequencies() {
  * Create or update reporting frequency.
  */
 async function createFrequency(data) {
-  const { code, name, interval_days, description, calendar_basis } = data;
+  const {
+    code,
+    name,
+    interval_days,
+    description,
+    calendar_basis,
+    reporting_phase_open_days_before,
+    reporting_phase_close_days_after,
+    allow_grace_period,
+    phase_description,
+  } = data;
   if (!code || !name) {
     const err = new Error("Frequency code and name are required.");
     err.status = 400;
@@ -403,6 +413,12 @@ async function createFrequency(data) {
     interval_days: interval_days ? parseInt(interval_days, 10) : null,
     description: description ? description.trim() : null,
     calendar_basis: calendar_basis || "gregorian",
+    reporting_phase_open_days_before:
+      reporting_phase_open_days_before !== undefined ? parseInt(reporting_phase_open_days_before, 10) : 0,
+    reporting_phase_close_days_after:
+      reporting_phase_close_days_after !== undefined ? parseInt(reporting_phase_close_days_after, 10) : 1,
+    allow_grace_period: allow_grace_period !== undefined ? !!allow_grace_period : true,
+    phase_description: phase_description ? phase_description.trim() : null,
     is_active: true,
   });
 }
@@ -422,6 +438,18 @@ async function updateFrequency(frequencyId, data) {
   if (data.interval_days !== undefined) freq.interval_days = data.interval_days ? parseInt(data.interval_days, 10) : null;
   if (data.description !== undefined) freq.description = data.description ? data.description.trim() : null;
   if (data.calendar_basis !== undefined) freq.calendar_basis = data.calendar_basis;
+  if (data.reporting_phase_open_days_before !== undefined) {
+    freq.reporting_phase_open_days_before = parseInt(data.reporting_phase_open_days_before, 10) || 0;
+  }
+  if (data.reporting_phase_close_days_after !== undefined) {
+    freq.reporting_phase_close_days_after = parseInt(data.reporting_phase_close_days_after, 10) || 0;
+  }
+  if (data.allow_grace_period !== undefined) {
+    freq.allow_grace_period = !!data.allow_grace_period;
+  }
+  if (data.phase_description !== undefined) {
+    freq.phase_description = data.phase_description ? data.phase_description.trim() : null;
+  }
   if (data.is_active !== undefined) freq.is_active = !!data.is_active;
 
   await freq.save();

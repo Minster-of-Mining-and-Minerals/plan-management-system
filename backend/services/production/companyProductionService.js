@@ -188,6 +188,11 @@ async function createAssignment(data, userId) {
     past_reporting_duration,
     past_reporting_unit,
     allow_report_updates,
+    is_custom_reporting_window,
+    reporting_phase_open_days_before,
+    reporting_phase_close_days_after,
+    allow_grace_period,
+    custom_window_notes,
     notes,
   } = data;
 
@@ -287,6 +292,17 @@ async function createAssignment(data, userId) {
     allow_report_updates: !!allow_report_updates,
     past_reporting_duration: past_reporting_duration !== undefined ? Number(past_reporting_duration) : 0,
     past_reporting_unit: past_reporting_unit || "days",
+    is_custom_reporting_window: !!is_custom_reporting_window,
+    reporting_phase_open_days_before:
+      reporting_phase_open_days_before !== undefined && reporting_phase_open_days_before !== null
+        ? parseInt(reporting_phase_open_days_before, 10)
+        : null,
+    reporting_phase_close_days_after:
+      reporting_phase_close_days_after !== undefined && reporting_phase_close_days_after !== null
+        ? parseInt(reporting_phase_close_days_after, 10)
+        : null,
+    allow_grace_period: allow_grace_period !== undefined ? !!allow_grace_period : true,
+    custom_window_notes: custom_window_notes ? custom_window_notes.trim() : null,
     notes: notes ? notes.trim() : null,
     created_by: userId,
     is_active: true,
@@ -407,6 +423,22 @@ async function updateAssignment(assignmentId, data) {
   if (data.past_reporting_duration !== undefined) assignment.past_reporting_duration = Number(data.past_reporting_duration);
   if (data.past_reporting_unit !== undefined) assignment.past_reporting_unit = data.past_reporting_unit;
   if (data.notes !== undefined) assignment.notes = data.notes ? data.notes.trim() : null;
+  if (data.is_custom_reporting_window !== undefined)
+    assignment.is_custom_reporting_window = !!data.is_custom_reporting_window;
+  if (data.reporting_phase_open_days_before !== undefined)
+    assignment.reporting_phase_open_days_before =
+      data.reporting_phase_open_days_before !== null
+        ? parseInt(data.reporting_phase_open_days_before, 10)
+        : null;
+  if (data.reporting_phase_close_days_after !== undefined)
+    assignment.reporting_phase_close_days_after =
+      data.reporting_phase_close_days_after !== null
+        ? parseInt(data.reporting_phase_close_days_after, 10)
+        : null;
+  if (data.allow_grace_period !== undefined)
+    assignment.allow_grace_period = !!data.allow_grace_period;
+  if (data.custom_window_notes !== undefined)
+    assignment.custom_window_notes = data.custom_window_notes ? data.custom_window_notes.trim() : null;
   if (data.is_active !== undefined) assignment.is_active = !!data.is_active;
 
   await assignment.save();

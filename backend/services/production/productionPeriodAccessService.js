@@ -17,6 +17,8 @@ const { Op } = require("sequelize");
  */
 const PERIOD_STATUS = {
   CURRENT: "CURRENT",
+  OPEN: "OPEN",
+  GRACE_PERIOD: "GRACE_PERIOD",
   AVAILABLE: "AVAILABLE",
   AVAILABLE_PAST: "AVAILABLE_PAST",
   COMPLETED: "COMPLETED",
@@ -29,6 +31,129 @@ const PERIOD_STATUS = {
   NO_APPROVED_TARGET: "NO_APPROVED_TARGET",
   INACTIVE_ASSIGNMENT: "INACTIVE_ASSIGNMENT",
 };
+
+/**
+ * Standard Frequency Baseline Window Rules (fallback)
+ */
+const DEFAULT_FREQUENCY_WINDOW_RULES = {
+  daily: { openDaysBefore: 0, closeDaysAfter: 1, allowGrace: true },
+  weekly: { openDaysBefore: 2, closeDaysAfter: 3, allowGrace: true },
+  monthly: { openDaysBefore: 5, closeDaysAfter: 5, allowGrace: true },
+  quarterly: { openDaysBefore: 15, closeDaysAfter: 15, allowGrace: true },
+  semi_annual: { openDaysBefore: 20, closeDaysAfter: 20, allowGrace: true },
+  annual: { openDaysBefore: 30, closeDaysAfter: 30, allowGrace: true },
+};
+
+/**
+ * Resolve effective reporting window configuration for a company assignment and frequency.
+ * Hierarchy:
+ * 1. Assignment Custom Window (if is_custom_reporting_window is true)
+ * 2. Frequency Config from DB (if present on reportingFrequency)
+ * 3. Default System Rules
+ */
+function resolveEffectiveCompanyPhaseConfig(frequency, assignment) {
+  const freqCode = String(
+    frequency?.code || assignment?.reportingFrequency?.code || "daily"
+  ).toLowerCase().trim();
+
+  const baseline = DEFAULT_FREQUENCY_WINDOW_RULES[freqCode] || {
+    openDaysBefore: 0,
+    closeDaysAfter: 1,
+    allowGrace: true,
+  };
+
+  // 1. Assignment Override
+  if (assignment && assignment.is_custom_reporting_window) {
+    const openDays =
+      assignment.reporting_phase_open_days_before !== null &&
+      assignment.reporting_phase_open_days_before !== undefined
+        ? Number(assignment.reporting_phase_open_days_before)
+        : baseline.openDaysBefore;
+
+    const closeDays =
+      assignment.reporting_phase_close_days_after !== null &&
+      assignment.reporting_phase_close_days_after !== undefined
+        ? Number(assignment.reporting_phase_close_days_after)
+        : baseline.closeDaysAfter;
+
+    const allowGrace =
+      assignment.allow_grace_period !== undefined && assignment.allow_grace_period !== null
+        ? Boolean(assignment.allow_grace_period)
+        : baseline.allowGrace;
+
+    return {
+      isCustom: true,
+      openDaysBefore: Math.max(0, openDays),
+      closeDaysAfter: Math.max(0, closeDays),
+      allowGracePeriod: allowGrace,
+      description: assignment.custom_window_notes || null,
+      source: "assignment_custom",
+    };
+  }
+
+  // 2. Frequency Global DB Config
+  const freqObj = frequency || assignment?.reportingFrequency;
+  if (freqObj) {
+    const openDays =
+      freqObj.reporting_phase_open_days_before !== null &&
+      freqObj.reporting_phase_open_days_before !== undefined
+        ? Number(freqObj.reporting_phase_open_days_before)
+        : baseline.openDaysBefore;
+
+    const closeDays =
+      freqObj.reporting_phase_close_days_after !== null &&
+      freqObj.reporting_phase_close_days_after !== undefined
+        ? Number(freqObj.reporting_phase_close_days_after)
+        : baseline.closeDaysAfter;
+
+    const allowGrace =
+      freqObj.allow_grace_period !== undefined && freqObj.allow_grace_period !== null
+        ? Boolean(freqObj.allow_grace_period)
+        : baseline.allowGrace;
+
+    return {
+      isCustom: false,
+      openDaysBefore: Math.max(0, openDays),
+      closeDaysAfter: Math.max(0, closeDays),
+      allowGracePeriod: allowGrace,
+      description: freqObj.phase_description || freqObj.description || null,
+      source: "frequency_global",
+    };
+  }
+
+  // 3. System Baseline Fallback
+  return {
+    isCustom: false,
+    openDaysBefore: baseline.openDaysBefore,
+    closeDaysAfter: baseline.closeDaysAfter,
+    allowGracePeriod: baseline.allowGrace,
+    description: null,
+    source: "system_default",
+  };
+}
+
+/**
+ * Add or subtract days from a YYYY-MM-DD string
+ */
+function offsetDateStr(dateStr, offsetDays) {
+  if (!dateStr) return dateStr;
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + offsetDays));
+  return dt.toISOString().split("T")[0];
+}
+
+/**
+ * Difference in days between two YYYY-MM-DD strings (dateA - dateB)
+ */
+function dateDiffInDays(dateAStr, dateBStr) {
+  if (!dateAStr || !dateBStr) return 0;
+  const [y1, m1, d1] = dateAStr.split("-").map(Number);
+  const [y2, m2, d2] = dateBStr.split("-").map(Number);
+  const utcA = Date.UTC(y1, m1 - 1, d1);
+  const utcB = Date.UTC(y2, m2 - 1, d2);
+  const oneDay = 24 * 60 * 60 * 1000;
+  return Math.round((utcA - utcB) / oneDay);
+}
 
 /**
  * Helper to get current Date object in UTC / Business Date string YYYY-MM-DD
@@ -287,11 +412,43 @@ function classifyReportingDate({
     };
   }
 
-  // Past date check: strictly locked (matching Plan Hierarchy KPI reporting rules)
+  // Check if grace period is enabled for daily frequency or assignment
+  const phaseConfig = resolveEffectiveCompanyPhaseConfig(assignment?.reportingFrequency, assignment);
+  if (phaseConfig.allowGracePeriod && phaseConfig.closeDaysAfter > 0) {
+    const graceCloseDate = offsetDateStr(dateStr, phaseConfig.closeDaysAfter);
+    if (todayStr <= graceCloseDate) {
+      const graceDaysLeft = dateDiffInDays(graceCloseDate, todayStr);
+      return {
+        status: PERIOD_STATUS.GRACE_PERIOD,
+        isAccessible: true,
+        reason: `In grace reporting period. Closes on ${graceCloseDate} (${graceDaysLeft} day${graceDaysLeft === 1 ? "" : "s"} remaining).`,
+        windowDetails: {
+          closeDate: graceCloseDate,
+          phase: "grace_period",
+          graceDaysLeft,
+          phaseConfig,
+        },
+      };
+    }
+  }
+
+  // Check past reporting allowance
+  if (allowanceWindow && allowanceWindow.allowPast) {
+    const isPastAllowed = !allowanceWindow.earliestAllowedDate || dateStr >= allowanceWindow.earliestAllowedDate;
+    if (isPastAllowed) {
+      return {
+        status: PERIOD_STATUS.AVAILABLE_PAST,
+        isAccessible: true,
+        reason: `Reporting enabled via past reporting allowance (${allowanceWindow.duration} ${allowanceWindow.unit}).`,
+      };
+    }
+  }
+
+  // Past date check: locked
   return {
     status: PERIOD_STATUS.LOCKED_PAST,
     isAccessible: false,
-    reason: "Past date is locked. Only the current active date is open for reporting.",
+    reason: "Past date is locked. Reporting window has closed.",
   };
 }
 
@@ -307,6 +464,7 @@ function classifyPeriodRange({
   assignment,
   existingReportsCount = 0,
   approvedTarget = null,
+  frequency = null,
 }) {
   if (!assignment.is_active) {
     return { status: PERIOD_STATUS.INACTIVE_ASSIGNMENT, isAccessible: false, reason: "Assignment is inactive." };
@@ -327,28 +485,92 @@ function classifyPeriodRange({
     }
   }
 
-  if (startDate > todayStr) {
+  // Resolve Phase Window Settings (Open Days Before, Grace Days After)
+  const phaseConfig = resolveEffectiveCompanyPhaseConfig(frequency, assignment);
+  const openDate = offsetDateStr(endDate, -phaseConfig.openDaysBefore);
+  const closeDate = phaseConfig.allowGracePeriod
+    ? offsetDateStr(endDate, phaseConfig.closeDaysAfter)
+    : endDate;
+
+  // 1. Before Open Window -> LOCKED_FUTURE
+  if (todayStr < openDate) {
+    const daysUntilOpen = dateDiffInDays(openDate, todayStr);
     return {
       status: PERIOD_STATUS.LOCKED_FUTURE,
       isAccessible: false,
-      reason: `Upcoming period. Reporting window opens on ${startDate}.`,
+      reason: `Upcoming period. Reporting window opens on ${openDate} (${daysUntilOpen} day${daysUntilOpen === 1 ? "" : "s"} remaining).`,
+      windowDetails: {
+        openDate,
+        closeDate,
+        daysUntilOpen,
+        phaseConfig,
+      },
     };
   }
 
-  const isCurrent = todayStr >= startDate && todayStr <= endDate;
-  if (isCurrent) {
+  // 2. Active Window: from openDate up to period endDate -> CURRENT / OPEN
+  if (todayStr >= openDate && todayStr <= endDate) {
+    const daysUntilEnd = dateDiffInDays(endDate, todayStr);
     return {
       status: PERIOD_STATUS.CURRENT,
       isAccessible: true,
-      reason: "Current active reporting period.",
+      reason: `Active reporting period. Period ends on ${endDate} (${daysUntilEnd} day${daysUntilEnd === 1 ? "" : "s"} left).`,
+      windowDetails: {
+        openDate,
+        closeDate,
+        phase: "active",
+        daysRemaining: daysUntilEnd,
+        phaseConfig,
+      },
     };
   }
 
-  // Strictly lock past periods (matching Plan Hierarchy KPI reporting rules)
+  // 3. Grace Period Window: after endDate up to closeDate (if grace period allowed) -> GRACE_PERIOD (OPEN)
+  if (phaseConfig.allowGracePeriod && todayStr > endDate && todayStr <= closeDate) {
+    const graceDaysLeft = dateDiffInDays(closeDate, todayStr);
+    return {
+      status: PERIOD_STATUS.GRACE_PERIOD,
+      isAccessible: true,
+      reason: `In grace reporting period. Closes on ${closeDate} (${graceDaysLeft} day${graceDaysLeft === 1 ? "" : "s"} remaining).`,
+      windowDetails: {
+        openDate,
+        closeDate,
+        phase: "grace_period",
+        graceDaysLeft,
+        phaseConfig,
+      },
+    };
+  }
+
+  // 4. Past Window: Check past reporting allowance
+  if (allowanceWindow && allowanceWindow.allowPast) {
+    const isPastAllowed = !allowanceWindow.earliestAllowedDate || startDate >= allowanceWindow.earliestAllowedDate;
+    if (isPastAllowed) {
+      return {
+        status: PERIOD_STATUS.AVAILABLE_PAST,
+        isAccessible: true,
+        reason: `Reporting enabled via past reporting allowance (${allowanceWindow.duration} ${allowanceWindow.unit}).`,
+        windowDetails: {
+          openDate,
+          closeDate,
+          phase: "past_allowed",
+          phaseConfig,
+        },
+      };
+    }
+  }
+
+  // 5. Strictly lock past periods
   return {
     status: PERIOD_STATUS.LOCKED_PAST,
     isAccessible: false,
-    reason: `Past reporting window closed on ${endDate}.`,
+    reason: `Past reporting window closed on ${closeDate}.`,
+    windowDetails: {
+      openDate,
+      closeDate,
+      phase: "locked",
+      phaseConfig,
+    },
   };
 }
 
@@ -500,6 +722,7 @@ function classifyReportingPeriod({
     license,
     assignment,
     approvedTarget,
+    frequency: assignment.reportingFrequency || null,
   });
 }
 
@@ -627,6 +850,7 @@ async function buildTargetAlignedReportingHierarchy({ assignmentId, year = null,
       license,
       assignment,
       approvedTarget: approvedRootTarget,
+      frequency: assignment.reportingFrequency || null,
     }),
     children: [],
   };
@@ -719,6 +943,7 @@ async function buildTargetAlignedReportingHierarchy({ assignmentId, year = null,
       license,
       assignment,
       approvedTarget: approvedRootTarget,
+      frequency: assignment.reportingFrequency || null,
     });
 
     const isDirectReportingLevel =
@@ -827,6 +1052,7 @@ async function buildTargetAlignedReportingHierarchy({ assignmentId, year = null,
           license,
           assignment,
           approvedTarget: approvedRootTarget,
+          frequency: assignment.reportingFrequency || null,
         });
 
         const smHasSubmittedReport = Boolean(smActiveReport || smPendingRevision);
@@ -903,6 +1129,12 @@ async function buildTargetAlignedReportingHierarchy({ assignmentId, year = null,
       allow_past_reporting: assignment.allow_past_reporting,
       past_reporting_duration: assignment.past_reporting_duration,
       past_reporting_unit: assignment.past_reporting_unit,
+      is_custom_reporting_window: Boolean(assignment.is_custom_reporting_window),
+      reporting_phase_open_days_before: assignment.reporting_phase_open_days_before,
+      reporting_phase_close_days_after: assignment.reporting_phase_close_days_after,
+      allow_grace_period: assignment.allow_grace_period !== undefined ? Boolean(assignment.allow_grace_period) : true,
+      custom_window_notes: assignment.custom_window_notes,
+      effective_phase_config: resolveEffectiveCompanyPhaseConfig(assignment.reportingFrequency, assignment),
       allow_report_updates: Boolean(assignment.allow_report_updates),
       effective_from: assignment.effective_from,
       effective_to: assignment.effective_to,
@@ -1100,6 +1332,7 @@ module.exports = {
   PERIOD_STATUS,
   getBusinessToday,
   calculateAllowanceWindow,
+  resolveEffectiveCompanyPhaseConfig,
   classifyReportingDate,
   classifyPeriodRange,
   classifyReportingPeriod,

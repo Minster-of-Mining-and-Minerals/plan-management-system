@@ -70,6 +70,11 @@ export function LicenseProductionAssignModal({
   const [pastReportingDuration, setPastReportingDuration] = useState("7");
   const [pastReportingUnit, setPastReportingUnit] = useState<"days" | "months" | "quarters" | "years">("days");
   const [allowReportUpdates, setAllowReportUpdates] = useState(false);
+  const [isCustomReportingWindow, setIsCustomReportingWindow] = useState(false);
+  const [customOpenDaysBefore, setCustomOpenDaysBefore] = useState("5");
+  const [customCloseDaysAfter, setCustomCloseDaysAfter] = useState("5");
+  const [allowGracePeriod, setAllowGracePeriod] = useState(true);
+  const [customWindowNotes, setCustomWindowNotes] = useState("");
   const [notes, setNotes] = useState("");
 
   const licenseStart = license.effective_start_date || (license.effective_year_from ? `${license.effective_year_from}-01-01` : "");
@@ -88,6 +93,11 @@ export function LicenseProductionAssignModal({
       setAllowPastReporting(false);
       setPastReportingDuration("7");
       setPastReportingUnit("days");
+      setIsCustomReportingWindow(false);
+      setCustomOpenDaysBefore("5");
+      setCustomCloseDaysAfter("5");
+      setAllowGracePeriod(true);
+      setCustomWindowNotes("");
       setNotes("");
     }
   }, [open, licenseStart, licenseEnd]);
@@ -143,6 +153,11 @@ export function LicenseProductionAssignModal({
         past_reporting_duration: allowPastReporting ? Number(pastReportingDuration) || 0 : 0,
         past_reporting_unit: allowPastReporting ? pastReportingUnit : "days",
         allow_report_updates: allowReportUpdates,
+        is_custom_reporting_window: isCustomReportingWindow,
+        reporting_phase_open_days_before: isCustomReportingWindow ? parseInt(customOpenDaysBefore, 10) || 0 : null,
+        reporting_phase_close_days_after: isCustomReportingWindow ? parseInt(customCloseDaysAfter, 10) || 0 : null,
+        allow_grace_period: isCustomReportingWindow ? allowGracePeriod : true,
+        custom_window_notes: isCustomReportingWindow ? customWindowNotes.trim() || null : null,
         notes: notes.trim() || null,
       }).unwrap();
 
@@ -299,6 +314,90 @@ export function LicenseProductionAssignModal({
                 <> Past reporting permitted for up to <strong>{pastReportingDuration} {pastReportingUnit}</strong>.</>
               )}
             </span>
+          </div>
+
+          {/* Reporting Time & Window Configuration */}
+          <div className="p-3 rounded-lg border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/40 dark:bg-indigo-950/20 space-y-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <Label htmlFor="customWindowToggle" className="text-xs font-semibold cursor-pointer text-indigo-950 dark:text-indigo-200">
+                  Custom Reporting Window Settings
+                </Label>
+                <p className="text-[10px] text-muted-foreground">
+                  Override frequency global window (lead time before period end & grace period after end)
+                </p>
+              </div>
+              <Switch
+                id="customWindowToggle"
+                checked={isCustomReportingWindow}
+                onCheckedChange={setIsCustomReportingWindow}
+              />
+            </div>
+
+            {isCustomReportingWindow ? (
+              <div className="space-y-3 pt-2 border-t border-indigo-200/60 dark:border-indigo-900/40">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <Label className="text-[11px] font-medium">Opens (Days Before End)</Label>
+                    <Input
+                      type="number"
+                      min="0"
+                      value={customOpenDaysBefore}
+                      onChange={(e) => setCustomOpenDaysBefore(e.target.value)}
+                      className="h-8 text-xs mt-1"
+                      placeholder="e.g. 5"
+                    />
+                    <span className="text-[10px] text-muted-foreground mt-0.5 block">
+                      Window opens T-minus days
+                    </span>
+                  </div>
+                  <div>
+                    <Label className="text-[11px] font-medium">Grace Window (Days After End)</Label>
+                    <Input
+                      type="number"
+                      min="0"
+                      value={customCloseDaysAfter}
+                      onChange={(e) => setCustomCloseDaysAfter(e.target.value)}
+                      className="h-8 text-xs mt-1"
+                      placeholder="e.g. 5"
+                    />
+                    <span className="text-[10px] text-muted-foreground mt-0.5 block">
+                      Grace window before locking
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center space-x-2">
+                  <input
+                    type="checkbox"
+                    id="allowGraceCustom"
+                    checked={allowGracePeriod}
+                    onChange={(e) => setAllowGracePeriod(e.target.checked)}
+                    className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  />
+                  <Label htmlFor="allowGraceCustom" className="text-[11px] font-medium cursor-pointer">
+                    Allow Grace Period Submissions
+                  </Label>
+                </div>
+
+                <div>
+                  <Label className="text-[11px] font-medium">Custom Window Justification / Notes</Label>
+                  <Input
+                    value={customWindowNotes}
+                    onChange={(e) => setCustomWindowNotes(e.target.value)}
+                    className="h-8 text-xs mt-1"
+                    placeholder="e.g., Special mining contract permitting 15 days grace window"
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="text-[11px] text-muted-foreground italic flex items-center gap-1.5 pt-1 border-t border-indigo-200/40 dark:border-indigo-900/30">
+                <Info className="h-3 w-3 text-indigo-500 shrink-0" />
+                <span>
+                  Using <strong>Global Frequency Baseline</strong>: Opens according to frequency defaults with standard grace period.
+                </span>
+              </div>
+            )}
           </div>
 
           {/* Past Reporting Allowance Section */}

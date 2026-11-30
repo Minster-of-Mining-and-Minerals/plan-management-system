@@ -41,6 +41,25 @@ module.exports = (sequelize, DataTypes) => {
         allowNull: false,
         defaultValue: "gregorian",
       },
+      reporting_phase_open_days_before: {
+        type: DataTypes.INTEGER,
+        allowNull: false,
+        defaultValue: 0,
+      },
+      reporting_phase_close_days_after: {
+        type: DataTypes.INTEGER,
+        allowNull: false,
+        defaultValue: 1,
+      },
+      allow_grace_period: {
+        type: DataTypes.BOOLEAN,
+        allowNull: false,
+        defaultValue: true,
+      },
+      phase_description: {
+        type: DataTypes.TEXT,
+        allowNull: true,
+      },
       is_active: {
         type: DataTypes.BOOLEAN,
         allowNull: false,
