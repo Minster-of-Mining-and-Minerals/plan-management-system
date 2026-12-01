@@ -189,8 +189,26 @@ export function CreatePlanNodeModal({
     const remainingContribution = Math.max(0, contributionTarget - contributionSiblingUsed);
 
     useEffect(() => {
-        if (!isOpen) return;
+        if (!isOpen) {
+            form.clearErrors();
+            form.reset({
+                plan_version_id: planVersionId,
+                parent_id: null,
+                title: "",
+                description: "",
+                weight: 0,
+                weight_mode: null,
+                contribution_weight: 0,
+                target_unit: null,
+                target_allocation_mode: "divisible",
+                achievement_mode: "period",
+                level: 1,
+                assignment_sharing_mode: "exclusive",
+            });
+            return;
+        }
 
+        form.clearErrors();
         if (node) {
             form.reset({
                 plan_version_id: node.plan_version_id,

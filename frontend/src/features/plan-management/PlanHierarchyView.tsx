@@ -283,8 +283,8 @@ export default function PlanHierarchyView({
         activeTab,
     ]);
 
-    const shouldFetchFullHierarchy = shouldFetchHierarchy && viewMode !== "card";
-    const shouldFetchCardNodes = shouldFetchHierarchy && viewMode === "card";
+    const shouldFetchFullHierarchy = shouldFetchHierarchy;
+    const shouldFetchCardNodes = false;
 
     const { data: rule } = useGetPlanRuleForVersionQuery(versionId, {
         skip: !shouldFetchHierarchy,
@@ -310,7 +310,7 @@ export default function PlanHierarchyView({
     );
 
     const refetch = () => {
-        if (viewMode === "card" && hierarchy.length === 0) {
+        if (shouldFetchCardNodes && hierarchy.length === 0) {
             refetchCardNodes();
         } else {
             refetchHierarchy();
@@ -929,7 +929,7 @@ export default function PlanHierarchyView({
     ) : null;
 
     const isNodeDataLoading =
-        viewMode === "card" && hierarchy.length === 0
+        shouldFetchCardNodes && hierarchy.length === 0
             ? isCardLevelLoading
             : isHierarchyLoading;
 
@@ -1565,6 +1565,7 @@ export default function PlanHierarchyView({
             )}
 
             <CreatePlanNodeModal
+                key={`${selectedNode?.plan_node_id ?? "new"}-${selectedParent?.plan_node_id ?? "root"}-${isModalOpen ? "open" : "closed"}`}
                 isOpen={isModalOpen}
                 onClose={() => {
                     setModalOpen(false);

@@ -18,6 +18,7 @@ const {
 const { collectUserPermissionKeys } = require("../utils/userPermissionsUtils");
 const { loadUserAccessGraphs } = require("../utils/userAccessGraphLoader");
 const { userCanApproveAchievement, userCanValidateAchievement, userCanPublishSectorAggregation } = require("../utils/planAchievementPermissionUtils");
+const { userQualifiesForAchievementAssignmentBypass } = require("../utils/planAchievementBypassUtils");
 const { buildVisibleGovernmentStructureIdSet } = require("../utils/structureScopeUtils");
 const {
   userCanApproveLeafMasterNode,
@@ -328,7 +329,10 @@ async function assertUserCanValidateAchievement(user, masterVersionId, transacti
     };
   }
 
-  if (!users.some((candidate) => candidate.user_id === user.user_id)) {
+  if (
+    !userQualifiesForAchievementAssignmentBypass(user) &&
+    !users.some((candidate) => candidate.user_id === user.user_id)
+  ) {
     return {
       allowed: false,
       message:

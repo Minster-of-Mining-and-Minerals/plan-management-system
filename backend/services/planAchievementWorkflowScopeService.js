@@ -128,8 +128,12 @@ async function resolveAchievementWorkflowScopeForVersion(planVersionId, user, tr
 
     let userIsSectorValidator = false;
     if (hasValidationGate && userCanValidateAchievement(user)) {
-      const { users: validators } = await loadSectorValidationUsers(masterVersionId, transaction);
-      userIsSectorValidator = validators.some((candidate) => candidate.user_id === user.user_id);
+      if (bypassAssignment) {
+        userIsSectorValidator = true;
+      } else {
+        const { users: validators } = await loadSectorValidationUsers(masterVersionId, transaction);
+        userIsSectorValidator = validators.some((candidate) => candidate.user_id === user.user_id);
+      }
     }
 
     for (const annualNode of annualNodes) {
@@ -220,8 +224,12 @@ async function resolveAchievementWorkflowScopeForVersion(planVersionId, user, tr
 
   let userIsSectorValidator = false;
   if (hasValidationGate && userCanValidateAchievement(user)) {
-    const { users: validators } = await loadSectorValidationUsers(masterVersionId, transaction);
-    userIsSectorValidator = validators.some((candidate) => candidate.user_id === user.user_id);
+    if (bypassAssignment) {
+      userIsSectorValidator = true;
+    } else {
+      const { users: validators } = await loadSectorValidationUsers(masterVersionId, transaction);
+      userIsSectorValidator = validators.some((candidate) => candidate.user_id === user.user_id);
+    }
   }
 
   for (const periodNode of periodNodes) {

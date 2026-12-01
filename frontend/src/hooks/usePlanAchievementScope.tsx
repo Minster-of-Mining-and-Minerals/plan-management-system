@@ -98,6 +98,9 @@ export function PlanAchievementScopeProvider({
             if (!hasValidationGate || !canValidateAchievement) {
                 return false;
             }
+            if (assignmentBypassActive) {
+                return true;
+            }
             return validatorIds.has(nodeId);
         };
 
