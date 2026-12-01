@@ -38,6 +38,10 @@ const createPlanVersionSchema = Joi.object({
     based_on_version_id: Joi.string().guid({ version: ["uuidv4", "uuidv5"] }).allow(null, "").optional(),
 
     plan_rule_id: Joi.string().guid({ version: ["uuidv4", "uuidv5"] }).allow(null, "").optional(),
+
+    calendar_system: Joi.string().trim().valid("GC", "EC", "gc", "ec").allow(null, "").optional(),
+
+    input_calendar_system: Joi.string().trim().valid("GC", "EC", "gc", "ec").allow(null, "").optional(),
 });
 
 const updatePlanVersionSchema = Joi.object({
@@ -55,6 +59,8 @@ const updatePlanVersionSchema = Joi.object({
     government_structure_id: Joi.string().guid({ version: ["uuidv4", "uuidv5"] }).optional(),
     based_on_version_id: Joi.string().guid({ version: ["uuidv4", "uuidv5"] }).allow(null).optional(),
     plan_rule_id: Joi.string().guid({ version: ["uuidv4", "uuidv5"] }).allow(null).optional(),
+    calendar_system: Joi.string().trim().valid("GC", "EC", "gc", "ec").allow(null, "").optional(),
+    input_calendar_system: Joi.string().trim().valid("GC", "EC", "gc", "ec").allow(null, "").optional(),
 });
 
 const updatePlanVersionStatusSchema = Joi.object({
