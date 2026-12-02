@@ -17,7 +17,7 @@ interface NarrationModalTriggerProps {
   narration?: string | null;
   title?: string;
   subtitle?: string;
-  variant?: "inline" | "compact" | "table";
+  variant?: "inline" | "compact" | "table" | "tile";
   className?: string;
 }
 
@@ -35,7 +35,7 @@ export function NarrationModalTrigger({
   return (
     <>
       <div
-        className={cn("inline-flex max-w-full", className)}
+        className={cn(variant === "tile" ? "w-full" : "inline-flex max-w-full", className)}
         onClick={(e) => e.stopPropagation()}
       >
         {variant === "table" ? (
@@ -50,6 +50,32 @@ export function NarrationModalTrigger({
             <MessageSquareText className="h-3 w-3 shrink-0" />
             <span>Narration</span>
           </Button>
+        ) : variant === "tile" ? (
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            className="w-full text-left rounded-xl border border-slate-200/80 bg-white/90 dark:bg-slate-900/50 dark:border-slate-800 p-3 shadow-2xs hover:border-primary/40 hover:bg-primary/[0.02] transition-colors group"
+          >
+            <div className="flex items-start gap-3">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                <MessageSquareText className="h-4 w-4" />
+              </div>
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-foreground">
+                    Performance Narration
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-xs font-medium text-primary group-hover:underline">
+                    <FileText className="h-3.5 w-3.5" />
+                    Read Full
+                  </span>
+                </div>
+                <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">
+                  {text}
+                </p>
+              </div>
+            </div>
+          </button>
         ) : (
           <div className="w-full space-y-1">
             <p

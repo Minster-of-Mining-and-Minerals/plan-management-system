@@ -959,20 +959,23 @@ export function PlanNodePeriodActualSection({
                             {varianceTypeLabel ? ` · ${varianceTypeLabel}` : ""}
                         </p>
                     )}
+                </div>
+            </div>
+            {(node.period_actual_narration || (node.evidence_attachment_ids?.length ?? 0) > 0) && (
+                <div className="space-y-2 pt-1">
                     {node.period_actual_narration && (
                         <NarrationModalTrigger
                             narration={node.period_actual_narration}
                             title={`Performance Narration — ${node.title}`}
-                            variant="inline"
-                            className="mt-1.5 w-full"
+                            variant="tile"
                         />
                     )}
                     <AchievementEvidenceList
                         attachmentIds={node.evidence_attachment_ids}
-                        className="mt-1.5"
+                        variant="tile"
                     />
                 </div>
-            </div>
+            )}
             <PeriodTargetReallocationIndicator
                 node={node}
                 configuredUnits={configuredUnits}

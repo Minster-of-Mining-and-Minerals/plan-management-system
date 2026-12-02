@@ -1109,20 +1109,23 @@ export function RegionalPlanNodePeriodActualSection({
               {varianceTypeLabel ? ` · ${varianceTypeLabel}` : ""}
             </p>
           )}
+        </div>
+      </div>
+      {((node as any).period_actual_narration || ((node as any).evidence_attachment_ids?.length ?? 0) > 0) && (
+        <div className="space-y-2 pt-1">
           {(node as any).period_actual_narration && (
             <NarrationModalTrigger
               narration={(node as any).period_actual_narration}
               title={`Performance Narration — ${node.title}`}
-              variant="inline"
-              className="mt-1.5 w-full"
+              variant="tile"
             />
           )}
           <AchievementEvidenceList
             attachmentIds={(node as any).evidence_attachment_ids}
-            className="mt-1.5"
+            variant="tile"
           />
         </div>
-      </div>
+      )}
       {overrideActions}
       {reopenEditButton}
       {approvalActions}

@@ -267,6 +267,32 @@ export function PlanNodeCardGrid({
                                             )}
                                         </div>
 
+                                        <h3 className="flex items-start gap-2 text-lg font-bold text-gray-900 leading-snug">
+                                            {getHierarchyNumber(hierarchyNumberMap, node.plan_node_id) && (
+                                                <PlanNodeHierarchyNumber
+                                                    value={
+                                                        getHierarchyNumber(
+                                                            hierarchyNumberMap,
+                                                            node.plan_node_id
+                                                        )!
+                                                    }
+                                                    size="lg"
+                                                    className="mt-0.5"
+                                                />
+                                            )}
+                                            <span className="line-clamp-2 min-w-0">{node.title}</span>
+                                        </h3>
+                                        {node.description ? (
+                                            <p className="text-sm text-gray-500 line-clamp-2">
+                                                {node.description}
+                                            </p>
+                                        ) : (
+                                            <p className="text-sm text-gray-400 italic">No description</p>
+                                        )}
+                                        {!hideAssignments && (
+                                            <PlanNodeAssignmentSummary node={node} />
+                                        )}
+
                                         {showAnnualTargets && hasDraftTarget && (
                                             <PlanNodeAnnualTargetSection
                                                 node={node}
@@ -328,32 +354,6 @@ export function PlanNodeCardGrid({
                                                     }
                                                 />
                                             </div>
-                                        )}
-
-                                        <h3 className="flex items-start gap-2 text-lg font-bold text-gray-900 leading-snug">
-                                            {getHierarchyNumber(hierarchyNumberMap, node.plan_node_id) && (
-                                                <PlanNodeHierarchyNumber
-                                                    value={
-                                                        getHierarchyNumber(
-                                                            hierarchyNumberMap,
-                                                            node.plan_node_id
-                                                        )!
-                                                    }
-                                                    size="lg"
-                                                    className="mt-0.5"
-                                                />
-                                            )}
-                                            <span className="line-clamp-2 min-w-0">{node.title}</span>
-                                        </h3>
-                                        {node.description ? (
-                                            <p className="text-sm text-gray-500 line-clamp-2">
-                                                {node.description}
-                                            </p>
-                                        ) : (
-                                            <p className="text-sm text-gray-400 italic">No description</p>
-                                        )}
-                                        {!hideAssignments && (
-                                            <PlanNodeAssignmentSummary node={node} />
                                         )}
                                     </div>
 
