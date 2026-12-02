@@ -42,6 +42,7 @@ import {
 import { cn } from "@/lib/utils";
 import { PlanDetailLoadingPanel } from "./PlanDetailLoadingStates";
 import { PeriodCompleteValidationModal } from "./PeriodCompleteValidationModal";
+import { ReportingWindowStatusBadge } from "@/components/common/ReportingWindowStatusBadge";
 
 interface ExecutionPeriodsDashboardProps {
     annualVersion: PlanVersion;
@@ -465,35 +466,11 @@ export function ExecutionPeriodsDashboard({
                                 <p className="text-xs text-muted-foreground pt-1">
                                     Period {period.sequence_index} of {executionPeriods.length}
                                 </p>
-                                {processStarted && period.execution_access?.enforce_reporting_window && period.execution_access.window_status && (
-                                    <div className="pt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
-                                        <span
-                                            className={cn(
-                                                "inline-flex items-center rounded px-1.5 py-0.5 font-medium border",
-                                                period.execution_access.window_status === "OPEN" &&
-                                                    "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800",
-                                                period.execution_access.window_status === "GRACE_PERIOD" &&
-                                                    "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800",
-                                                period.execution_access.window_status === "LOCKED_FUTURE" &&
-                                                    "bg-slate-50 text-slate-600 border-slate-200 dark:bg-slate-900 dark:text-slate-300 dark:border-slate-700",
-                                                period.execution_access.window_status === "LOCKED_PAST" &&
-                                                    "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800"
-                                            )}
-                                        >
-                                            {period.execution_access.window_status === "OPEN" && "Reporting Window Open"}
-                                            {period.execution_access.window_status === "GRACE_PERIOD" && "Grace Period Open"}
-                                            {period.execution_access.window_status === "LOCKED_FUTURE" &&
-                                                `Opens ${period.execution_access.window_open_date || ""}`}
-                                            {period.execution_access.window_status === "LOCKED_PAST" &&
-                                                `Closed ${period.execution_access.window_close_date || ""}`}
-                                        </span>
-                                        {period.execution_access.window_open_date &&
-                                            period.execution_access.window_close_date && (
-                                                <span className="text-muted-foreground">
-                                                    ({period.execution_access.window_open_date} to {period.execution_access.window_close_date})
-                                                </span>
-                                            )}
-                                    </div>
+                                {processStarted && (
+                                    <ReportingWindowStatusBadge
+                                        access={period.execution_access}
+                                        className="pt-1"
+                                    />
                                 )}
                             </CardHeader>
 

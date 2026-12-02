@@ -173,6 +173,28 @@ async function getEffectivePlanningConfigForPlanVersion(planVersion, transaction
   return getEffectivePlanningConfigForStructure(master.government_structure_id, transaction);
 }
 
+/**
+ * Resolve reporting window rules with live-first precedence so updates to
+ * Sector/Global Planning Configuration apply immediately to existing plan drafts.
+ */
+async function getEffectiveReportingWindowConfigForPlanVersion(planVersion, transaction = null) {
+  const ownedConfig = await getEffectivePlanningConfigForPlanVersion(planVersion, transaction);
+  const master = await resolveMasterPlanVersionForConfig(planVersion, transaction);
+  const liveConfig = await getEffectivePlanningConfigForStructure(
+    master?.government_structure_id ?? planVersion?.government_structure_id ?? null,
+    transaction
+  );
+  if (liveConfig?.enforce_reporting_window) {
+    return {
+      ...(ownedConfig || {}),
+      enforce_reporting_window: true,
+      reporting_window_configs: liveConfig.reporting_window_configs,
+      breakdown_mode: ownedConfig?.breakdown_mode || liveConfig.breakdown_mode,
+    };
+  }
+  return ownedConfig;
+}
+
 function buildPlanningConfigResponseForVersion(record, masterVersion) {
   const plain = pickPlanningConfigPayload(record);
   return {
@@ -193,5 +215,6 @@ module.exports = {
   forkPlanningConfiguration,
   attachDraftSnapshotsToPlanVersion,
   getEffectivePlanningConfigForPlanVersion,
+  getEffectiveReportingWindowConfigForPlanVersion,
   buildPlanningConfigResponseForVersion,
 };

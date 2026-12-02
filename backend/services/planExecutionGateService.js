@@ -6,7 +6,7 @@ const {
   buildLiveToSnapshotVersionMap,
   isExecutionSnapshotVersion,
 } = require("./planExecutionSnapshotService");
-const { getEffectivePlanningConfigForPlanVersion } = require("./planVersionSnapshotService");
+const { getEffectiveReportingWindowConfigForPlanVersion } = require("./planVersionSnapshotService");
 const {
   resolveEffectivePeriodWindowRule,
   evaluateReportingWindowForPeriod,
@@ -45,6 +45,9 @@ function applyReportingWindowToAccess(access, periodVersion, planningConfig) {
     window_status: windowEval.window_status,
     window_open_date: windowEval.window_open_date,
     window_close_date: windowEval.window_close_date,
+    days_until_open: windowEval.days_until_open,
+    days_remaining: windowEval.days_remaining,
+    days_since_closed: windowEval.days_since_closed,
   };
 }
 
@@ -206,7 +209,7 @@ async function resolveVersionExecutionAccess(planVersionId, transaction = null) 
       transaction
     );
     if (version.version_kind === "execution_period") {
-      const planningConfig = await getEffectivePlanningConfigForPlanVersion(version, transaction);
+      const planningConfig = await getEffectiveReportingWindowConfigForPlanVersion(version, transaction);
       access = applyReportingWindowToAccess(access, version, planningConfig);
     }
     return {
@@ -291,7 +294,7 @@ async function resolveVersionExecutionAccess(planVersionId, transaction = null) 
     transaction
   );
   if (snapshotVersion.version_kind === "execution_period") {
-    const planningConfig = await getEffectivePlanningConfigForPlanVersion(master, transaction);
+    const planningConfig = await getEffectiveReportingWindowConfigForPlanVersion(master, transaction);
     access = applyReportingWindowToAccess(access, snapshotVersion, planningConfig);
   }
 
@@ -675,7 +678,7 @@ async function enrichExecutionPeriodsWithExecution(liveAnnual, livePeriods, tran
   );
 
   const snapshotAnnual = versionMap.get(annualPlain.plan_version_id);
-  const planningConfig = await getEffectivePlanningConfigForPlanVersion(master, transaction);
+  const planningConfig = await getEffectiveReportingWindowConfigForPlanVersion(master, transaction);
   const enrichedPeriods = [];
 
   for (const period of livePeriods) {

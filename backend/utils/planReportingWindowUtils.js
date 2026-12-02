@@ -94,6 +94,14 @@ function addDaysIso(isoDateStr, days) {
   return dt.toISOString().slice(0, 10);
 }
 
+function diffDaysIso(fromIso, toIso) {
+  const [y1, m1, d1] = fromIso.split("-").map(Number);
+  const [y2, m2, d2] = toIso.split("-").map(Number);
+  const t1 = Date.UTC(y1, m1 - 1, d1);
+  const t2 = Date.UTC(y2, m2 - 1, d2);
+  return Math.round((t2 - t1) / 86400000);
+}
+
 function evaluateReportingWindowForPeriod({
   periodStartDate,
   periodEndDate,
@@ -110,6 +118,9 @@ function evaluateReportingWindowForPeriod({
       window_open_date: startIso,
       window_close_date: null,
       allow_grace_period: true,
+      days_until_open: 0,
+      days_remaining: null,
+      days_since_closed: null,
     };
   }
 
@@ -129,6 +140,9 @@ function evaluateReportingWindowForPeriod({
       window_open_date: openDate,
       window_close_date: closeDate,
       allow_grace_period: allowGrace,
+      days_until_open: Math.max(0, diffDaysIso(today, openDate)),
+      days_remaining: null,
+      days_since_closed: null,
     };
   }
 
@@ -140,6 +154,9 @@ function evaluateReportingWindowForPeriod({
       window_open_date: openDate,
       window_close_date: closeDate,
       allow_grace_period: allowGrace,
+      days_until_open: 0,
+      days_remaining: Math.max(0, diffDaysIso(today, closeDate)),
+      days_since_closed: null,
     };
   }
 
@@ -151,6 +168,9 @@ function evaluateReportingWindowForPeriod({
       window_open_date: openDate,
       window_close_date: closeDate,
       allow_grace_period: allowGrace,
+      days_until_open: 0,
+      days_remaining: Math.max(0, diffDaysIso(today, closeDate)),
+      days_since_closed: null,
     };
   }
 
@@ -161,6 +181,9 @@ function evaluateReportingWindowForPeriod({
     window_open_date: openDate,
     window_close_date: closeDate,
     allow_grace_period: allowGrace,
+    days_until_open: null,
+    days_remaining: 0,
+    days_since_closed: Math.max(0, diffDaysIso(closeDate, today)),
   };
 }
 

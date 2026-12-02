@@ -1564,10 +1564,18 @@ async function getRegionalPlanVersionById(versionId, regionId) {
     }
 
     if (version.version_kind === "execution_period" && version.execution_status !== "completed" && version.status !== "completed") {
-      const cfg =
-        (master?.regional_planning_config_id
-          ? await RegionalPlanningConfiguration.findByPk(master.regional_planning_config_id)
-          : null) || (await getEffectiveRegionalPlanningConfig(regionId));
+      const liveCfg = await getEffectiveRegionalPlanningConfig(regionId);
+      const ownedCfg = master?.regional_planning_config_id
+        ? await RegionalPlanningConfiguration.findByPk(master.regional_planning_config_id)
+        : null;
+      const cfg = liveCfg?.enforce_reporting_window
+        ? {
+            ...(ownedCfg?.get ? ownedCfg.get({ plain: true }) : ownedCfg || {}),
+            enforce_reporting_window: true,
+            reporting_window_configs: liveCfg.reporting_window_configs,
+            breakdown_mode: ownedCfg?.breakdown_mode || liveCfg.breakdown_mode,
+          }
+        : ownedCfg || liveCfg;
       if (cfg?.enforce_reporting_window) {
         const rule = resolveEffectivePeriodWindowRule(cfg, cfg.breakdown_mode, version.period_label);
         const wEval = evaluateReportingWindowForPeriod({
@@ -1590,6 +1598,9 @@ async function getRegionalPlanVersionById(versionId, regionId) {
           window_status: wEval.window_status,
           window_open_date: wEval.window_open_date,
           window_close_date: wEval.window_close_date,
+          days_until_open: wEval.days_until_open,
+          days_remaining: wEval.days_remaining,
+          days_since_closed: wEval.days_since_closed,
         });
       }
     }
@@ -4799,10 +4810,18 @@ async function listRegionalExecutionPeriods(annualOrMasterVersionId, regionId) {
     });
   }
 
-  const effectiveConfig =
-    (version.regional_planning_config_id
-      ? await RegionalPlanningConfiguration.findByPk(version.regional_planning_config_id)
-      : null) || (await getEffectiveRegionalPlanningConfig(regionId));
+  const liveConfig = await getEffectiveRegionalPlanningConfig(regionId);
+  const ownedConfig = version.regional_planning_config_id
+    ? await RegionalPlanningConfiguration.findByPk(version.regional_planning_config_id)
+    : null;
+  const effectiveConfig = liveConfig?.enforce_reporting_window
+    ? {
+        ...(ownedConfig?.get ? ownedConfig.get({ plain: true }) : ownedConfig || {}),
+        enforce_reporting_window: true,
+        reporting_window_configs: liveConfig.reporting_window_configs,
+        breakdown_mode: ownedConfig?.breakdown_mode || liveConfig.breakdown_mode,
+      }
+    : ownedConfig || liveConfig;
 
   for (const p of periods) {
     if (effectiveConfig?.enforce_reporting_window && p.execution_status !== "completed" && p.status !== "completed") {
@@ -4827,6 +4846,9 @@ async function listRegionalExecutionPeriods(annualOrMasterVersionId, regionId) {
         window_status: wEval.window_status,
         window_open_date: wEval.window_open_date,
         window_close_date: wEval.window_close_date,
+        days_until_open: wEval.days_until_open,
+        days_remaining: wEval.days_remaining,
+        days_since_closed: wEval.days_since_closed,
       });
     }
     const progress = await computeRegionalPeriodExecutionProgress(p.regional_plan_version_id);

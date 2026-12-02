@@ -24,15 +24,26 @@ const updatePlanningConfigurationSchema = Joi.object({
     .min(1)
     .optional(),
   breakdown_mode: Joi.string().valid("quarterly", "semi_annual", "monthly", "custom").optional(),
-  custom_periods: Joi.array()
-    .items(
-      Joi.object({
-        label: Joi.string().trim().max(100).required(),
-      })
-    )
-    .min(1)
-    .max(12)
-    .optional(),
+  custom_periods: Joi.when("breakdown_mode", {
+    is: "custom",
+    then: Joi.array()
+      .items(
+        Joi.object({
+          label: Joi.string().trim().max(100).required(),
+        })
+      )
+      .min(1)
+      .max(12)
+      .optional(),
+    otherwise: Joi.array()
+      .items(
+        Joi.object({
+          label: Joi.string().trim().max(100).required(),
+        })
+      )
+      .max(12)
+      .optional(),
+  }),
   calendar_system: Joi.string().trim().valid("GC", "EC", "gc", "ec").optional(),
   enforce_reporting_window: Joi.boolean().optional(),
   reporting_window_configs: Joi.object().unknown(true).optional(),

@@ -43,6 +43,7 @@ import {
 import { getApiErrorMessage } from "@/utils/apiErrorUtils";
 import { PlanNodeCardGrid } from "./components/PlanNodeCardGrid";
 import { PlanHierarchyTree } from "./components/PlanHierarchyTree";
+import { ReportingWindowStatusBadge } from "@/components/common/ReportingWindowStatusBadge";
 import { PlanHierarchyTableView } from "./components/PlanHierarchyTableView";
 import { PlanDraftHeaderMeta } from "./components/PlanDraftHeaderMeta";
 import { AnnualVersionsDashboard } from "./components/AnnualVersionsDashboard";
@@ -1081,10 +1082,16 @@ export default function PlanHierarchyView({
                         : "Planning version"}{" "}
                     — {getExecutionStatusLabel(version?.execution_status)}.
                     {executionPeriodLocked
-                        ? " This period is view-only until the previous period is completed."
+                        ? version?.execution_access?.enforce_reporting_window
+                            ? " This period is currently outside its configured reporting window."
+                            : " This period is view-only until the previous period is completed."
                         : executionPeriodOpen
                           ? " Record achievement on assigned leaf nodes, then submit for approval where required."
                           : " This period is completed."}
+                    <ReportingWindowStatusBadge
+                        access={version?.execution_access}
+                        className="mt-1.5"
+                    />
                 </div>
             )}
 

@@ -27,6 +27,7 @@ import { Input } from "@/components/ui/input";
 import { actionFeedback } from "@/components/action-feedback";
 import { usePermissions } from "@/hooks/usePermissions";
 import Loading01 from "@/features/template/component/Loading/Loading01";
+import { ReportingWindowStatusBadge } from "@/components/common/ReportingWindowStatusBadge";
 
 import {
   useGetRegionalPlanHierarchyQuery,
@@ -1063,7 +1064,13 @@ export function RegionalPlanHierarchyView() {
               Execution version 1 — {getExecutionStatusLabel(plan.execution_status as any)}.
               {plan.execution_status === "open"
                 ? " Record achievements on assigned leaf nodes, then submit for departmental approval and validation."
-                : " This period is locked until the previous period completes."}
+                : plan.execution_access?.enforce_reporting_window
+                  ? " This period is currently outside its configured reporting window."
+                  : " This period is locked until the previous period completes."}
+              <ReportingWindowStatusBadge
+                access={plan.execution_access}
+                className="mt-1.5"
+              />
             </div>
           )}
 

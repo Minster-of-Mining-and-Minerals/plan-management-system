@@ -30,24 +30,32 @@ async function isRegionalExecutionPeriodWindowOpen(planVersion, transaction) {
     return { enforced: false, open: false };
   }
   const { RegionalPlanningConfiguration } = require("../models");
-  let config = planVersion.regional_planning_config_id
+  const liveConfig = planVersion.region_id
+    ? await RegionalPlanningConfiguration.findOne({
+        where: { region_id: planVersion.region_id, owned_by_plan_version_id: null },
+        transaction,
+      })
+    : null;
+  let ownedConfig = planVersion.regional_planning_config_id
     ? await RegionalPlanningConfiguration.findByPk(planVersion.regional_planning_config_id, { transaction })
     : null;
-  if (!config && planVersion.parent_plan_version_id) {
+  if (!ownedConfig && planVersion.parent_plan_version_id) {
     const annual = await RegionalPlanVersion.findByPk(planVersion.parent_plan_version_id, { transaction });
     if (annual?.parent_plan_version_id) {
       const master = await RegionalPlanVersion.findByPk(annual.parent_plan_version_id, { transaction });
       if (master?.regional_planning_config_id) {
-        config = await RegionalPlanningConfiguration.findByPk(master.regional_planning_config_id, { transaction });
+        ownedConfig = await RegionalPlanningConfiguration.findByPk(master.regional_planning_config_id, { transaction });
       }
     }
   }
-  if (!config && planVersion.region_id) {
-    config = await RegionalPlanningConfiguration.findOne({
-      where: { region_id: planVersion.region_id, owned_by_plan_version_id: null },
-      transaction,
-    });
-  }
+  const config = liveConfig?.enforce_reporting_window
+    ? {
+        ...(ownedConfig?.get ? ownedConfig.get({ plain: true }) : ownedConfig || {}),
+        enforce_reporting_window: true,
+        reporting_window_configs: liveConfig.reporting_window_configs,
+        breakdown_mode: ownedConfig?.breakdown_mode || liveConfig.breakdown_mode,
+      }
+    : ownedConfig || liveConfig;
   if (!config?.enforce_reporting_window) {
     return { enforced: false, open: false };
   }

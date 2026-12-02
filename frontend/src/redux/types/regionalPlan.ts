@@ -198,6 +198,9 @@ export interface RegionalPlanVersion {
     window_status?: "OPEN" | "GRACE_PERIOD" | "LOCKED_FUTURE" | "LOCKED_PAST" | null;
     window_open_date?: string | null;
     window_close_date?: string | null;
+    days_until_open?: number | null;
+    days_remaining?: number | null;
+    days_since_closed?: number | null;
   } | null;
   review_status?: string | null;
   planRule?: RegionalPlanRule;

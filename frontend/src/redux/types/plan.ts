@@ -83,6 +83,9 @@ export interface PlanVersion {
         window_status?: "OPEN" | "GRACE_PERIOD" | "LOCKED_FUTURE" | "LOCKED_PAST" | null;
         window_open_date?: string | null;
         window_close_date?: string | null;
+        days_until_open?: number | null;
+        days_remaining?: number | null;
+        days_since_closed?: number | null;
     } | null;
     execution_periods_total?: number;
     execution_periods_completed?: number;
