@@ -915,22 +915,6 @@ export function RegionalPlanNodePeriodActualSection({
             : ""}
         </Badge>
       )}
-      {!isEditingManual &&
-        !isRollupEntry &&
-        (node as any).period_actual_narration && (
-          <NarrationModalTrigger
-            narration={(node as any).period_actual_narration}
-            title={`Performance Narration — ${node.title}`}
-            variant={variant === "table" ? "table" : "compact"}
-            className={variant === "table" ? "mt-1" : "w-full basis-full mt-0.5"}
-          />
-        )}
-      {!isEditingManual && !isRollupEntry && ((node as any).evidence_attachment_ids?.length ?? 0) > 0 && (
-        <AchievementEvidenceList
-          attachmentIds={(node as any).evidence_attachment_ids}
-          className="w-full basis-full mt-1"
-        />
-      )}
     </>
   );
 
@@ -1011,6 +995,20 @@ export function RegionalPlanNodePeriodActualSection({
           </Badge>
           {statusBadges}
         </div>
+        {!isEditingManual && !isRollupEntry && (node as any).period_actual_narration && (
+          <NarrationModalTrigger
+            narration={(node as any).period_actual_narration}
+            title={`Performance Narration — ${node.title}`}
+            variant="compact"
+            className="w-full"
+          />
+        )}
+        {!isEditingManual && !isRollupEntry && ((node as any).evidence_attachment_ids?.length ?? 0) > 0 && (
+          <AchievementEvidenceList
+            attachmentIds={(node as any).evidence_attachment_ids}
+            className="w-full"
+          />
+        )}
         {statusNotice}
         {achievementStatus === PLAN_ACHIEVEMENT_STATUS.REJECTED &&
           (node as any).period_actual_rejection_comment && (
@@ -1045,6 +1043,22 @@ export function RegionalPlanNodePeriodActualSection({
         >
           {periodActualValue ?? (isRollupEntry ? "—" : "Not recorded")}
         </span>
+        {!isEditingManual && !isRollupEntry && ((node as any).period_actual_narration || ((node as any).evidence_attachment_ids?.length ?? 0) > 0) && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(node as any).period_actual_narration && (
+              <NarrationModalTrigger
+                narration={(node as any).period_actual_narration}
+                title={`Performance Narration — ${node.title}`}
+                variant="table"
+              />
+            )}
+            {((node as any).evidence_attachment_ids?.length ?? 0) > 0 && (
+              <AchievementEvidenceList
+                attachmentIds={(node as any).evidence_attachment_ids}
+              />
+            )}
+          </div>
+        )}
         {statusNotice}
         {overrideActions}
         {reopenEditButton}

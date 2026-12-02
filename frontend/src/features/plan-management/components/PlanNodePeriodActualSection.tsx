@@ -808,22 +808,6 @@ export function PlanNodePeriodActualSection({
                         : ""}
                 </Badge>
             )}
-            {!isEditingManual &&
-                !isRollupEntry &&
-                node.period_actual_narration && (
-                    <NarrationModalTrigger
-                        narration={node.period_actual_narration}
-                        title={`Performance Narration — ${node.title}`}
-                        variant={variant === "table" ? "table" : "compact"}
-                        className={variant === "table" ? "mt-1" : "w-full basis-full"}
-                    />
-                )}
-            {!isEditingManual && !isRollupEntry && (node.evidence_attachment_ids?.length ?? 0) > 0 && (
-                <AchievementEvidenceList
-                    attachmentIds={node.evidence_attachment_ids}
-                    className="w-full basis-full"
-                />
-            )}
         </>
     );
 
@@ -855,6 +839,20 @@ export function PlanNodePeriodActualSection({
                     </Badge>
                     {statusBadges}
                 </div>
+                {!isEditingManual && !isRollupEntry && node.period_actual_narration && (
+                    <NarrationModalTrigger
+                        narration={node.period_actual_narration}
+                        title={`Performance Narration — ${node.title}`}
+                        variant="compact"
+                        className="w-full"
+                    />
+                )}
+                {!isEditingManual && !isRollupEntry && (node.evidence_attachment_ids?.length ?? 0) > 0 && (
+                    <AchievementEvidenceList
+                        attachmentIds={node.evidence_attachment_ids}
+                        className="w-full"
+                    />
+                )}
                 <PeriodTargetReallocationIndicator
                     node={node}
                     configuredUnits={configuredUnits}
@@ -892,6 +890,22 @@ export function PlanNodePeriodActualSection({
                 >
                     {periodActualValue ?? (isRollupEntry ? "—" : "Not recorded")}
                 </span>
+                {!isEditingManual && !isRollupEntry && (node.period_actual_narration || (node.evidence_attachment_ids?.length ?? 0) > 0) && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                        {node.period_actual_narration && (
+                            <NarrationModalTrigger
+                                narration={node.period_actual_narration}
+                                title={`Performance Narration — ${node.title}`}
+                                variant="table"
+                            />
+                        )}
+                        {(node.evidence_attachment_ids?.length ?? 0) > 0 && (
+                            <AchievementEvidenceList
+                                attachmentIds={node.evidence_attachment_ids}
+                            />
+                        )}
+                    </div>
+                )}
                 <PeriodTargetReallocationIndicator
                     node={node}
                     configuredUnits={configuredUnits}
