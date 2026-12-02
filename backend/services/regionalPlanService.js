@@ -1583,17 +1583,19 @@ async function getRegionalPlanVersionById(versionId, regionId) {
           periodEndDate: version.planning_end_date,
           rule,
         });
-        const nextExecStatus = wEval.can_edit_actuals ? "open" : "locked";
+        const isSeqLocked = version.execution_status === "locked" || Boolean(version.is_locked);
+        const canEditActuals = !isSeqLocked && wEval.can_edit_actuals;
+        const nextExecStatus = isSeqLocked ? "locked" : "open";
         version.execution_status = nextExecStatus;
-        version.is_locked = wEval.is_locked;
+        version.is_locked = isSeqLocked;
         version.setDataValue("execution_status", nextExecStatus);
-        version.setDataValue("is_locked", wEval.is_locked);
+        version.setDataValue("is_locked", isSeqLocked);
         version.setDataValue("execution_access", {
           execution_status: nextExecStatus,
           can_view: true,
-          can_edit_actuals: wEval.can_edit_actuals,
-          can_complete: wEval.can_edit_actuals,
-          is_locked: wEval.is_locked,
+          can_edit_actuals: canEditActuals,
+          can_complete: canEditActuals,
+          is_locked: isSeqLocked,
           enforce_reporting_window: true,
           window_status: wEval.window_status,
           window_open_date: wEval.window_open_date,
@@ -4831,17 +4833,19 @@ async function listRegionalExecutionPeriods(annualOrMasterVersionId, regionId) {
         periodEndDate: p.planning_end_date,
         rule,
       });
-      const nextExecStatus = wEval.can_edit_actuals ? "open" : "locked";
+      const isSeqLocked = p.execution_status === "locked" || Boolean(p.is_locked);
+      const canEditActuals = !isSeqLocked && wEval.can_edit_actuals;
+      const nextExecStatus = isSeqLocked ? "locked" : "open";
       p.execution_status = nextExecStatus;
-      p.is_locked = wEval.is_locked;
+      p.is_locked = isSeqLocked;
       p.setDataValue("execution_status", nextExecStatus);
-      p.setDataValue("is_locked", wEval.is_locked);
+      p.setDataValue("is_locked", isSeqLocked);
       p.setDataValue("execution_access", {
         execution_status: nextExecStatus,
         can_view: true,
-        can_edit_actuals: wEval.can_edit_actuals,
-        can_complete: wEval.can_edit_actuals,
-        is_locked: wEval.is_locked,
+        can_edit_actuals: canEditActuals,
+        can_complete: canEditActuals,
+        is_locked: isSeqLocked,
         enforce_reporting_window: true,
         window_status: wEval.window_status,
         window_open_date: wEval.window_open_date,

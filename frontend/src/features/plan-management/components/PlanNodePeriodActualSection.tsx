@@ -38,6 +38,10 @@ import { usePermissions } from "@/hooks/usePermissions";
 import { FileUploadField } from "@/components/common/FileUploadField";
 import { AchievementEvidenceList } from "./AchievementEvidenceList";
 import { NarrationModalTrigger } from "@/components/common/NarrationModalTrigger";
+import {
+    ReportingWindowStatusBadge,
+    type ReportingWindowAccessMeta,
+} from "@/components/common/ReportingWindowStatusBadge";
 import { usePlanAchievementScope } from "@/hooks/usePlanAchievementScope";
 import { PeriodTargetReallocationIndicator } from "./PeriodTargetReallocationIndicator";
 import {
@@ -80,6 +84,7 @@ interface PlanNodePeriodActualSectionProps {
     rule?: PlanRule | null;
     configuredUnits?: TargetUnit[];
     canEdit?: boolean;
+    reportingWindowAccess?: ReportingWindowAccessMeta | null;
     variant?: "card" | "compact" | "table";
     className?: string;
     onClick?: (event: React.MouseEvent) => void;
@@ -91,6 +96,7 @@ export function PlanNodePeriodActualSection({
     rule,
     configuredUnits,
     canEdit = false,
+    reportingWindowAccess = null,
     variant = "card",
     className,
     onClick,
@@ -868,6 +874,9 @@ export function PlanNodePeriodActualSection({
                 {overrideActions}
                 {approvalActions}
                 {validationActions}
+                {!isRollupEntry && (
+                    <ReportingWindowStatusBadge access={reportingWindowAccess} />
+                )}
                 {leafEditor}
                 {manualEditor}
             </div>
@@ -915,6 +924,9 @@ export function PlanNodePeriodActualSection({
                 {overrideActions}
                 {approvalActions}
                 {validationActions}
+                {!isRollupEntry && (
+                    <ReportingWindowStatusBadge access={reportingWindowAccess} />
+                )}
                 {leafEditor}
                 {manualEditor}
             </div>
@@ -998,6 +1010,9 @@ export function PlanNodePeriodActualSection({
             {overrideActions}
             {approvalActions}
             {validationActions}
+            {!isRollupEntry && (
+                <ReportingWindowStatusBadge access={reportingWindowAccess} />
+            )}
             {leafEditor}
             {manualEditor}
         </div>

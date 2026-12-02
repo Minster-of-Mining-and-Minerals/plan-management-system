@@ -16,6 +16,10 @@ import type { RegionalPlanNode } from "@/redux/types/regionalPlan";
 import type { PlanNode, PlanRule } from "@/redux/types/plan";
 import type { TargetUnit } from "@/redux/types/planningConfig";
 import {
+  ReportingWindowStatusBadge,
+  type ReportingWindowAccessMeta,
+} from "@/components/common/ReportingWindowStatusBadge";
+import {
   useUpdateRegionalPeriodActualMutation,
   useSubmitRegionalAchievementMutation,
   useApproveRegionalAchievementMutation,
@@ -80,6 +84,7 @@ export interface RegionalPlanNodePeriodActualSectionProps {
   rule?: PlanRule | null;
   configuredUnits?: TargetUnit[];
   canEdit?: boolean;
+  reportingWindowAccess?: ReportingWindowAccessMeta | null;
   variant?: "card" | "compact" | "table";
   className?: string;
   onClick?: (event: React.MouseEvent) => void;
@@ -94,6 +99,7 @@ export function RegionalPlanNodePeriodActualSection({
   rule,
   configuredUnits,
   canEdit = false,
+  reportingWindowAccess = null,
   variant = "card",
   className,
   onClick,
@@ -1020,6 +1026,9 @@ export function RegionalPlanNodePeriodActualSection({
         {reopenEditButton}
         {approvalActions}
         {validationActions}
+        {!isRollupEntry && (
+          <ReportingWindowStatusBadge access={reportingWindowAccess} />
+        )}
         {leafEditor}
         {manualEditor}
         {rejectionModal}
@@ -1064,6 +1073,9 @@ export function RegionalPlanNodePeriodActualSection({
         {reopenEditButton}
         {approvalActions}
         {validationActions}
+        {!isRollupEntry && (
+          <ReportingWindowStatusBadge access={reportingWindowAccess} />
+        )}
         {leafEditor}
         {manualEditor}
         {rejectionModal}
@@ -1144,6 +1156,9 @@ export function RegionalPlanNodePeriodActualSection({
       {reopenEditButton}
       {approvalActions}
       {validationActions}
+      {!isRollupEntry && (
+        <ReportingWindowStatusBadge access={reportingWindowAccess} />
+      )}
       {leafEditor}
       {manualEditor}
       {rejectionModal}

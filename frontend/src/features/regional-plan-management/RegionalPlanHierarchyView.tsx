@@ -450,14 +450,20 @@ export function RegionalPlanHierarchyView() {
         node={node}
         rule={plan?.planRule as any}
         configuredUnits={configuredUnits}
-        canEdit={isPeriodPlan && processStarted && plan?.execution_status === "open"}
+        canEdit={
+          isPeriodPlan &&
+          processStarted &&
+          plan?.execution_status === "open" &&
+          plan?.execution_access?.can_edit_actuals !== false
+        }
+        reportingWindowAccess={isPeriodPlan ? plan?.execution_access : null}
         variant={options?.variant ?? "card"}
         regionId={regionId!}
         targetLabel={isPeriodPlan ? "Period Target" : isAnnualPlan ? "Annual Target" : "Strategic Target"}
         versionKind={plan?.version_kind}
       />
     ),
-    [plan?.planRule, plan?.version_kind, configuredUnits, isPeriodPlan, isAnnualPlan, processStarted, plan?.execution_status, regionId]
+    [plan?.planRule, plan?.version_kind, configuredUnits, isPeriodPlan, isAnnualPlan, processStarted, plan?.execution_status, plan?.execution_access, regionId]
   );
 
   // Current level nodes for cards view

@@ -816,6 +816,7 @@ export default function PlanNodeDetailView({
                         rule={rule}
                         configuredUnits={planningConfig?.target_units}
                         canEdit={canEditPeriodActual}
+                        reportingWindowAccess={version?.execution_access}
                         variant="card"
                         focused={focusAchievement}
                     />

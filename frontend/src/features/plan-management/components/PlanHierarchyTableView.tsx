@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/table";
 import { PlanNode, PlanNodeHierarchy, PlanRule, AnnualTargetAllocation, PeriodTargetAllocation } from "@/redux/types/plan";
 import type { TargetUnit } from "@/redux/types/planningConfig";
+import type { ReportingWindowAccessMeta } from "@/components/common/ReportingWindowStatusBadge";
 import {
     formatNodeTarget,
     getStepLabel,
@@ -70,6 +71,7 @@ interface PlanHierarchyTableViewProps {
     showPeriodTargets?: boolean;
     showPeriodActuals?: boolean;
     canEditPeriodActual?: boolean;
+    reportingWindowAccess?: ReportingWindowAccessMeta | null;
     useExecutionCompletion?: boolean;
     processStarted?: boolean;
     periodHasRecordedActuals?: boolean;
@@ -109,6 +111,7 @@ interface StrategicFocusTableProps {
     showPeriodTargets?: boolean;
     showPeriodActuals?: boolean;
     canEditPeriodActual?: boolean;
+    reportingWindowAccess?: ReportingWindowAccessMeta | null;
     useExecutionCompletion?: boolean;
     processStarted?: boolean;
     periodHasRecordedActuals?: boolean;
@@ -147,6 +150,7 @@ function StrategicFocusTable({
     showPeriodTargets = false,
     showPeriodActuals = false,
     canEditPeriodActual = false,
+    reportingWindowAccess = null,
     useExecutionCompletion = false,
     processStarted = false,
     periodHasRecordedActuals = false,
@@ -514,6 +518,7 @@ function StrategicFocusTable({
                                                         rule={rule}
                                                         configuredUnits={configuredUnits}
                                                         canEdit={canEditPeriodActual}
+                                                        reportingWindowAccess={reportingWindowAccess}
                                                         variant="table"
                                                         onClick={(e) => e.stopPropagation()}
                                                     />
@@ -655,6 +660,7 @@ export function PlanHierarchyTableView({
     showPeriodTargets = false,
     showPeriodActuals = false,
     canEditPeriodActual = false,
+    reportingWindowAccess = null,
     useExecutionCompletion = false,
     processStarted = false,
     periodHasRecordedActuals = false,
@@ -708,6 +714,7 @@ export function PlanHierarchyTableView({
                     showPeriodTargets={showPeriodTargets}
                     showPeriodActuals={showPeriodActuals}
                     canEditPeriodActual={canEditPeriodActual}
+                    reportingWindowAccess={reportingWindowAccess}
                     useExecutionCompletion={useExecutionCompletion}
                     processStarted={processStarted}
                     periodHasRecordedActuals={periodHasRecordedActuals}

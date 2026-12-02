@@ -35,12 +35,30 @@ function applyReportingWindowToAccess(access, periodVersion, planningConfig) {
     periodEndDate: periodVersion.planning_end_date,
     rule,
   });
+  // Sequentially locked periods (e.g., Q2-Q4 waiting for Q1 completion) must stay locked.
+  if (access.execution_status === "locked" || access.is_locked) {
+    return {
+      ...access,
+      execution_status: "locked",
+      can_edit_actuals: false,
+      can_complete: false,
+      is_locked: true,
+      enforce_reporting_window: true,
+      window_status: windowEval.window_status,
+      window_open_date: windowEval.window_open_date,
+      window_close_date: windowEval.window_close_date,
+      days_until_open: windowEval.days_until_open,
+      days_remaining: windowEval.days_remaining,
+      days_since_closed: windowEval.days_since_closed,
+    };
+  }
+  // Open period: keep quarter accessible for viewing, gate KPI reporting by window.
   return {
     ...access,
-    execution_status: windowEval.can_edit_actuals ? "open" : "locked",
+    execution_status: "open",
     can_edit_actuals: windowEval.can_edit_actuals,
     can_complete: windowEval.can_edit_actuals,
-    is_locked: windowEval.is_locked,
+    is_locked: false,
     enforce_reporting_window: true,
     window_status: windowEval.window_status,
     window_open_date: windowEval.window_open_date,

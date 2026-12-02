@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { PlanNodeHierarchy, PlanNode, PlanRule, AnnualTargetAllocation, PeriodTargetAllocation } from "@/redux/types/plan";
 import type { TargetUnit } from "@/redux/types/planningConfig";
+import type { ReportingWindowAccessMeta } from "@/components/common/ReportingWindowStatusBadge";
 import {
     formatNodeTarget,
     getStepLabel,
@@ -45,6 +46,7 @@ interface PlanNodeCardGridProps {
     showPeriodTargets?: boolean;
     showPeriodActuals?: boolean;
     canEditPeriodActual?: boolean;
+    reportingWindowAccess?: ReportingWindowAccessMeta | null;
     useExecutionCompletion?: boolean;
     processStarted?: boolean;
     periodHasRecordedActuals?: boolean;
@@ -82,6 +84,7 @@ export function PlanNodeCardGrid({
     showPeriodTargets = false,
     showPeriodActuals = false,
     canEditPeriodActual = false,
+    reportingWindowAccess = null,
     useExecutionCompletion = false,
     processStarted = false,
     periodHasRecordedActuals = false,
@@ -330,6 +333,7 @@ export function PlanNodeCardGrid({
                                                     rule={rule}
                                                     configuredUnits={configuredUnits}
                                                     canEdit={canEditPeriodActual}
+                                                    reportingWindowAccess={reportingWindowAccess}
                                                     variant="card"
                                                     onClick={(e) => e.stopPropagation()}
                                                 />

@@ -143,12 +143,16 @@ export function resolvePlanNavigationVersionId(
 }
 
 export function canEditPeriodActualForVersion(
-    version: Pick<PlanVersion, "version_kind" | "execution_status"> | null | undefined,
+    version: Pick<PlanVersion, "version_kind" | "execution_status" | "execution_access"> | null | undefined,
     processStarted: boolean
 ): boolean {
     if (!processStarted) return false;
     if (!version || version.version_kind !== "execution_period") return false;
-    return version.execution_status === "open";
+    if (version.execution_status !== "open") return false;
+    if (version.execution_access && version.execution_access.can_edit_actuals === false) {
+        return false;
+    }
+    return true;
 }
 
 export function canShowPeriodExecutionCompleteAction(

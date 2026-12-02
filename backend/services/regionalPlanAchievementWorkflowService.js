@@ -59,6 +59,9 @@ async function isRegionalExecutionPeriodWindowOpen(planVersion, transaction) {
   if (!config?.enforce_reporting_window) {
     return { enforced: false, open: false };
   }
+  if (planVersion.execution_status === "locked" || planVersion.is_locked) {
+    return { enforced: true, open: false, evalResult: { window_status: "LOCKED_SEQUENTIAL" } };
+  }
   const rule = resolveEffectivePeriodWindowRule(config, config.breakdown_mode, planVersion.period_label);
   const evalResult = evaluateReportingWindowForPeriod({
     periodStartDate: planVersion.planning_start_date,

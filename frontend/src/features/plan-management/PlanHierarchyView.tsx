@@ -1210,6 +1210,7 @@ export default function PlanHierarchyView({
                         showPeriodTargets={showPeriodTargets}
                         showPeriodActuals={showPeriodActuals}
                         canEditPeriodActual={canEditPeriodActual}
+                        reportingWindowAccess={isExecutionPeriod ? version?.execution_access : null}
                         useExecutionCompletion={showPeriodActuals}
                         processStarted={processStarted}
                         periodHasRecordedActuals={periodHasRecordedActuals}
@@ -1236,6 +1237,7 @@ export default function PlanHierarchyView({
                         showPeriodTargets={showPeriodTargets}
                         showPeriodActuals={showPeriodActuals}
                         canEditPeriodActual={canEditPeriodActual}
+                        reportingWindowAccess={isExecutionPeriod ? version?.execution_access : null}
                         useExecutionCompletion={showPeriodActuals}
                         processStarted={processStarted}
                         periodHasRecordedActuals={periodHasRecordedActuals}

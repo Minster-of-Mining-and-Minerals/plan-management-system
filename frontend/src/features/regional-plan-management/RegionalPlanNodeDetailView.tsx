@@ -153,7 +153,8 @@ export function RegionalPlanNodeDetailView({
   const isPeriodOpen = Boolean(
     isExecutionPeriod &&
       version?.execution_status === "open" &&
-      version?.status !== "completed"
+      version?.status !== "completed" &&
+      version?.execution_access?.can_edit_actuals !== false
   );
   const showPeriodActuals = isExecutionPeriod && processStarted;
   const canEditPeriodActual = isExecutionPeriod && processStarted && isPeriodOpen;
@@ -948,6 +949,7 @@ export function RegionalPlanNodeDetailView({
             rule={rule as any}
             configuredUnits={configuredUnits as any}
             canEdit={canEditPeriodActual}
+            reportingWindowAccess={version?.execution_access}
             variant="card"
             regionId={regionId}
           />
