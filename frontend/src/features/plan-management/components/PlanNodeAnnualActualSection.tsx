@@ -36,6 +36,7 @@ import { canSetPeriodTargetOnNode } from "@/utils/planAchievementHierarchyUtils"
 import { usePermissions } from "@/hooks/usePermissions";
 import { FileUploadField } from "@/components/common/FileUploadField";
 import { AchievementEvidenceList } from "./AchievementEvidenceList";
+import { NarrationModalTrigger } from "@/components/common/NarrationModalTrigger";
 import { usePlanAchievementScope } from "@/hooks/usePlanAchievementScope";
 
 const NARRATION_MAX = 1000;
@@ -257,7 +258,11 @@ export function PlanNodeAnnualActualSection({
             </div>
 
             {!canEditValue && node.annual_actual_narration && (
-                <p className="text-xs text-muted-foreground">{node.annual_actual_narration}</p>
+                <NarrationModalTrigger
+                    narration={node.annual_actual_narration}
+                    title={`Annual Performance Narration — ${node.title}`}
+                    variant="inline"
+                />
             )}
             {!canEditValue && (
                 <AchievementEvidenceList attachmentIds={node.evidence_attachment_ids} />

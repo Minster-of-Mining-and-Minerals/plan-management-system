@@ -20,6 +20,8 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { NationalPublishedRecord } from "@/redux/types/nationalReporting";
+import { NarrationModalTrigger } from "@/components/common/NarrationModalTrigger";
+import { NationalEvidenceList } from "@/components/common/NationalEvidenceList";
 
 interface Props {
   regionId: string;
@@ -113,15 +115,31 @@ export function RegionalPublicationHistoryTab({ regionId }: Props) {
                       {new Date(rec.published_at).toLocaleDateString()}
                     </td>
                     <td className="px-5 py-4 text-right">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setSelectedRecord(rec)}
-                        className="text-emerald-700 hover:text-emerald-800 hover:bg-emerald-50"
-                      >
-                        <FileCheck className="h-4 w-4 mr-1" />
-                        Receipt
-                      </Button>
+                      <div className="inline-flex items-center justify-end gap-1.5 flex-wrap">
+                        {rec.narrative && (
+                          <NarrationModalTrigger
+                            narration={rec.narrative}
+                            title={`Narrative — ${rec.requirement?.title || "National Indicator"}`}
+                            subtitle={`${rec.reporting_period_label} ${rec.reporting_year}`}
+                            variant="table"
+                          />
+                        )}
+                        {Array.isArray(rec.evidence_attachments) && rec.evidence_attachments.length > 0 && (
+                          <NationalEvidenceList
+                            attachments={rec.evidence_attachments}
+                            compact
+                          />
+                        )}
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setSelectedRecord(rec)}
+                          className="text-emerald-700 hover:text-emerald-800 hover:bg-emerald-50"
+                        >
+                          <FileCheck className="h-4 w-4 mr-1" />
+                          Receipt
+                        </Button>
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -177,11 +195,21 @@ export function RegionalPublicationHistoryTab({ regionId }: Props) {
                   <span className="font-semibold text-slate-500 uppercase">
                     Transmitted Narrative
                   </span>
-                  <p className="text-slate-800 dark:text-slate-200 whitespace-pre-wrap">
-                    {selectedRecord.narrative}
-                  </p>
+                  <NarrationModalTrigger
+                    narration={selectedRecord.narrative}
+                    title={`Transmitted Narrative — ${selectedRecord.requirement?.title || "National Indicator"}`}
+                    subtitle={`${selectedRecord.reporting_period_label} ${selectedRecord.reporting_year}`}
+                    variant="inline"
+                  />
                 </div>
               )}
+
+              {Array.isArray(selectedRecord.evidence_attachments) &&
+                selectedRecord.evidence_attachments.length > 0 && (
+                  <NationalEvidenceList
+                    attachments={selectedRecord.evidence_attachments}
+                  />
+                )}
 
               {selectedRecord.clarification_notes && (
                 <div className="p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-lg text-xs space-y-1">

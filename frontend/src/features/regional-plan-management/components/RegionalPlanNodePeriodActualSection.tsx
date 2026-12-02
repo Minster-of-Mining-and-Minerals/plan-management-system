@@ -43,6 +43,8 @@ import { planAchievementExecutorHint } from "@/utils/planAchievementHierarchyUti
 import { usePermissions } from "@/hooks/usePermissions";
 import { useAuth } from "@/hooks/use-auth";
 import { useRegionalPlanAchievementScope } from "../hooks/useRegionalPlanAchievementScope";
+import { NarrationModalTrigger } from "@/components/common/NarrationModalTrigger";
+import { AchievementEvidenceList } from "@/features/plan-management/components/AchievementEvidenceList";
 import {
   Dialog,
   DialogContent,
@@ -915,12 +917,20 @@ export function RegionalPlanNodePeriodActualSection({
       )}
       {!isEditingManual &&
         !isRollupEntry &&
-        (node as any).period_actual_narration &&
-        variant !== "table" && (
-          <p className="text-[11px] text-muted-foreground w-full basis-full mt-0.5">
-            {(node as any).period_actual_narration}
-          </p>
+        (node as any).period_actual_narration && (
+          <NarrationModalTrigger
+            narration={(node as any).period_actual_narration}
+            title={`Performance Narration — ${node.title}`}
+            variant={variant === "table" ? "table" : "compact"}
+            className={variant === "table" ? "mt-1" : "w-full basis-full mt-0.5"}
+          />
         )}
+      {!isEditingManual && !isRollupEntry && ((node as any).evidence_attachment_ids?.length ?? 0) > 0 && (
+        <AchievementEvidenceList
+          attachmentIds={(node as any).evidence_attachment_ids}
+          className="w-full basis-full mt-1"
+        />
+      )}
     </>
   );
 
@@ -1100,10 +1110,17 @@ export function RegionalPlanNodePeriodActualSection({
             </p>
           )}
           {(node as any).period_actual_narration && (
-            <p className="text-xs text-muted-foreground mt-1.5">
-              {(node as any).period_actual_narration}
-            </p>
+            <NarrationModalTrigger
+              narration={(node as any).period_actual_narration}
+              title={`Performance Narration — ${node.title}`}
+              variant="inline"
+              className="mt-1.5 w-full"
+            />
           )}
+          <AchievementEvidenceList
+            attachmentIds={(node as any).evidence_attachment_ids}
+            className="mt-1.5"
+          />
         </div>
       </div>
       {overrideActions}

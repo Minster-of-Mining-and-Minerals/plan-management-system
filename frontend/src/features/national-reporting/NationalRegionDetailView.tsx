@@ -15,6 +15,8 @@ import {
 } from "@/components/ui/select";
 import { DataTable } from "@/features/template/component/tableList/DataTable";
 import { ColumnDef } from "@tanstack/react-table";
+import { NarrationModalTrigger } from "@/components/common/NarrationModalTrigger";
+import { NationalEvidenceList } from "@/components/common/NationalEvidenceList";
 import {
   BarChart,
   Bar,
@@ -241,6 +243,10 @@ export function NationalRegionDetailView({
         publicationReference,
         publishedAt: matchingPub?.published_at || matchingPeriod?.published_at || null,
         narrative: matchingPub?.narrative || matchingPeriod?.narrative || null,
+        evidenceAttachments:
+          (matchingPub as any)?.evidence_attachments ||
+          (matchingPeriod as any)?.evidence_attachments ||
+          [],
         lockState,
         isLocked,
         isManuallyUnlocked,
@@ -544,7 +550,22 @@ export function NationalRegionDetailView({
         cell: ({ row }) => {
           const item = row.original;
           return (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
+              {item.narrative && (
+                <NarrationModalTrigger
+                  narration={item.narrative}
+                  title={`Narrative — ${item.title}`}
+                  subtitle={`${region.name} · ${periodLabel} ${reportingYear}`}
+                  variant="table"
+                />
+              )}
+              {Array.isArray((item as any).evidenceAttachments) &&
+                (item as any).evidenceAttachments.length > 0 && (
+                  <NationalEvidenceList
+                    attachments={(item as any).evidenceAttachments}
+                    compact
+                  />
+                )}
               <Button
                 size="sm"
                 variant="outline"

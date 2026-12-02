@@ -26,6 +26,8 @@ import {
   User,
 } from "lucide-react";
 import Loading01 from "@/features/template/component/Loading/Loading01";
+import { NarrationModalTrigger } from "@/components/common/NarrationModalTrigger";
+import { NationalEvidenceList } from "@/components/common/NationalEvidenceList";
 
 interface Props {
   isOpen: boolean;
@@ -309,11 +311,25 @@ export function SubmissionVersionHistoryModal({
                         <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block mb-1">
                           Report Narrative & Justification / የሪፖርት ማብራሪያ:
                         </span>
-                        <p className="text-slate-700 dark:text-slate-300 bg-slate-100/60 dark:bg-slate-900/60 p-2.5 rounded-lg whitespace-pre-wrap font-sans">
-                          {ver.narrative}
-                        </p>
+                        <div className="bg-slate-100/60 dark:bg-slate-900/60 p-2.5 rounded-lg">
+                          <NarrationModalTrigger
+                            narration={ver.narrative}
+                            title={`Version v${ver.revision_number} Narrative`}
+                            subtitle={titleHint}
+                            variant="inline"
+                          />
+                        </div>
                       </div>
                     )}
+
+                    {/* Evidence Attachments */}
+                    {Array.isArray((ver as any).evidence_attachments || (ver as any).evidenceAttachments) &&
+                      ((ver as any).evidence_attachments || (ver as any).evidenceAttachments).length > 0 && (
+                        <NationalEvidenceList
+                          attachments={(ver as any).evidence_attachments || (ver as any).evidenceAttachments}
+                          className="mt-2"
+                        />
+                      )}
                   </div>
                 );
               })}

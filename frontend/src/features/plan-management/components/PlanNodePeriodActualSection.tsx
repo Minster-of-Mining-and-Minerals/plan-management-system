@@ -37,6 +37,7 @@ import { planAchievementExecutorHint } from "@/utils/planAchievementHierarchyUti
 import { usePermissions } from "@/hooks/usePermissions";
 import { FileUploadField } from "@/components/common/FileUploadField";
 import { AchievementEvidenceList } from "./AchievementEvidenceList";
+import { NarrationModalTrigger } from "@/components/common/NarrationModalTrigger";
 import { usePlanAchievementScope } from "@/hooks/usePlanAchievementScope";
 import { PeriodTargetReallocationIndicator } from "./PeriodTargetReallocationIndicator";
 import {
@@ -809,11 +810,13 @@ export function PlanNodePeriodActualSection({
             )}
             {!isEditingManual &&
                 !isRollupEntry &&
-                node.period_actual_narration &&
-                variant !== "table" && (
-                    <p className="text-[11px] text-muted-foreground w-full basis-full">
-                        {node.period_actual_narration}
-                    </p>
+                node.period_actual_narration && (
+                    <NarrationModalTrigger
+                        narration={node.period_actual_narration}
+                        title={`Performance Narration — ${node.title}`}
+                        variant={variant === "table" ? "table" : "compact"}
+                        className={variant === "table" ? "mt-1" : "w-full basis-full"}
+                    />
                 )}
             {!isEditingManual && !isRollupEntry && (node.evidence_attachment_ids?.length ?? 0) > 0 && (
                 <AchievementEvidenceList
@@ -957,9 +960,12 @@ export function PlanNodePeriodActualSection({
                         </p>
                     )}
                     {node.period_actual_narration && (
-                        <p className="text-xs text-muted-foreground mt-1.5">
-                            {node.period_actual_narration}
-                        </p>
+                        <NarrationModalTrigger
+                            narration={node.period_actual_narration}
+                            title={`Performance Narration — ${node.title}`}
+                            variant="inline"
+                            className="mt-1.5 w-full"
+                        />
                     )}
                     <AchievementEvidenceList
                         attachmentIds={node.evidence_attachment_ids}

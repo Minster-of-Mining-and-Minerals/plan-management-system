@@ -38,6 +38,8 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { toast } from "sonner";
+import { NarrationModalTrigger } from "@/components/common/NarrationModalTrigger";
+import { NationalEvidenceList } from "@/components/common/NationalEvidenceList";
 
 export function PublishedSubmissionsTab() {
   const searchParams = useSearchParams();
@@ -316,7 +318,18 @@ export function PublishedSubmissionsTab() {
       cell: ({ row }) => {
         const rec = row.original;
         return (
-          <div className="flex items-center justify-end gap-1">
+          <div className="flex items-center justify-end gap-1 flex-wrap">
+            {rec.narrative && (
+              <NarrationModalTrigger
+                narration={rec.narrative}
+                title={`Narrative — ${rec.requirement?.title || "National Indicator"}`}
+                subtitle={`${rec.region?.name || "Region"} · ${rec.reporting_period_label} ${rec.reporting_year}`}
+                variant="table"
+              />
+            )}
+            {Array.isArray(rec.evidence_attachments) && rec.evidence_attachments.length > 0 && (
+              <NationalEvidenceList attachments={rec.evidence_attachments} compact />
+            )}
             {/* Version History Button */}
             <Button
               variant="outline"
@@ -565,11 +578,25 @@ export function PublishedSubmissionsTab() {
                   <span className="text-xs font-semibold uppercase text-slate-500">
                     Regional Officer Narrative
                   </span>
-                  <p className="text-xs text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-900 p-3 rounded-lg border border-slate-200 dark:border-slate-800">
-                    {selectedRecord.narrative}
-                  </p>
+                  <div className="bg-slate-50 dark:bg-slate-900 p-3 rounded-lg border border-slate-200 dark:border-slate-800">
+                    <NarrationModalTrigger
+                      narration={selectedRecord.narrative}
+                      title={`Regional Officer Narrative — ${selectedRecord.requirement?.title || "National Indicator"}`}
+                      subtitle={`${selectedRecord.region?.name || "Region"} · ${selectedRecord.reporting_period_label} ${selectedRecord.reporting_year}`}
+                      variant="inline"
+                    />
+                  </div>
                 </div>
               )}
+
+              {Array.isArray(selectedRecord.evidence_attachments) &&
+                selectedRecord.evidence_attachments.length > 0 && (
+                  <div className="space-y-1">
+                    <NationalEvidenceList
+                      attachments={selectedRecord.evidence_attachments}
+                    />
+                  </div>
+                )}
 
               {/* Cryptographic Hash Verification */}
               <div className="space-y-1 p-3 bg-slate-50 dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800">
