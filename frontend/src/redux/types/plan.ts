@@ -79,6 +79,10 @@ export interface PlanVersion {
         can_complete: boolean;
         is_locked: boolean;
         planning_mode?: boolean;
+        enforce_reporting_window?: boolean;
+        window_status?: "OPEN" | "GRACE_PERIOD" | "LOCKED_FUTURE" | "LOCKED_PAST" | null;
+        window_open_date?: string | null;
+        window_close_date?: string | null;
     } | null;
     execution_periods_total?: number;
     execution_periods_completed?: number;

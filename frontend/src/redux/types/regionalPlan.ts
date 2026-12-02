@@ -1,3 +1,5 @@
+import type { ReportingWindowConfigs } from "./planningConfig";
+
 export interface RegionalPlanRuleStep {
   regional_plan_rule_step_id: string;
   regional_plan_rule_id: string;
@@ -76,6 +78,8 @@ export interface RegionalPlanningConfiguration {
   target_units: Array<string | RegionalTargetUnit>;
   breakdown_mode: "quarterly" | "monthly" | "semi_annual" | "custom";
   custom_periods: Array<{ label: string; start_month?: number; end_month?: number }>;
+  enforce_reporting_window?: boolean;
+  reporting_window_configs?: ReportingWindowConfigs | null;
   owned_by_plan_version_id?: string | null;
   created_at?: string;
   updated_at?: string;
@@ -184,6 +188,17 @@ export interface RegionalPlanVersion {
   published_for_review_at?: string | null;
   review_completed_at?: string | null;
   execution_status?: string | null;
+  execution_access?: {
+    execution_status: string | null;
+    can_view: boolean;
+    can_edit_actuals: boolean;
+    can_complete: boolean;
+    is_locked: boolean;
+    enforce_reporting_window?: boolean;
+    window_status?: "OPEN" | "GRACE_PERIOD" | "LOCKED_FUTURE" | "LOCKED_PAST" | null;
+    window_open_date?: string | null;
+    window_close_date?: string | null;
+  } | null;
   review_status?: string | null;
   planRule?: RegionalPlanRule;
   planningConfiguration?: RegionalPlanningConfiguration;

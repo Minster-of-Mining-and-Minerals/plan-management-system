@@ -6,6 +6,47 @@ const {
   buildLiveToSnapshotVersionMap,
   isExecutionSnapshotVersion,
 } = require("./planExecutionSnapshotService");
+const { getEffectivePlanningConfigForPlanVersion } = require("./planVersionSnapshotService");
+const {
+  resolveEffectivePeriodWindowRule,
+  evaluateReportingWindowForPeriod,
+} = require("../utils/planReportingWindowUtils");
+
+function applyReportingWindowToAccess(access, periodVersion, planningConfig) {
+  if (!access || !periodVersion || periodVersion.version_kind !== "execution_period") {
+    return access;
+  }
+  if (!planningConfig?.enforce_reporting_window) {
+    return access;
+  }
+  if (access.execution_status === "completed" || access.execution_reopening) {
+    return {
+      ...access,
+      enforce_reporting_window: true,
+    };
+  }
+  const rule = resolveEffectivePeriodWindowRule(
+    planningConfig,
+    planningConfig.breakdown_mode,
+    periodVersion.period_label
+  );
+  const windowEval = evaluateReportingWindowForPeriod({
+    periodStartDate: periodVersion.planning_start_date,
+    periodEndDate: periodVersion.planning_end_date,
+    rule,
+  });
+  return {
+    ...access,
+    execution_status: windowEval.can_edit_actuals ? "open" : "locked",
+    can_edit_actuals: windowEval.can_edit_actuals,
+    can_complete: windowEval.can_edit_actuals,
+    is_locked: windowEval.is_locked,
+    enforce_reporting_window: true,
+    window_status: windowEval.window_status,
+    window_open_date: windowEval.window_open_date,
+    window_close_date: windowEval.window_close_date,
+  };
+}
 
 function executionAccessFromStatus(executionStatus) {
   if (executionStatus === "open") {
@@ -159,16 +200,21 @@ async function resolveVersionExecutionAccess(planVersionId, transaction = null) 
 
   if (isExecutionSnapshotVersion(version)) {
     const snapshotPeriodId = version.plan_version_id;
+    let access = await mergeExecutionOverrideAccess(
+      executionAccessFromStatus(version.execution_status),
+      snapshotPeriodId,
+      transaction
+    );
+    if (version.version_kind === "execution_period") {
+      const planningConfig = await getEffectivePlanningConfigForPlanVersion(version, transaction);
+      access = applyReportingWindowToAccess(access, version, planningConfig);
+    }
     return {
       found: true,
       is_execution_snapshot: true,
       live_plan_version_id: version.execution_snapshot_of_version_id,
       snapshot_plan_version_id: snapshotPeriodId,
-      access: await mergeExecutionOverrideAccess(
-        executionAccessFromStatus(version.execution_status),
-        snapshotPeriodId,
-        transaction
-      ),
+      access,
     };
   }
 
@@ -239,16 +285,22 @@ async function resolveVersionExecutionAccess(planVersionId, transaction = null) 
     };
   }
 
+  let access = await mergeExecutionOverrideAccess(
+    executionAccessFromStatus(snapshotVersion.execution_status),
+    snapshotVersion.plan_version_id,
+    transaction
+  );
+  if (snapshotVersion.version_kind === "execution_period") {
+    const planningConfig = await getEffectivePlanningConfigForPlanVersion(master, transaction);
+    access = applyReportingWindowToAccess(access, snapshotVersion, planningConfig);
+  }
+
   return {
     found: true,
     is_execution_snapshot: false,
     live_plan_version_id: version.plan_version_id,
     snapshot_plan_version_id: snapshotVersion.plan_version_id,
-    access: await mergeExecutionOverrideAccess(
-      executionAccessFromStatus(snapshotVersion.execution_status),
-      snapshotVersion.plan_version_id,
-      transaction
-    ),
+    access,
   };
 }
 
@@ -268,7 +320,7 @@ async function mergeExecutionOverrideAccess(access, snapshotPeriodVersionId, tra
   return patch ? { ...access, ...patch } : access;
 }
 
-function attachExecutionOverlay(liveVersion, snapshotVersion) {
+function attachExecutionOverlay(liveVersion, snapshotVersion, planningConfig = null) {
   if (!liveVersion) {
     return {
       execution_snapshot_plan_version_id: null,
@@ -285,10 +337,11 @@ function attachExecutionOverlay(liveVersion, snapshotVersion) {
     };
   }
 
-  const access = executionAccessFromStatus(snapshotVersion.execution_status);
+  const baseAccess = executionAccessFromStatus(snapshotVersion.execution_status);
+  const access = applyReportingWindowToAccess(baseAccess, snapshotVersion, planningConfig);
   return {
     execution_snapshot_plan_version_id: snapshotVersion.plan_version_id,
-    execution_status: snapshotVersion.execution_status,
+    execution_status: access.execution_status,
     execution_access: access,
     is_locked: access.is_locked,
   };
@@ -622,6 +675,7 @@ async function enrichExecutionPeriodsWithExecution(liveAnnual, livePeriods, tran
   );
 
   const snapshotAnnual = versionMap.get(annualPlain.plan_version_id);
+  const planningConfig = await getEffectivePlanningConfigForPlanVersion(master, transaction);
   const enrichedPeriods = [];
 
   for (const period of livePeriods) {
@@ -629,7 +683,7 @@ async function enrichExecutionPeriodsWithExecution(liveAnnual, livePeriods, tran
     const snapshotPeriod = versionMap.get(plain.plan_version_id);
     const periodRow = {
       ...plain,
-      ...attachExecutionOverlay(plain, snapshotPeriod),
+      ...attachExecutionOverlay(plain, snapshotPeriod, planningConfig),
     };
     if (snapshotPeriod) {
       enrichedPeriods.push(await enrichPeriodRow(periodRow, snapshotPeriod.plan_version_id));

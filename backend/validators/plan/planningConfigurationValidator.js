@@ -33,6 +33,9 @@ const updatePlanningConfigurationSchema = Joi.object({
     .min(1)
     .max(12)
     .optional(),
+  calendar_system: Joi.string().trim().valid("GC", "EC", "gc", "ec").optional(),
+  enforce_reporting_window: Joi.boolean().optional(),
+  reporting_window_configs: Joi.object().unknown(true).optional(),
 })
   .min(1)
   .custom((value, helpers) => {

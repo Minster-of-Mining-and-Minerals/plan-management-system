@@ -95,6 +95,16 @@ module.exports = (sequelize, DataTypes) => {
         allowNull: false,
         defaultValue: "GC",
       },
+      enforce_reporting_window: {
+        type: DataTypes.BOOLEAN,
+        allowNull: false,
+        defaultValue: false,
+      },
+      reporting_window_configs: {
+        type: DataTypes.JSONB,
+        allowNull: false,
+        defaultValue: {},
+      },
       owned_by_plan_version_id: {
         type: DataTypes.UUID,
         allowNull: true,

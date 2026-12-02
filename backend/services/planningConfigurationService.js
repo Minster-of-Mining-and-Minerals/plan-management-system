@@ -10,6 +10,11 @@ const {
   ETHIOPIAN_MONTH_NAMES_EN,
 } = require("../utils/calendarUtils");
 
+const {
+  DEFAULT_REPORTING_WINDOW_RULES,
+  normalizeReportingWindowConfigs,
+} = require("../utils/planReportingWindowUtils");
+
 const DEFAULT_PLANNING_CONFIG_ID = "90000000-0000-4000-8000-000000000001";
 
 const DEFAULT_PLANNING_CONFIG = {
@@ -34,6 +39,11 @@ const DEFAULT_PLANNING_CONFIG = {
   breakdown_mode: "quarterly",
   custom_periods: [],
   calendar_system: "GC",
+  enforce_reporting_window: false,
+  reporting_window_configs: {
+    ...DEFAULT_REPORTING_WINDOW_RULES,
+    periods: {},
+  },
 };
 
 const QUARTERLY_PERIOD_LABELS = ["Q1", "Q2", "Q3", "Q4"];
@@ -229,6 +239,8 @@ function pickPlanningConfigPayload(record) {
     breakdown_mode: plain.breakdown_mode ?? DEFAULT_PLANNING_CONFIG.breakdown_mode,
     custom_periods: plain.custom_periods ?? DEFAULT_PLANNING_CONFIG.custom_periods,
     calendar_system: normalizeCalendarSystem(plain.calendar_system ?? DEFAULT_PLANNING_CONFIG.calendar_system),
+    enforce_reporting_window: Boolean(plain.enforce_reporting_window),
+    reporting_window_configs: normalizeReportingWindowConfigs(plain.reporting_window_configs),
     updated_at: plain.updated_at,
   };
 }
@@ -380,6 +392,14 @@ async function applyPlanningConfigUpdates(record, body, transaction = null) {
       breakdown_mode: nextBreakdownMode,
       custom_periods: nextCustomPeriods,
       calendar_system: nextCalendarSystem,
+      enforce_reporting_window:
+        body.enforce_reporting_window !== undefined
+          ? Boolean(body.enforce_reporting_window)
+          : Boolean(record.enforce_reporting_window),
+      reporting_window_configs:
+        body.reporting_window_configs !== undefined
+          ? normalizeReportingWindowConfigs(body.reporting_window_configs)
+          : normalizeReportingWindowConfigs(record.reporting_window_configs),
     },
     { transaction }
   );
@@ -417,6 +437,8 @@ async function upsertSectorPlanningConfig(governmentStructureId, body, transacti
         breakdown_mode: globalPlain.breakdown_mode,
         custom_periods: globalPlain.custom_periods,
         calendar_system: globalPlain.calendar_system ?? "GC",
+        enforce_reporting_window: Boolean(globalPlain.enforce_reporting_window),
+        reporting_window_configs: normalizeReportingWindowConfigs(globalPlain.reporting_window_configs),
         created_at: now,
         updated_at: now,
       },
@@ -445,6 +467,8 @@ async function restoreGlobalPlanningConfig(transaction = null) {
       breakdown_mode: DEFAULT_PLANNING_CONFIG.breakdown_mode,
       custom_periods: DEFAULT_PLANNING_CONFIG.custom_periods,
       calendar_system: DEFAULT_PLANNING_CONFIG.calendar_system,
+      enforce_reporting_window: DEFAULT_PLANNING_CONFIG.enforce_reporting_window,
+      reporting_window_configs: DEFAULT_PLANNING_CONFIG.reporting_window_configs,
     },
     { transaction }
   );

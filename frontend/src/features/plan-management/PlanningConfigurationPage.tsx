@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { CalendarSystemSelector } from "@/components/ui/calendar-system-selector";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { TableTabBar } from "@/components/common/TableTabBar";
+import { PlanningReportingWindowConfigSection } from "@/components/common/PlanningReportingWindowConfigSection";
 import {
   Select,
   SelectContent,
@@ -24,6 +25,7 @@ import {
 import { useGetGovernmentStructuresQuery } from "@/redux/api/governmentStructureApi";
 import {
   DEFAULT_PLANNING_CONFIGURATION,
+  DEFAULT_REPORTING_WINDOW_CONFIGS,
   DEFAULT_TARGET_UNITS,
   slugifyTargetUnitId,
   type PlanningConfiguration,
@@ -239,6 +241,8 @@ export default function PlanningConfigurationPage() {
         target_units: normalizedUnits,
         breakdown_mode: form.breakdown_mode,
         calendar_system: form.calendar_system ?? "GC",
+        enforce_reporting_window: Boolean(form.enforce_reporting_window),
+        reporting_window_configs: form.reporting_window_configs ?? DEFAULT_REPORTING_WINDOW_CONFIGS,
         custom_periods:
           form.breakdown_mode === "custom"
             ? (form.custom_periods ?? [])
@@ -655,6 +659,16 @@ export default function PlanningConfigurationPage() {
             </div>
           </CardContent>
         </Card>
+
+        <PlanningReportingWindowConfigSection
+          enforceReportingWindow={Boolean(form.enforce_reporting_window)}
+          reportingWindowConfigs={form.reporting_window_configs}
+          breakdownMode={form.breakdown_mode}
+          customPeriods={form.custom_periods ?? []}
+          disabled={formDisabled}
+          onChangeEnforce={(val) => setField("enforce_reporting_window", val)}
+          onChangeConfigs={(configs) => setField("reporting_window_configs", configs)}
+        />
       </div>
       </fieldset>
     </div>

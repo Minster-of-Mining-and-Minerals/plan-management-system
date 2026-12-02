@@ -30,6 +30,13 @@ const {
 } = require("../utils/planPerformanceScoringUtils");
 
 const {
+  DEFAULT_REPORTING_WINDOW_RULES,
+  normalizeReportingWindowConfigs,
+  resolveEffectivePeriodWindowRule,
+  evaluateReportingWindowForPeriod,
+} = require("../utils/planReportingWindowUtils");
+
+const {
   ACHIEVEMENT_STATUS,
   canTransitionAchievementStatus,
   canEditAchievementValue,
@@ -352,6 +359,8 @@ async function forkRegionalPlanningConfiguration(sourceConfig, regionalPlanVersi
       breakdown_mode: plain.breakdown_mode,
       custom_periods: plain.custom_periods,
       calendar_system: normalizeCalendarSystem(plain.calendar_system ?? "GC"),
+      enforce_reporting_window: Boolean(plain.enforce_reporting_window),
+      reporting_window_configs: normalizeReportingWindowConfigs(plain.reporting_window_configs),
       owned_by_plan_version_id: regionalPlanVersionId,
       source_regional_planning_config_id: plain.regional_planning_config_id,
     },
@@ -550,6 +559,14 @@ async function updateRegionalPlanningConfig(regionId, payload) {
     breakdown_mode: nextBreakdownMode,
     custom_periods: nextCustomPeriods,
     calendar_system: nextCalendarSystem,
+    enforce_reporting_window:
+      payload.enforce_reporting_window !== undefined
+        ? Boolean(payload.enforce_reporting_window)
+        : Boolean(config.enforce_reporting_window),
+    reporting_window_configs:
+      payload.reporting_window_configs !== undefined
+        ? normalizeReportingWindowConfigs(payload.reporting_window_configs)
+        : normalizeReportingWindowConfigs(config.reporting_window_configs),
   });
 
   // Synchronize unfinalized master draft plans in this region so newly added units are immediately available
@@ -574,6 +591,8 @@ async function updateRegionalPlanningConfig(regionId, payload) {
           duration_label: config.duration_label,
           start_year_label: config.start_year_label,
           end_year_label: config.end_year_label,
+          enforce_reporting_window: config.enforce_reporting_window,
+          reporting_window_configs: config.reporting_window_configs,
         });
       }
     }
@@ -607,6 +626,8 @@ async function restoreDefaultRegionalPlanningConfig(regionId) {
     target_units: DEFAULT_TARGET_UNITS,
     breakdown_mode: "quarterly",
     custom_periods: [],
+    enforce_reporting_window: false,
+    reporting_window_configs: { ...DEFAULT_REPORTING_WINDOW_RULES, periods: {} },
   });
   return config;
 }
@@ -1540,6 +1561,37 @@ async function getRegionalPlanVersionById(versionId, regionId) {
         version.setDataValue("master_review_status", master.review_status);
       }
       version.setDataValue("live_master_version_id", master.regional_plan_version_id);
+    }
+
+    if (version.version_kind === "execution_period" && version.execution_status !== "completed" && version.status !== "completed") {
+      const cfg =
+        (master?.regional_planning_config_id
+          ? await RegionalPlanningConfiguration.findByPk(master.regional_planning_config_id)
+          : null) || (await getEffectiveRegionalPlanningConfig(regionId));
+      if (cfg?.enforce_reporting_window) {
+        const rule = resolveEffectivePeriodWindowRule(cfg, cfg.breakdown_mode, version.period_label);
+        const wEval = evaluateReportingWindowForPeriod({
+          periodStartDate: version.planning_start_date,
+          periodEndDate: version.planning_end_date,
+          rule,
+        });
+        const nextExecStatus = wEval.can_edit_actuals ? "open" : "locked";
+        version.execution_status = nextExecStatus;
+        version.is_locked = wEval.is_locked;
+        version.setDataValue("execution_status", nextExecStatus);
+        version.setDataValue("is_locked", wEval.is_locked);
+        version.setDataValue("execution_access", {
+          execution_status: nextExecStatus,
+          can_view: true,
+          can_edit_actuals: wEval.can_edit_actuals,
+          can_complete: wEval.can_edit_actuals,
+          is_locked: wEval.is_locked,
+          enforce_reporting_window: true,
+          window_status: wEval.window_status,
+          window_open_date: wEval.window_open_date,
+          window_close_date: wEval.window_close_date,
+        });
+      }
     }
 
     if (version.execution_status === "open" && version.status !== "completed" && version.is_locked) {
@@ -4747,7 +4799,36 @@ async function listRegionalExecutionPeriods(annualOrMasterVersionId, regionId) {
     });
   }
 
+  const effectiveConfig =
+    (version.regional_planning_config_id
+      ? await RegionalPlanningConfiguration.findByPk(version.regional_planning_config_id)
+      : null) || (await getEffectiveRegionalPlanningConfig(regionId));
+
   for (const p of periods) {
+    if (effectiveConfig?.enforce_reporting_window && p.execution_status !== "completed" && p.status !== "completed") {
+      const rule = resolveEffectivePeriodWindowRule(effectiveConfig, effectiveConfig.breakdown_mode, p.period_label);
+      const wEval = evaluateReportingWindowForPeriod({
+        periodStartDate: p.planning_start_date,
+        periodEndDate: p.planning_end_date,
+        rule,
+      });
+      const nextExecStatus = wEval.can_edit_actuals ? "open" : "locked";
+      p.execution_status = nextExecStatus;
+      p.is_locked = wEval.is_locked;
+      p.setDataValue("execution_status", nextExecStatus);
+      p.setDataValue("is_locked", wEval.is_locked);
+      p.setDataValue("execution_access", {
+        execution_status: nextExecStatus,
+        can_view: true,
+        can_edit_actuals: wEval.can_edit_actuals,
+        can_complete: wEval.can_edit_actuals,
+        is_locked: wEval.is_locked,
+        enforce_reporting_window: true,
+        window_status: wEval.window_status,
+        window_open_date: wEval.window_open_date,
+        window_close_date: wEval.window_close_date,
+      });
+    }
     const progress = await computeRegionalPeriodExecutionProgress(p.regional_plan_version_id);
     p.setDataValue("execution_progress_percent", progress.execution_progress_percent);
     p.setDataValue("execution_is_evaluable", progress.is_evaluable);

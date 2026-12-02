@@ -10,6 +10,49 @@ export interface CustomPeriod {
   label: string;
 }
 
+export interface ReportingWindowRule {
+  reporting_phase_open_days_before: number;
+  reporting_phase_close_days_after: number;
+  allow_grace_period: boolean;
+  phase_description?: string;
+}
+
+export interface ReportingWindowConfigs {
+  quarterly: ReportingWindowRule;
+  semi_annual: ReportingWindowRule;
+  monthly: ReportingWindowRule;
+  custom: ReportingWindowRule;
+  periods?: Record<string, ReportingWindowRule>;
+}
+
+export const DEFAULT_REPORTING_WINDOW_CONFIGS: ReportingWindowConfigs = {
+  quarterly: {
+    reporting_phase_open_days_before: 15,
+    reporting_phase_close_days_after: 15,
+    allow_grace_period: true,
+    phase_description: "Quarterly reporting opens 15 days before quarter end with a 15-day grace window.",
+  },
+  semi_annual: {
+    reporting_phase_open_days_before: 20,
+    reporting_phase_close_days_after: 20,
+    allow_grace_period: true,
+    phase_description: "Semi-annual reporting opens 20 days before period end with a 20-day grace window.",
+  },
+  monthly: {
+    reporting_phase_open_days_before: 5,
+    reporting_phase_close_days_after: 5,
+    allow_grace_period: true,
+    phase_description: "Monthly reporting opens 5 days before month end with a 5-day grace window.",
+  },
+  custom: {
+    reporting_phase_open_days_before: 10,
+    reporting_phase_close_days_after: 10,
+    allow_grace_period: true,
+    phase_description: "Custom period reporting opens 10 days before period end with a 10-day grace window.",
+  },
+  periods: {},
+};
+
 export interface PlanningConfigurationMeta {
   scope: "global" | "sector" | "draft";
   government_structure_id?: string | null;
@@ -35,6 +78,8 @@ export interface PlanningConfiguration {
   breakdown_mode: BreakdownMode;
   custom_periods: CustomPeriod[];
   calendar_system?: "GC" | "EC";
+  enforce_reporting_window?: boolean;
+  reporting_window_configs?: ReportingWindowConfigs;
   updated_at?: string;
   meta?: PlanningConfigurationMeta;
 }
@@ -79,6 +124,8 @@ export const DEFAULT_PLANNING_CONFIGURATION: PlanningConfiguration = {
   breakdown_mode: "quarterly",
   custom_periods: [],
   calendar_system: "GC",
+  enforce_reporting_window: false,
+  reporting_window_configs: DEFAULT_REPORTING_WINDOW_CONFIGS,
 };
 
 export function slugifyTargetUnitId(value: string): string {

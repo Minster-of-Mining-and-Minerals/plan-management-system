@@ -20,6 +20,45 @@ const {
   emitRegionalAchievementValidatedEvent,
   emitRegionalAchievementValidationRejectedEvent,
 } = require("./regionalPlanNotificationService");
+const {
+  resolveEffectivePeriodWindowRule,
+  evaluateReportingWindowForPeriod,
+} = require("../utils/planReportingWindowUtils");
+
+async function isRegionalExecutionPeriodWindowOpen(planVersion, transaction) {
+  if (!planVersion || planVersion.version_kind !== "execution_period") {
+    return { enforced: false, open: false };
+  }
+  const { RegionalPlanningConfiguration } = require("../models");
+  let config = planVersion.regional_planning_config_id
+    ? await RegionalPlanningConfiguration.findByPk(planVersion.regional_planning_config_id, { transaction })
+    : null;
+  if (!config && planVersion.parent_plan_version_id) {
+    const annual = await RegionalPlanVersion.findByPk(planVersion.parent_plan_version_id, { transaction });
+    if (annual?.parent_plan_version_id) {
+      const master = await RegionalPlanVersion.findByPk(annual.parent_plan_version_id, { transaction });
+      if (master?.regional_planning_config_id) {
+        config = await RegionalPlanningConfiguration.findByPk(master.regional_planning_config_id, { transaction });
+      }
+    }
+  }
+  if (!config && planVersion.region_id) {
+    config = await RegionalPlanningConfiguration.findOne({
+      where: { region_id: planVersion.region_id, owned_by_plan_version_id: null },
+      transaction,
+    });
+  }
+  if (!config?.enforce_reporting_window) {
+    return { enforced: false, open: false };
+  }
+  const rule = resolveEffectivePeriodWindowRule(config, config.breakdown_mode, planVersion.period_label);
+  const evalResult = evaluateReportingWindowForPeriod({
+    periodStartDate: planVersion.planning_start_date,
+    periodEndDate: planVersion.planning_end_date,
+    rule,
+  });
+  return { enforced: true, open: evalResult.can_edit_actuals, evalResult };
+}
 
 const ACHIEVEMENT_STATUS = Object.freeze({
   EMPTY: "empty",
@@ -529,23 +568,39 @@ async function submitRegionalAchievementWorkflow(nodeId, regionId, payload, user
     const node = await loadNodeWithContext(nodeId, regionId, t);
     await assertUserCanExecuteAchievement(user, node, regionId, t);
 
+    let windowOpenOverride = false;
     if (node.planVersion?.version_kind === "execution_period") {
-      const isPeriodOpen =
-        node.planVersion.execution_status === "open" &&
-        node.planVersion.status !== "completed";
-      const isPeriodClosed =
-        node.planVersion.execution_status === "locked" ||
+      const windowCheck = await isRegionalExecutionPeriodWindowOpen(node.planVersion, t);
+      const isCompleted =
         node.planVersion.execution_status === "completed" ||
         node.planVersion.status === "completed";
+      if (windowCheck.enforced && !isCompleted) {
+        if (!windowCheck.open) {
+          const error = new Error(
+            `Cannot submit achievement: reporting window is ${windowCheck.evalResult.window_status} (opens ${windowCheck.evalResult.window_open_date}, closes ${windowCheck.evalResult.window_close_date})`
+          );
+          error.status = 400;
+          throw error;
+        }
+        windowOpenOverride = true;
+      } else {
+        const isPeriodOpen =
+          node.planVersion.execution_status === "open" &&
+          node.planVersion.status !== "completed";
+        const isPeriodClosed =
+          node.planVersion.execution_status === "locked" ||
+          node.planVersion.execution_status === "completed" ||
+          node.planVersion.status === "completed";
 
-      if (!isPeriodOpen || isPeriodClosed) {
-        const error = new Error(
-          `Cannot submit achievement: period is not open for execution (status: ${
-            node.planVersion.execution_status || node.planVersion.status
-          })`
-        );
-        error.status = 400;
-        throw error;
+        if (!isPeriodOpen || isPeriodClosed) {
+          const error = new Error(
+            `Cannot submit achievement: period is not open for execution (status: ${
+              node.planVersion.execution_status || node.planVersion.status
+            })`
+          );
+          error.status = 400;
+          throw error;
+        }
       }
 
       // Self-heal stale lock flag if present on an open period
@@ -558,7 +613,7 @@ async function submitRegionalAchievementWorkflow(nodeId, regionId, payload, user
     const currentStatus = normalizeStatus(node.period_actual_status);
     const isPeriodOpen =
       node.planVersion?.version_kind === "execution_period" &&
-      node.planVersion?.execution_status === "open" &&
+      (windowOpenOverride || node.planVersion?.execution_status === "open") &&
       node.planVersion?.status !== "completed";
 
     const allowedStatuses = [

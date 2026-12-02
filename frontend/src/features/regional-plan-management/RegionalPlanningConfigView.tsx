@@ -25,12 +25,15 @@ import {
   useRestoreDefaultRegionalPlanConfigMutation,
 } from "@/redux/api/regionalPlanApi";
 import {
+  DEFAULT_REPORTING_WINDOW_CONFIGS,
   DEFAULT_TARGET_UNITS,
   slugifyTargetUnitId,
   type BreakdownMode,
   type CustomPeriod,
+  type ReportingWindowConfigs,
   type TargetUnit,
 } from "@/redux/types/planningConfig";
+import { PlanningReportingWindowConfigSection } from "@/components/common/PlanningReportingWindowConfigSection";
 import { formatDurationYears } from "@/utils/planDraftUtils";
 
 interface RegionalConfigFormState {
@@ -46,6 +49,8 @@ interface RegionalConfigFormState {
   target_units: TargetUnit[];
   breakdown_mode: BreakdownMode;
   custom_periods: CustomPeriod[];
+  enforce_reporting_window: boolean;
+  reporting_window_configs: ReportingWindowConfigs;
 }
 
 const DEFAULT_REGIONAL_FORM: RegionalConfigFormState = {
@@ -61,6 +66,8 @@ const DEFAULT_REGIONAL_FORM: RegionalConfigFormState = {
   target_units: DEFAULT_TARGET_UNITS,
   breakdown_mode: "quarterly",
   custom_periods: [],
+  enforce_reporting_window: false,
+  reporting_window_configs: DEFAULT_REPORTING_WINDOW_CONFIGS,
 };
 
 function normalizeIncomingUnits(units: unknown): TargetUnit[] {
@@ -132,6 +139,9 @@ export function RegionalPlanningConfigView() {
         target_units: normalizeIncomingUnits(config.target_units),
         breakdown_mode: (config.breakdown_mode as BreakdownMode) || "quarterly",
         custom_periods: normalizeIncomingCustomPeriods(config.custom_periods),
+        enforce_reporting_window: Boolean(config.enforce_reporting_window),
+        reporting_window_configs:
+          config.reporting_window_configs ?? DEFAULT_REPORTING_WINDOW_CONFIGS,
       });
     }
   }, [config]);
@@ -290,6 +300,9 @@ export function RegionalPlanningConfigView() {
           end_year_label: form.end_year_label.trim(),
           target_units: normalizedUnits,
           breakdown_mode: form.breakdown_mode,
+          enforce_reporting_window: Boolean(form.enforce_reporting_window),
+          reporting_window_configs:
+            form.reporting_window_configs ?? DEFAULT_REPORTING_WINDOW_CONFIGS,
           custom_periods:
             form.breakdown_mode === "custom"
               ? form.custom_periods
@@ -636,6 +649,20 @@ export function RegionalPlanningConfigView() {
               </div>
             </CardContent>
           </Card>
+
+          <PlanningReportingWindowConfigSection
+            enforceReportingWindow={Boolean(form.enforce_reporting_window)}
+            reportingWindowConfigs={form.reporting_window_configs}
+            breakdownMode={form.breakdown_mode}
+            customPeriods={form.custom_periods ?? []}
+            disabled={formDisabled}
+            onChangeEnforce={(val) =>
+              setForm((prev) => ({ ...prev, enforce_reporting_window: val }))
+            }
+            onChangeConfigs={(configs) =>
+              setForm((prev) => ({ ...prev, reporting_window_configs: configs }))
+            }
+          />
         </div>
       </fieldset>
     </div>
