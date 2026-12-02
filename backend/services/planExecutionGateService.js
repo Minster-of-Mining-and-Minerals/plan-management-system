@@ -350,14 +350,14 @@ function attachExecutionOverlay(liveVersion, snapshotVersion, planningConfig = n
   };
 }
 
-function enrichSnapshotVersionExecutionFields(version) {
+function enrichSnapshotVersionExecutionFields(version, planningConfig = null) {
   const plain = version?.toJSON ? version.toJSON() : { ...version };
   if (!plain?.execution_snapshot_of_version_id) {
     return plain;
   }
   return {
     ...plain,
-    ...attachExecutionOverlay(plain, plain),
+    ...attachExecutionOverlay(plain, plain, planningConfig),
   };
 }
 
@@ -435,7 +435,11 @@ async function attachLiveExecutionOverlay(version, transaction = null) {
   }
 
   if (plain.execution_snapshot_of_version_id) {
-    return enrichSnapshotVersionExecutionFields(plain);
+    const planningConfig =
+      plain.version_kind === "execution_period"
+        ? await getEffectiveReportingWindowConfigForPlanVersion(plain, transaction)
+        : null;
+    return enrichSnapshotVersionExecutionFields(plain, planningConfig);
   }
 
   const liveMaster = await resolveLiveMasterFromVersion(plain, transaction);
@@ -455,10 +459,14 @@ async function attachLiveExecutionOverlay(version, transaction = null) {
     transaction
   );
   const snapshotVersion = versionMap.get(plain.plan_version_id) ?? null;
+  const planningConfig =
+    plain.version_kind === "execution_period"
+      ? await getEffectiveReportingWindowConfigForPlanVersion(liveMaster, transaction)
+      : null;
 
   let enriched = {
     ...withMasterContext,
-    ...attachExecutionOverlay(plain, snapshotVersion),
+    ...attachExecutionOverlay(plain, snapshotVersion, planningConfig),
   };
 
   if (plain.version_kind === "annual" && snapshotVersion) {
@@ -626,9 +634,13 @@ async function enrichExecutionPeriodsWithExecution(liveAnnual, livePeriods, tran
   }
 
   if (annualPlain?.execution_snapshot_of_version_id) {
+    const planningConfig = await getEffectiveReportingWindowConfigForPlanVersion(
+      liveAnnual,
+      transaction
+    );
     const enrichedPeriods = [];
     for (const period of livePeriods) {
-      const plain = enrichSnapshotVersionExecutionFields(period);
+      const plain = enrichSnapshotVersionExecutionFields(period, planningConfig);
       enrichedPeriods.push(await enrichPeriodRow(plain, plain.plan_version_id));
     }
 
