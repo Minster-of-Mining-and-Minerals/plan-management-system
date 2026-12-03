@@ -1,0 +1,837 @@
+{
+  "meta": {
+    "organization": "Geological Institute of Ethiopia (GIE)",
+    "organization_am": "የኢትዮጵያ ጂኦሎጂካል ኢንስቲትዩት",
+    "source_document": "GIE organogram.JPG",
+    "total_nodes": 28,
+    "levels_summary": {
+      "level_0": "Root / Top Executive (ዋና ዳይሬክተር)",
+      "level_1": "Direct Reports to Director General (Office Head, Executive Management & Lead Executives)",
+      "level_2": "Sub-Executives / Desks / Units under Level 1"
+    }
+  },
+  "tree": {
+    "id": "gie-dg",
+    "code": "DG",
+    "level": 0,
+    "title_am": "ዋና ዳይሬክተር",
+    "title_en": "Director General",
+    "organization": "Geological Institute of Ethiopia (GIE)",
+    "children": [
+      {
+        "id": "gie-dg-office",
+        "code": "DG-OFF",
+        "level": 1,
+        "title_am": "ዋና ዳይሬክተር ጽ/ቤት ኃላፊ",
+        "title_en": "Head of Director General's Office",
+        "children": [
+          {
+            "id": "gie-legal-service",
+            "code": "LGL",
+            "level": 2,
+            "title_am": "የህግ አገልግሎት ስራ አስፈጻሚ",
+            "title_en": "Legal Service Executive",
+            "children": [],
+            "parent_id": "gie-dg-office",
+            "path": [
+              "gie-dg",
+              "gie-dg-office",
+              "gie-legal-service"
+            ],
+            "path_am": "ዋና ዳይሬክተር > ዋና ዳይሬክተር ጽ/ቤት ኃላፊ > የህግ አገልግሎት ስራ አስፈጻሚ"
+          },
+          {
+            "id": "gie-pr-comm",
+            "code": "PR-COM",
+            "level": 2,
+            "title_am": "የህዝብ ግንኙነትናኮሚኒኬሽን ስራ አስፈጻሚ",
+            "title_en": "Public Relations and Communication Executive",
+            "children": [],
+            "parent_id": "gie-dg-office",
+            "path": [
+              "gie-dg",
+              "gie-dg-office",
+              "gie-pr-comm"
+            ],
+            "path_am": "ዋና ዳይሬክተር > ዋና ዳይሬክተር ጽ/ቤት ኃላፊ > የህዝብ ግንኙነትናኮሚኒኬሽን ስራ አስፈጻሚ"
+          },
+          {
+            "id": "gie-audit",
+            "code": "AUD",
+            "level": 2,
+            "title_am": "ኦዲት ስራ አስፈጻሚ",
+            "title_en": "Audit Executive",
+            "children": [],
+            "parent_id": "gie-dg-office",
+            "path": [
+              "gie-dg",
+              "gie-dg-office",
+              "gie-audit"
+            ],
+            "path_am": "ዋና ዳይሬክተር > ዋና ዳይሬክተር ጽ/ቤት ኃላፊ > ኦዲት ስራ አስፈጻሚ"
+          },
+          {
+            "id": "gie-ethics-anticorruption",
+            "code": "ETH-AC",
+            "level": 2,
+            "title_am": "የስነ- ምግባርና ፀረ- ሙስና ስራ አስፈጻሚ",
+            "title_en": "Ethics and Anti-Corruption Executive",
+            "children": [],
+            "parent_id": "gie-dg-office",
+            "path": [
+              "gie-dg",
+              "gie-dg-office",
+              "gie-ethics-anticorruption"
+            ],
+            "path_am": "ዋና ዳይሬክተር > ዋና ዳይሬክተር ጽ/ቤት ኃላፊ > የስነ- ምግባርና ፀረ- ሙስና ስራ አስፈጻሚ"
+          }
+        ],
+        "parent_id": "gie-dg",
+        "path": [
+          "gie-dg",
+          "gie-dg-office"
+        ],
+        "path_am": "ዋና ዳይሬክተር > ዋና ዳይሬክተር ጽ/ቤት ኃላፊ"
+      },
+      {
+        "id": "gie-exec-mgmt",
+        "code": "EXM",
+        "level": 1,
+        "title_am": "የስራ አመራር ዋና ስራ አስፈጻሚ",
+        "title_en": "Executive Management Chief Executive",
+        "children": [
+          {
+            "id": "gie-tech-procurement",
+            "code": "T-PRC",
+            "level": 2,
+            "title_am": "የቴክኒካሪ ጥገናና ስምሪት ስራ  አስፈጻሚ",
+            "title_en": "Technical Maintenance and Dispatch Executive",
+            "children": [],
+            "parent_id": "gie-exec-mgmt",
+            "path": [
+              "gie-dg",
+              "gie-exec-mgmt",
+              "gie-tech-procurement"
+            ],
+            "path_am": "ዋና ዳይሬክተር > የስራ አመራር ዋና ስራ አስፈጻሚ > የቴክኒካሪ ጥገናና ስምሪት ስራ  አስፈጻሚ"
+          },
+          {
+            "id": "gie-hr-finance",
+            "code": "HRF",
+            "level": 2,
+            "title_am": "የግዥ እና ፋይናንስ ስራ አስፈጻሚ",
+            "title_en": "Procurement and Finance Executive",
+            "children": [],
+            "parent_id": "gie-exec-mgmt",
+            "path": [
+              "gie-dg",
+              "gie-exec-mgmt",
+              "gie-hr-finance"
+            ],
+            "path_am": "ዋና ዳይሬክተር > የስራ አመራር ዋና ስራ አስፈጻሚ > የግዥ እና ፋይናንስ ስራ አስፈጻሚ"
+          },
+          {
+            "id": "gie-property-hr-admin",
+            "code": "PHA",
+            "level": 2,
+            "title_am": "የበቃታና የሰው ሀብት አስተዳደር ስራ አስፈጻሚ",
+            "title_en": "Property and Human Resource Administration Executive",
+            "children": [],
+            "parent_id": "gie-exec-mgmt",
+            "path": [
+              "gie-dg",
+              "gie-exec-mgmt",
+              "gie-property-hr-admin"
+            ],
+            "path_am": "ዋና ዳይሬክተር > የስራ አመራር ዋና ስራ አስፈጻሚ > የበቃታና የሰው ሀብት አስተዳደር ስራ አስፈጻሚ"
+          },
+          {
+            "id": "gie-strategic-affairs",
+            "code": "STR",
+            "level": 2,
+            "title_am": "የስትራቴጂክ ጉዳዮች ስራ አስፈጻሚ",
+            "title_en": "Strategic Affairs Executive",
+            "children": [],
+            "parent_id": "gie-exec-mgmt",
+            "path": [
+              "gie-dg",
+              "gie-exec-mgmt",
+              "gie-strategic-affairs"
+            ],
+            "path_am": "ዋና ዳይሬክተር > የስራ አመራር ዋና ስራ አስፈጻሚ > የስትራቴጂክ ጉዳዮች ስራ አስፈጻሚ"
+          },
+          {
+            "id": "gie-infra-service",
+            "code": "INF",
+            "level": 2,
+            "title_am": "የመሰረታዊ አገልግሎት ስራ አስፈጻሚ",
+            "title_en": "Basic/Infrastructure Service Executive",
+            "children": [],
+            "parent_id": "gie-exec-mgmt",
+            "path": [
+              "gie-dg",
+              "gie-exec-mgmt",
+              "gie-infra-service"
+            ],
+            "path_am": "ዋና ዳይሬክተር > የስራ አመራር ዋና ስራ አስፈጻሚ > የመሰረታዊ አገልግሎት ስራ አስፈጻሚ"
+          },
+          {
+            "id": "gie-em-comm-tech",
+            "code": "ECT",
+            "level": 2,
+            "title_am": "የኢንደርሜሽን ኮሚኒኬሽን ቴክኖሎጂ ስራአስፈጻሚ",
+            "title_en": "Information and Communication Technology Executive",
+            "children": [],
+            "parent_id": "gie-exec-mgmt",
+            "path": [
+              "gie-dg",
+              "gie-exec-mgmt",
+              "gie-em-comm-tech"
+            ],
+            "path_am": "ዋና ዳይሬክተር > የስራ አመራር ዋና ስራ አስፈጻሚ > የኢንደርሜሽን ኮሚኒኬሽን ቴክኖሎጂ ስራአስፈጻሚ"
+          },
+          {
+            "id": "gie-institutional-change",
+            "code": "ICH",
+            "level": 2,
+            "title_am": "የተቋማዊ ለውጥ ሥራ አስፈጻሚ",
+            "title_en": "Institutional Change Executive",
+            "children": [],
+            "parent_id": "gie-exec-mgmt",
+            "path": [
+              "gie-dg",
+              "gie-exec-mgmt",
+              "gie-institutional-change"
+            ],
+            "path_am": "ዋና ዳይሬክተር > የስራ አመራር ዋና ስራ አስፈጻሚ > የተቋማዊ ለውጥ ሥራ አስፈጻሚ"
+          },
+          {
+            "id": "gie-gender-social-inclusion",
+            "code": "GSI",
+            "level": 2,
+            "title_am": "የሴቶችና ማህበራዊ ጉዳዮችአካታች ትግበራ ሥራ አስፈጻሚ",
+            "title_en": "Women and Social Affairs Inclusive Implementation Executive",
+            "children": [],
+            "parent_id": "gie-exec-mgmt",
+            "path": [
+              "gie-dg",
+              "gie-exec-mgmt",
+              "gie-gender-social-inclusion"
+            ],
+            "path_am": "ዋና ዳይሬክተር > የስራ አመራር ዋና ስራ አስፈጻሚ > የሴቶችና ማህበራዊ ጉዳዮችአካታች ትግበራ ሥራ አስፈጻሚ"
+          }
+        ],
+        "parent_id": "gie-dg",
+        "path": [
+          "gie-dg",
+          "gie-exec-mgmt"
+        ],
+        "path_am": "ዋና ዳይሬክተር > የስራ አመራር ዋና ስራ አስፈጻሚ"
+      },
+      {
+        "id": "gie-geohazard-eng-service",
+        "code": "GES",
+        "level": 1,
+        "title_am": "የጂኦሃዘርድ ምህንድስና አገልግሎት መሪ ስራ አስፈጻሚ",
+        "title_en": "Geohazard Engineering Service Lead Executive",
+        "children": [],
+        "parent_id": "gie-dg",
+        "path": [
+          "gie-dg",
+          "gie-geohazard-eng-service"
+        ],
+        "path_am": "ዋና ዳይሬክተር > የጂኦሃዘርድ ምህንድስና አገልግሎት መሪ ስራ አስፈጻሚ"
+      },
+      {
+        "id": "gie-mineral-exploration",
+        "code": "MER",
+        "level": 1,
+        "title_am": "የማዕድን ሀብት ፍለጋ ምርምር መሪ ስራ አስፈጻሚ",
+        "title_en": "Mineral Resource Exploration Research Lead Executive",
+        "children": [],
+        "parent_id": "gie-dg",
+        "path": [
+          "gie-dg",
+          "gie-mineral-exploration"
+        ],
+        "path_am": "ዋና ዳይሬክተር > የማዕድን ሀብት ፍለጋ ምርምር መሪ ስራ አስፈጻሚ"
+      },
+      {
+        "id": "gie-geoscience-info-research",
+        "code": "GIR",
+        "level": 1,
+        "title_am": "የጂኦ ሳይንስ መረጃ ምርምር መሪ ስራ አስፈጻሚ",
+        "title_en": "Geoscience Information Research Lead Executive",
+        "children": [],
+        "parent_id": "gie-dg",
+        "path": [
+          "gie-dg",
+          "gie-geoscience-info-research"
+        ],
+        "path_am": "ዋና ዳይሬክተር > የጂኦ ሳይንስ መረጃ ምርምር መሪ ስራ አስፈጻሚ"
+      },
+      {
+        "id": "gie-geological-map-prep",
+        "code": "GMP",
+        "level": 1,
+        "title_am": "የስነምድር ካርታ ዝግጅት መሪ ስራ አስፈጻሚ",
+        "title_en": "Geological Map Preparation Lead Executive",
+        "children": [],
+        "parent_id": "gie-dg",
+        "path": [
+          "gie-dg",
+          "gie-geological-map-prep"
+        ],
+        "path_am": "ዋና ዳይሬክተር > የስነምድር ካርታ ዝግጅት መሪ ስራ አስፈጻሚ"
+      },
+      {
+        "id": "gie-geohazards-eng-geology-research",
+        "code": "GER",
+        "level": 1,
+        "title_am": "የስነምድር አደጋዎችና እንጂነሪንግ ጂኦሎጂ ምርምር መሪ ስራ አስፈጻሚ",
+        "title_en": "Geohazards and Engineering Geology Research Lead Executive",
+        "children": [],
+        "parent_id": "gie-dg",
+        "path": [
+          "gie-dg",
+          "gie-geohazards-eng-geology-research"
+        ],
+        "path_am": "ዋና ዳይሬክተር > የስነምድር አደጋዎችና እንጂነሪንግ ጂኦሎጂ ምርምር መሪ ስራ አስፈጻሚ"
+      },
+      {
+        "id": "gie-geophysics-lead",
+        "code": "GPH",
+        "level": 1,
+        "title_am": "የጂኦ ፊዚክስ መሪ ስራ አስፈጻሚ",
+        "title_en": "Geophysics Lead Executive",
+        "children": [],
+        "parent_id": "gie-dg",
+        "path": [
+          "gie-dg",
+          "gie-geophysics-lead"
+        ],
+        "path_am": "ዋና ዳይሬክተር > የጂኦ ፊዚክስ መሪ ስራ አስፈጻሚ"
+      },
+      {
+        "id": "gie-geothermal-resource-research",
+        "code": "GTR",
+        "level": 1,
+        "title_am": "የጂኦተርማል ሀብት ምርምር መሪ ስራ አስፈጻሚ",
+        "title_en": "Geothermal Resource Research Lead Executive",
+        "children": [],
+        "parent_id": "gie-dg",
+        "path": [
+          "gie-dg",
+          "gie-geothermal-resource-research"
+        ],
+        "path_am": "ዋና ዳይሬክተር > የጂኦተርማል ሀብት ምርምር መሪ ስራ አስፈጻሚ"
+      },
+      {
+        "id": "gie-geoscience-research-lab",
+        "code": "GRL",
+        "level": 1,
+        "title_am": "የጂኦሳይንስ ምርምር ላቦራቶሪ መሪ ስራ አስፈጻሚ",
+        "title_en": "Geoscience Research Laboratory Lead Executive",
+        "children": [
+          {
+            "id": "gie-mineralogy-xrd-lab",
+            "code": "MXR",
+            "level": 2,
+            "title_am": "የሚኒራሎጂና ኤክስ ሬይ ዴክስ ላቦራቶሪ ዴስክ",
+            "title_en": "Mineralogy and X-Ray Diffraction Laboratory Desk",
+            "children": [],
+            "parent_id": "gie-geoscience-research-lab",
+            "path": [
+              "gie-dg",
+              "gie-geoscience-research-lab",
+              "gie-mineralogy-xrd-lab"
+            ],
+            "path_am": "ዋና ዳይሬክተር > የጂኦሳይንስ ምርምር ላቦራቶሪ መሪ ስራ አስፈጻሚ > የሚኒራሎጂና ኤክስ ሬይ ዴክስ ላቦራቶሪ ዴስክ"
+          },
+          {
+            "id": "gie-geo-chemical-lab",
+            "code": "GCL",
+            "level": 2,
+            "title_am": "የጂኦ ኬሚካል ላቦራቶሪ ዴስክ",
+            "title_en": "Geochemical Laboratory Desk",
+            "children": [],
+            "parent_id": "gie-geoscience-research-lab",
+            "path": [
+              "gie-dg",
+              "gie-geoscience-research-lab",
+              "gie-geo-chemical-lab"
+            ],
+            "path_am": "ዋና ዳይሬክተር > የጂኦሳይንስ ምርምር ላቦራቶሪ መሪ ስራ አስፈጻሚ > የጂኦ ኬሚካል ላቦራቶሪ ዴስክ"
+          },
+          {
+            "id": "gie-gold-fire-assay-1",
+            "code": "GFA-1",
+            "level": 2,
+            "title_am": "የወርቅ ባር ምርመራ እና ግዝ ዴስክ 1",
+            "title_en": "Gold Bar Assay and Gravimetry Desk 1",
+            "children": [],
+            "parent_id": "gie-geoscience-research-lab",
+            "path": [
+              "gie-dg",
+              "gie-geoscience-research-lab",
+              "gie-gold-fire-assay-1"
+            ],
+            "path_am": "ዋና ዳይሬክተር > የጂኦሳይንስ ምርምር ላቦራቶሪ መሪ ስራ አስፈጻሚ > የወርቅ ባር ምርመራ እና ግዝ ዴስክ 1"
+          },
+          {
+            "id": "gie-gold-fire-assay-2",
+            "code": "GFA-2",
+            "level": 2,
+            "title_am": "የወርቅ ባር ምርመራ እና ግዝ ዴስክ 2",
+            "title_en": "Gold Bar Assay and Gravimetry Desk 2",
+            "children": [],
+            "parent_id": "gie-geoscience-research-lab",
+            "path": [
+              "gie-dg",
+              "gie-geoscience-research-lab",
+              "gie-gold-fire-assay-2"
+            ],
+            "path_am": "ዋና ዳይሬክተር > የጂኦሳይንስ ምርምር ላቦራቶሪ መሪ ስራ አስፈጻሚ > የወርቅ ባር ምርመራ እና ግዝ ዴስክ 2"
+          },
+          {
+            "id": "gie-radiometric-lab",
+            "code": "RML",
+            "level": 2,
+            "title_am": "የራዲዮሜትሪክ መሳሪያዎች ማበልፀጊያ",
+            "title_en": "Radiometric Instruments Development",
+            "children": [],
+            "parent_id": "gie-geoscience-research-lab",
+            "path": [
+              "gie-dg",
+              "gie-geoscience-research-lab",
+              "gie-radiometric-lab"
+            ],
+            "path_am": "ዋና ዳይሬክተር > የጂኦሳይንስ ምርምር ላቦራቶሪ መሪ ስራ አስፈጻሚ > የራዲዮሜትሪክ መሳሪያዎች ማበልፀጊያ"
+          }
+        ],
+        "parent_id": "gie-dg",
+        "path": [
+          "gie-dg",
+          "gie-geoscience-research-lab"
+        ],
+        "path_am": "ዋና ዳይሬክተር > የጂኦሳይንስ ምርምር ላቦራቶሪ መሪ ስራ አስፈጻሚ"
+      }
+    ],
+    "parent_id": null,
+    "path": [
+      "gie-dg"
+    ],
+    "path_am": "ዋና ዳይሬክተር"
+  },
+  "flat_nodes": [
+    {
+      "id": "gie-dg",
+      "code": "DG",
+      "level": 0,
+      "title_am": "ዋና ዳይሬክተር",
+      "title_en": "Director General",
+      "organization": "Geological Institute of Ethiopia (GIE)",
+      "parent_id": null,
+      "path": [
+        "gie-dg"
+      ],
+      "path_am": "ዋና ዳይሬክተር",
+      "children_count": 10
+    },
+    {
+      "id": "gie-dg-office",
+      "code": "DG-OFF",
+      "level": 1,
+      "title_am": "ዋና ዳይሬክተር ጽ/ቤት ኃላፊ",
+      "title_en": "Head of Director General's Office",
+      "parent_id": "gie-dg",
+      "path": [
+        "gie-dg",
+        "gie-dg-office"
+      ],
+      "path_am": "ዋና ዳይሬክተር > ዋና ዳይሬክተር ጽ/ቤት ኃላፊ",
+      "children_count": 4
+    },
+    {
+      "id": "gie-legal-service",
+      "code": "LGL",
+      "level": 2,
+      "title_am": "የህግ አገልግሎት ስራ አስፈጻሚ",
+      "title_en": "Legal Service Executive",
+      "parent_id": "gie-dg-office",
+      "path": [
+        "gie-dg",
+        "gie-dg-office",
+        "gie-legal-service"
+      ],
+      "path_am": "ዋና ዳይሬክተር > ዋና ዳይሬክተር ጽ/ቤት ኃላፊ > የህግ አገልግሎት ስራ አስፈጻሚ",
+      "children_count": 0
+    },
+    {
+      "id": "gie-pr-comm",
+      "code": "PR-COM",
+      "level": 2,
+      "title_am": "የህዝብ ግንኙነትናኮሚኒኬሽን ስራ አስፈጻሚ",
+      "title_en": "Public Relations and Communication Executive",
+      "parent_id": "gie-dg-office",
+      "path": [
+        "gie-dg",
+        "gie-dg-office",
+        "gie-pr-comm"
+      ],
+      "path_am": "ዋና ዳይሬክተር > ዋና ዳይሬክተር ጽ/ቤት ኃላፊ > የህዝብ ግንኙነትናኮሚኒኬሽን ስራ አስፈጻሚ",
+      "children_count": 0
+    },
+    {
+      "id": "gie-audit",
+      "code": "AUD",
+      "level": 2,
+      "title_am": "ኦዲት ስራ አስፈጻሚ",
+      "title_en": "Audit Executive",
+      "parent_id": "gie-dg-office",
+      "path": [
+        "gie-dg",
+        "gie-dg-office",
+        "gie-audit"
+      ],
+      "path_am": "ዋና ዳይሬክተር > ዋና ዳይሬክተር ጽ/ቤት ኃላፊ > ኦዲት ስራ አስፈጻሚ",
+      "children_count": 0
+    },
+    {
+      "id": "gie-ethics-anticorruption",
+      "code": "ETH-AC",
+      "level": 2,
+      "title_am": "የስነ- ምግባርና ፀረ- ሙስና ስራ አስፈጻሚ",
+      "title_en": "Ethics and Anti-Corruption Executive",
+      "parent_id": "gie-dg-office",
+      "path": [
+        "gie-dg",
+        "gie-dg-office",
+        "gie-ethics-anticorruption"
+      ],
+      "path_am": "ዋና ዳይሬክተር > ዋና ዳይሬክተር ጽ/ቤት ኃላፊ > የስነ- ምግባርና ፀረ- ሙስና ስራ አስፈጻሚ",
+      "children_count": 0
+    },
+    {
+      "id": "gie-exec-mgmt",
+      "code": "EXM",
+      "level": 1,
+      "title_am": "የስራ አመራር ዋና ስራ አስፈጻሚ",
+      "title_en": "Executive Management Chief Executive",
+      "parent_id": "gie-dg",
+      "path": [
+        "gie-dg",
+        "gie-exec-mgmt"
+      ],
+      "path_am": "ዋና ዳይሬክተር > የስራ አመራር ዋና ስራ አስፈጻሚ",
+      "children_count": 8
+    },
+    {
+      "id": "gie-tech-procurement",
+      "code": "T-PRC",
+      "level": 2,
+      "title_am": "የቴክኒካሪ ጥገናና ስምሪት ስራ  አስፈጻሚ",
+      "title_en": "Technical Maintenance and Dispatch Executive",
+      "parent_id": "gie-exec-mgmt",
+      "path": [
+        "gie-dg",
+        "gie-exec-mgmt",
+        "gie-tech-procurement"
+      ],
+      "path_am": "ዋና ዳይሬክተር > የስራ አመራር ዋና ስራ አስፈጻሚ > የቴክኒካሪ ጥገናና ስምሪት ስራ  አስፈጻሚ",
+      "children_count": 0
+    },
+    {
+      "id": "gie-hr-finance",
+      "code": "HRF",
+      "level": 2,
+      "title_am": "የግዥ እና ፋይናንስ ስራ አስፈጻሚ",
+      "title_en": "Procurement and Finance Executive",
+      "parent_id": "gie-exec-mgmt",
+      "path": [
+        "gie-dg",
+        "gie-exec-mgmt",
+        "gie-hr-finance"
+      ],
+      "path_am": "ዋና ዳይሬክተር > የስራ አመራር ዋና ስራ አስፈጻሚ > የግዥ እና ፋይናንስ ስራ አስፈጻሚ",
+      "children_count": 0
+    },
+    {
+      "id": "gie-property-hr-admin",
+      "code": "PHA",
+      "level": 2,
+      "title_am": "የበቃታና የሰው ሀብት አስተዳደር ስራ አስፈጻሚ",
+      "title_en": "Property and Human Resource Administration Executive",
+      "parent_id": "gie-exec-mgmt",
+      "path": [
+        "gie-dg",
+        "gie-exec-mgmt",
+        "gie-property-hr-admin"
+      ],
+      "path_am": "ዋና ዳይሬክተር > የስራ አመራር ዋና ስራ አስፈጻሚ > የበቃታና የሰው ሀብት አስተዳደር ስራ አስፈጻሚ",
+      "children_count": 0
+    },
+    {
+      "id": "gie-strategic-affairs",
+      "code": "STR",
+      "level": 2,
+      "title_am": "የስትራቴጂክ ጉዳዮች ስራ አስፈጻሚ",
+      "title_en": "Strategic Affairs Executive",
+      "parent_id": "gie-exec-mgmt",
+      "path": [
+        "gie-dg",
+        "gie-exec-mgmt",
+        "gie-strategic-affairs"
+      ],
+      "path_am": "ዋና ዳይሬክተር > የስራ አመራር ዋና ስራ አስፈጻሚ > የስትራቴጂክ ጉዳዮች ስራ አስፈጻሚ",
+      "children_count": 0
+    },
+    {
+      "id": "gie-infra-service",
+      "code": "INF",
+      "level": 2,
+      "title_am": "የመሰረታዊ አገልግሎት ስራ አስፈጻሚ",
+      "title_en": "Basic/Infrastructure Service Executive",
+      "parent_id": "gie-exec-mgmt",
+      "path": [
+        "gie-dg",
+        "gie-exec-mgmt",
+        "gie-infra-service"
+      ],
+      "path_am": "ዋና ዳይሬክተር > የስራ አመራር ዋና ስራ አስፈጻሚ > የመሰረታዊ አገልግሎት ስራ አስፈጻሚ",
+      "children_count": 0
+    },
+    {
+      "id": "gie-em-comm-tech",
+      "code": "ECT",
+      "level": 2,
+      "title_am": "የኢንደርሜሽን ኮሚኒኬሽን ቴክኖሎጂ ስራአስፈጻሚ",
+      "title_en": "Information and Communication Technology Executive",
+      "parent_id": "gie-exec-mgmt",
+      "path": [
+        "gie-dg",
+        "gie-exec-mgmt",
+        "gie-em-comm-tech"
+      ],
+      "path_am": "ዋና ዳይሬክተር > የስራ አመራር ዋና ስራ አስፈጻሚ > የኢንደርሜሽን ኮሚኒኬሽን ቴክኖሎጂ ስራአስፈጻሚ",
+      "children_count": 0
+    },
+    {
+      "id": "gie-institutional-change",
+      "code": "ICH",
+      "level": 2,
+      "title_am": "የተቋማዊ ለውጥ ሥራ አስፈጻሚ",
+      "title_en": "Institutional Change Executive",
+      "parent_id": "gie-exec-mgmt",
+      "path": [
+        "gie-dg",
+        "gie-exec-mgmt",
+        "gie-institutional-change"
+      ],
+      "path_am": "ዋና ዳይሬክተር > የስራ አመራር ዋና ስራ አስፈጻሚ > የተቋማዊ ለውጥ ሥራ አስፈጻሚ",
+      "children_count": 0
+    },
+    {
+      "id": "gie-gender-social-inclusion",
+      "code": "GSI",
+      "level": 2,
+      "title_am": "የሴቶችና ማህበራዊ ጉዳዮችአካታች ትግበራ ሥራ አስፈጻሚ",
+      "title_en": "Women and Social Affairs Inclusive Implementation Executive",
+      "parent_id": "gie-exec-mgmt",
+      "path": [
+        "gie-dg",
+        "gie-exec-mgmt",
+        "gie-gender-social-inclusion"
+      ],
+      "path_am": "ዋና ዳይሬክተር > የስራ አመራር ዋና ስራ አስፈጻሚ > የሴቶችና ማህበራዊ ጉዳዮችአካታች ትግበራ ሥራ አስፈጻሚ",
+      "children_count": 0
+    },
+    {
+      "id": "gie-geohazard-eng-service",
+      "code": "GES",
+      "level": 1,
+      "title_am": "የጂኦሃዘርድ ምህንድስና አገልግሎት መሪ ስራ አስፈጻሚ",
+      "title_en": "Geohazard Engineering Service Lead Executive",
+      "parent_id": "gie-dg",
+      "path": [
+        "gie-dg",
+        "gie-geohazard-eng-service"
+      ],
+      "path_am": "ዋና ዳይሬክተር > የጂኦሃዘርድ ምህንድስና አገልግሎት መሪ ስራ አስፈጻሚ",
+      "children_count": 0
+    },
+    {
+      "id": "gie-mineral-exploration",
+      "code": "MER",
+      "level": 1,
+      "title_am": "የማዕድን ሀብት ፍለጋ ምርምር መሪ ስራ አስፈጻሚ",
+      "title_en": "Mineral Resource Exploration Research Lead Executive",
+      "parent_id": "gie-dg",
+      "path": [
+        "gie-dg",
+        "gie-mineral-exploration"
+      ],
+      "path_am": "ዋና ዳይሬክተር > የማዕድን ሀብት ፍለጋ ምርምር መሪ ስራ አስፈጻሚ",
+      "children_count": 0
+    },
+    {
+      "id": "gie-geoscience-info-research",
+      "code": "GIR",
+      "level": 1,
+      "title_am": "የጂኦ ሳይንስ መረጃ ምርምር መሪ ስራ አስፈጻሚ",
+      "title_en": "Geoscience Information Research Lead Executive",
+      "parent_id": "gie-dg",
+      "path": [
+        "gie-dg",
+        "gie-geoscience-info-research"
+      ],
+      "path_am": "ዋና ዳይሬክተር > የጂኦ ሳይንስ መረጃ ምርምር መሪ ስራ አስፈጻሚ",
+      "children_count": 0
+    },
+    {
+      "id": "gie-geological-map-prep",
+      "code": "GMP",
+      "level": 1,
+      "title_am": "የስነምድር ካርታ ዝግጅት መሪ ስራ አስፈጻሚ",
+      "title_en": "Geological Map Preparation Lead Executive",
+      "parent_id": "gie-dg",
+      "path": [
+        "gie-dg",
+        "gie-geological-map-prep"
+      ],
+      "path_am": "ዋና ዳይሬክተር > የስነምድር ካርታ ዝግጅት መሪ ስራ አስፈጻሚ",
+      "children_count": 0
+    },
+    {
+      "id": "gie-geohazards-eng-geology-research",
+      "code": "GER",
+      "level": 1,
+      "title_am": "የስነምድር አደጋዎችና እንጂነሪንግ ጂኦሎጂ ምርምር መሪ ስራ አስፈጻሚ",
+      "title_en": "Geohazards and Engineering Geology Research Lead Executive",
+      "parent_id": "gie-dg",
+      "path": [
+        "gie-dg",
+        "gie-geohazards-eng-geology-research"
+      ],
+      "path_am": "ዋና ዳይሬክተር > የስነምድር አደጋዎችና እንጂነሪንግ ጂኦሎጂ ምርምር መሪ ስራ አስፈጻሚ",
+      "children_count": 0
+    },
+    {
+      "id": "gie-geophysics-lead",
+      "code": "GPH",
+      "level": 1,
+      "title_am": "የጂኦ ፊዚክስ መሪ ስራ አስፈጻሚ",
+      "title_en": "Geophysics Lead Executive",
+      "parent_id": "gie-dg",
+      "path": [
+        "gie-dg",
+        "gie-geophysics-lead"
+      ],
+      "path_am": "ዋና ዳይሬክተር > የጂኦ ፊዚክስ መሪ ስራ አስፈጻሚ",
+      "children_count": 0
+    },
+    {
+      "id": "gie-geothermal-resource-research",
+      "code": "GTR",
+      "level": 1,
+      "title_am": "የጂኦተርማል ሀብት ምርምር መሪ ስራ አስፈጻሚ",
+      "title_en": "Geothermal Resource Research Lead Executive",
+      "parent_id": "gie-dg",
+      "path": [
+        "gie-dg",
+        "gie-geothermal-resource-research"
+      ],
+      "path_am": "ዋና ዳይሬክተር > የጂኦተርማል ሀብት ምርምር መሪ ስራ አስፈጻሚ",
+      "children_count": 0
+    },
+    {
+      "id": "gie-geoscience-research-lab",
+      "code": "GRL",
+      "level": 1,
+      "title_am": "የጂኦሳይንስ ምርምር ላቦራቶሪ መሪ ስራ አስፈጻሚ",
+      "title_en": "Geoscience Research Laboratory Lead Executive",
+      "parent_id": "gie-dg",
+      "path": [
+        "gie-dg",
+        "gie-geoscience-research-lab"
+      ],
+      "path_am": "ዋና ዳይሬክተር > የጂኦሳይንስ ምርምር ላቦራቶሪ መሪ ስራ አስፈጻሚ",
+      "children_count": 5
+    },
+    {
+      "id": "gie-mineralogy-xrd-lab",
+      "code": "MXR",
+      "level": 2,
+      "title_am": "የሚኒራሎጂና ኤክስ ሬይ ዴክስ ላቦራቶሪ ዴስክ",
+      "title_en": "Mineralogy and X-Ray Diffraction Laboratory Desk",
+      "parent_id": "gie-geoscience-research-lab",
+      "path": [
+        "gie-dg",
+        "gie-geoscience-research-lab",
+        "gie-mineralogy-xrd-lab"
+      ],
+      "path_am": "ዋና ዳይሬክተር > የጂኦሳይንስ ምርምር ላቦራቶሪ መሪ ስራ አስፈጻሚ > የሚኒራሎጂና ኤክስ ሬይ ዴክስ ላቦራቶሪ ዴስክ",
+      "children_count": 0
+    },
+    {
+      "id": "gie-geo-chemical-lab",
+      "code": "GCL",
+      "level": 2,
+      "title_am": "የጂኦ ኬሚካል ላቦራቶሪ ዴስክ",
+      "title_en": "Geochemical Laboratory Desk",
+      "parent_id": "gie-geoscience-research-lab",
+      "path": [
+        "gie-dg",
+        "gie-geoscience-research-lab",
+        "gie-geo-chemical-lab"
+      ],
+      "path_am": "ዋና ዳይሬክተር > የጂኦሳይንስ ምርምር ላቦራቶሪ መሪ ስራ አስፈጻሚ > የጂኦ ኬሚካል ላቦራቶሪ ዴስክ",
+      "children_count": 0
+    },
+    {
+      "id": "gie-gold-fire-assay-1",
+      "code": "GFA-1",
+      "level": 2,
+      "title_am": "የወርቅ ባር ምርመራ እና ግዝ ዴስክ 1",
+      "title_en": "Gold Bar Assay and Gravimetry Desk 1",
+      "parent_id": "gie-geoscience-research-lab",
+      "path": [
+        "gie-dg",
+        "gie-geoscience-research-lab",
+        "gie-gold-fire-assay-1"
+      ],
+      "path_am": "ዋና ዳይሬክተር > የጂኦሳይንስ ምርምር ላቦራቶሪ መሪ ስራ አስፈጻሚ > የወርቅ ባር ምርመራ እና ግዝ ዴስክ 1",
+      "children_count": 0
+    },
+    {
+      "id": "gie-gold-fire-assay-2",
+      "code": "GFA-2",
+      "level": 2,
+      "title_am": "የወርቅ ባር ምርመራ እና ግዝ ዴስክ 2",
+      "title_en": "Gold Bar Assay and Gravimetry Desk 2",
+      "parent_id": "gie-geoscience-research-lab",
+      "path": [
+        "gie-dg",
+        "gie-geoscience-research-lab",
+        "gie-gold-fire-assay-2"
+      ],
+      "path_am": "ዋና ዳይሬክተር > የጂኦሳይንስ ምርምር ላቦራቶሪ መሪ ስራ አስፈጻሚ > የወርቅ ባር ምርመራ እና ግዝ ዴስክ 2",
+      "children_count": 0
+    },
+    {
+      "id": "gie-radiometric-lab",
+      "code": "RML",
+      "level": 2,
+      "title_am": "የራዲዮሜትሪክ መሳሪያዎች ማበልፀጊያ",
+      "title_en": "Radiometric Instruments Development",
+      "parent_id": "gie-geoscience-research-lab",
+      "path": [
+        "gie-dg",
+        "gie-geoscience-research-lab",
+        "gie-radiometric-lab"
+      ],
+      "path_am": "ዋና ዳይሬክተር > የጂኦሳይንስ ምርምር ላቦራቶሪ መሪ ስራ አስፈጻሚ > የራዲዮሜትሪክ መሳሪያዎች ማበልፀጊያ",
+      "children_count": 0
+    }
+  ]
+}
