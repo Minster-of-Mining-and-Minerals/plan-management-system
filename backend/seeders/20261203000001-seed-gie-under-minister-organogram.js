@@ -3,8 +3,7 @@
 const crypto = require("crypto");
 const path = require("path");
 
-const MINISTRY_OF_MINES_SECTOR_ID = "10000000-0000-4000-8000-000000000004";
-const DEFAULT_MINISTER_ROOT_ID = "e1fd6850-bd52-564c-ae07-3be1774f62fe";
+const FALLBACK_GIE_SECTOR_ID = "b050fbed-67e6-46a7-9ddc-a87f4e5ec558";
 
 function deterministicUuid(key) {
   const hash = crypto.createHash("sha1").update(`gie-under-minister:${key}`).digest();
@@ -14,7 +13,7 @@ function deterministicUuid(key) {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
 }
 
-function buildRowsFromGieTree(ministerRootId) {
+function buildRowsFromGieTree(gieSectorId) {
   const gieData = require(path.join(
     __dirname,
     "../minster-office-organogram/gie_organogram.json"
@@ -23,12 +22,11 @@ function buildRowsFromGieTree(ministerRootId) {
   const rows = [];
 
   function walk(node, parentUuid, level) {
-    const isTopNode = node.id === "gie-dg";
-    const name = isTopNode ? "Director General (GIE)" : String(node.title_en).trim();
+    const name = String(node.title_en).trim();
     const id = deterministicUuid(node.id);
     rows.push({
       internal_structure_id: id,
-      government_structure_id: MINISTRY_OF_MINES_SECTOR_ID,
+      government_structure_id: gieSectorId,
       parent_id: parentUuid,
       name,
       level,
@@ -41,20 +39,19 @@ function buildRowsFromGieTree(ministerRootId) {
     }
   }
 
-  walk(gieData.tree, ministerRootId, 2);
+  walk(gieData.tree, null, 1);
   return rows;
 }
 
 module.exports = {
   async up(queryInterface) {
-    const [roots] = await queryInterface.sequelize.query(
-      `SELECT internal_structure_id FROM internal_structures
-       WHERE government_structure_id = :sectorId AND parent_id IS NULL AND name ILIKE '%minister%'
-       ORDER BY created_at ASC LIMIT 1`,
-      { replacements: { sectorId: MINISTRY_OF_MINES_SECTOR_ID } }
+    const [sectors] = await queryInterface.sequelize.query(
+      `SELECT government_structure_id FROM government_structures
+       WHERE name ILIKE '%Geological Institute of Ethiopia%' OR name ILIKE '%(GIE)%'
+       ORDER BY created_at DESC LIMIT 1`
     );
-    const ministerRootId = roots?.[0]?.internal_structure_id || DEFAULT_MINISTER_ROOT_ID;
-    const rows = buildRowsFromGieTree(ministerRootId);
+    const gieSectorId = sectors?.[0]?.government_structure_id || FALLBACK_GIE_SECTOR_ID;
+    const rows = buildRowsFromGieTree(gieSectorId);
 
     for (const row of rows) {
       await queryInterface.sequelize.query(
@@ -64,6 +61,7 @@ module.exports = {
            :internal_structure_id, :government_structure_id, :parent_id, :name, :level, :is_active, :created_at, :updated_at
          )
          ON CONFLICT (internal_structure_id) DO UPDATE SET
+           government_structure_id = EXCLUDED.government_structure_id,
            parent_id = EXCLUDED.parent_id,
            name = EXCLUDED.name,
            level = EXCLUDED.level,
@@ -75,7 +73,7 @@ module.exports = {
   },
 
   async down(queryInterface) {
-    const rows = buildRowsFromGieTree(DEFAULT_MINISTER_ROOT_ID);
+    const rows = buildRowsFromGieTree(FALLBACK_GIE_SECTOR_ID);
     const ids = rows.map((r) => r.internal_structure_id);
     await queryInterface.sequelize.query(
       `UPDATE internal_structures SET parent_id = NULL WHERE internal_structure_id IN (:ids)`,
