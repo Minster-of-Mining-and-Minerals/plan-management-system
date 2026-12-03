@@ -31,11 +31,13 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { usePermissions } from "@/hooks/usePermissions";
+import { useStructureScope } from "@/hooks/useStructureScope";
 import { Settings, Plus, Edit, CheckCircle2, ShieldCheck, Clock, Calendar } from "lucide-react";
 import { toast } from "sonner";
 
 export function ShortTermConfigurationsView() {
   const { check } = usePermissions();
+  const { isSuperAdmin } = useStructureScope();
   const canManage = check({ anyPermissions: ["SHORT_TERM_PLAN:CREATE", "SHORT_TERM_PLAN:EDIT"] });
 
   const { data: configs = [], isLoading, refetch } = useGetShortTermConfigurationsQuery();
@@ -150,6 +152,20 @@ export function ShortTermConfigurationsView() {
                   Default
                 </Badge>
               )}
+              {c.government_structure_id ? (
+                <Badge className="bg-blue-100 text-blue-700 border-blue-200 text-[10px]">
+                  Local Sector
+                </Badge>
+              ) : (
+                <Badge className="bg-slate-100 text-slate-600 border-slate-200 text-[10px]">
+                  Global Default
+                </Badge>
+              )}
+              {c.sector?.name && (
+                <span className="text-[10px] text-muted-foreground">
+                  {c.sector.name}
+                </span>
+              )}
             </div>
             {c.description && (
               <p className="text-[11px] text-muted-foreground line-clamp-1">{c.description}</p>
@@ -214,7 +230,9 @@ export function ShortTermConfigurationsView() {
         const c = row.original;
         return (
           <div className="flex items-center justify-end gap-1.5">
-            {!c.is_default && canManage && (
+            {!c.is_default &&
+              canManage &&
+              (!c.government_structure_id || isSuperAdmin) && (
               <Button
                 variant="ghost"
                 size="sm"
@@ -224,7 +242,7 @@ export function ShortTermConfigurationsView() {
                 Set Default
               </Button>
             )}
-            {canManage && (
+            {canManage && (!c.government_structure_id || isSuperAdmin) && (
               <Button
                 variant="outline"
                 size="sm"

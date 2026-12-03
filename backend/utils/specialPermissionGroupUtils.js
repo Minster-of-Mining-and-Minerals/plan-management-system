@@ -5,6 +5,7 @@ const {
   PermissionGroup,
   InternalStructure,
   InternalStructurePermissionGroup,
+  GovernmentStructurePermissionGroup,
 } = require("../models");
 
 const GROUP_KIND = {
@@ -211,6 +212,50 @@ async function loadDepartmentPermissionGroupsBatch(internalStructureIds, options
   return resultMap;
 }
 
+async function loadGovernmentStructurePermissionGroupsBatch(
+  governmentStructureIds,
+  options = {}
+) {
+  const uniqueIds = [...new Set((governmentStructureIds || []).filter(Boolean))];
+  const resultMap = new Map();
+  for (const id of uniqueIds) {
+    resultMap.set(id, []);
+  }
+
+  if (uniqueIds.length === 0) {
+    return resultMap;
+  }
+
+  const links = await GovernmentStructurePermissionGroup.findAll({
+    where: { government_structure_id: { [Op.in]: uniqueIds } },
+    include: [
+      {
+        model: PermissionGroup,
+        as: "permissionGroup",
+        required: true,
+        where: { is_active: true },
+        include: [
+          {
+            model: Permission,
+            as: "permissions",
+            attributes: ["resource", "action", "is_active"],
+            through: { attributes: [] },
+          },
+        ],
+      },
+    ],
+    transaction: options.transaction,
+  });
+
+  for (const link of links) {
+    if (link.permissionGroup && resultMap.has(link.government_structure_id)) {
+      resultMap.get(link.government_structure_id).push(link.permissionGroup);
+    }
+  }
+
+  return resultMap;
+}
+
 async function loadDepartmentPermissionGroups(internalStructureId, options = {}) {
   if (!internalStructureId) {
     return [];
@@ -306,5 +351,6 @@ module.exports = {
   assertGroupIsSpecial,
   loadDepartmentPermissionGroups,
   loadDepartmentPermissionGroupsBatch,
+  loadGovernmentStructurePermissionGroupsBatch,
   assertInternalStructuresFitPermissionGroup,
 };

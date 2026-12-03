@@ -21,6 +21,7 @@ export default async function ShortTermKpiDetailPage({
         "SHORT_TERM_PLAN:CREATE",
         "SHORT_TERM_PLAN:EDIT",
         "SHORT_TERM_PLAN:ASSIGN",
+        "SHORT_TERM_PLAN:MANAGE",
       ]}
       fallback={
         <div className="p-8 text-center text-sm text-slate-500">

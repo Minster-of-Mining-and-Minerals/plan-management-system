@@ -74,6 +74,7 @@ import {
   LayoutList,
   LayoutGrid,
   Search,
+  AlertTriangle,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -897,6 +898,21 @@ export function ShortTermPlanView() {
                 </div>
               )}
             </div>
+
+              {/* Assigned-plan banner: sector sees only its assigned KPIs */}
+              {planDetail?.is_assigned_to_sector && (
+                <div className="p-3 rounded-lg border border-amber-200 bg-amber-50 dark:border-amber-500 dark:bg-amber-900/20">
+                  <div className="flex items-start gap-2">
+                    <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                    <div className="text-xs text-amber-800 dark:text-amber-200 leading-relaxed">
+                      <span className="font-semibold">Showing only KPIs assigned to your sector.</span>{" "}
+                      You are viewing a mother-sector plan draft; only KPIs assigned to your
+                      sector (and your own local drafts) are displayed here. Reports you submit
+                      apply to your assigned KPIs only.
+                    </div>
+                  </div>
+                </div>
+              )}
 
             {/* Standardized Outer Card Tabs with Golden Active Pill */}
             <div className="pt-2">

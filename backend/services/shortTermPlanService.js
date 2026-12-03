@@ -1,4 +1,5 @@
 "use strict";
+const { Op } = require("sequelize");
 
 const {
   ShortTermPlan,
@@ -290,7 +291,22 @@ class ShortTermPlanService {
 
     let configId = data.configuration_id || null;
     if (!configId) {
-      const defConf = await ShortTermPlanConfiguration.findOne({ where: { is_default: true, is_active: true } });
+      // Prefer the sector's own default configuration before the global default.
+      const defConf =
+        (await ShortTermPlanConfiguration.findOne({
+          where: {
+            is_default: true,
+            is_active: true,
+            government_structure_id: targetStructureId,
+          },
+        })) ||
+        (await ShortTermPlanConfiguration.findOne({
+          where: {
+            is_default: true,
+            is_active: true,
+            government_structure_id: null,
+          },
+        }));
       if (defConf) configId = defConf.configuration_id;
     }
 
@@ -1036,6 +1052,7 @@ class ShortTermPlanService {
     const assigneeMap = new Map();
     const kpiProgress = [];
     const evalModeBreakdown = { number: 0, percentage: 0, frequency: 0 };
+    const sectorKpiIds = new Map();
 
     let totalKpis = 0;
     let totalAssignments = 0;
@@ -1044,6 +1061,7 @@ class ShortTermPlanService {
     let narrativeOnlyReports = 0;
     let achievementSum = 0;
     let achievementCount = 0;
+    const includedPlanIds = new Set();
 
     const requestedSectorId = filters.government_structure_id || null;
     const effectiveSectorSet = (() => {
@@ -1064,15 +1082,26 @@ class ShortTermPlanService {
         effectiveSectorSet === null ||
         Boolean(pJson.government_structure_id && effectiveSectorSet.has(pJson.government_structure_id));
 
+      let planHasVisibleAssignment = false;
+      const kpisWithVisibleAssignments = [];
       for (const kpi of pJson.kpis || []) {
         const visibleAssignments = isOwnerPlan
           ? (kpi.assignments || [])
           : (kpi.assignments || []).filter((a) =>
               assignmentMatchesScope(a, effectiveSectorSet, currentUser)
             );
-        if (!isOwnerPlan && visibleAssignments.length === 0) {
-          continue;
+        if (visibleAssignments.length > 0) {
+          planHasVisibleAssignment = true;
+          kpisWithVisibleAssignments.push({ kpi, visibleAssignments });
         }
+      }
+
+      const planIncluded =
+        effectiveSectorSet === null || isOwnerPlan || planHasVisibleAssignment;
+      if (!planIncluded) continue;
+      includedPlanIds.add(pJson.short_term_plan_id);
+
+      for (const { kpi, visibleAssignments } of kpisWithVisibleAssignments) {
         totalKpis += 1;
         const evalMode = normalizeEvaluationMode(
           kpi.evaluation_mode || (kpi.target_mode === "continuous" ? "percentage" : "number")
@@ -1114,6 +1143,7 @@ class ShortTermPlanService {
             secEntry.achievement_sum += summary.overall_achievement_percent;
             secEntry.achievement_count += 1;
           }
+          sectorKpiIds.get(sId).add(kpi.short_term_kpi_id);
 
           // Assignee (Department or User)
           const assigneeType = a.assigned_user_id ? "User" : a.internal_structure_id ? "Department" : "Sector / Desk";
@@ -1159,11 +1189,6 @@ class ShortTermPlanService {
           narrativeOnlyReports += summary.narrative_only_count;
         }
 
-        // Count unique KPIs per sector
-        if (sectorMap.has(sectorIdDefault)) {
-          sectorMap.get(sectorIdDefault).kpi_count += 1;
-        }
-
         kpiProgress.push({
           short_term_kpi_id: kpi.short_term_kpi_id,
           code: kpi.code,
@@ -1181,6 +1206,13 @@ class ShortTermPlanService {
       }
     }
 
+    // Finalize unique KPI counts per sector
+    for (const [sId, kpiIdSet] of sectorKpiIds.entries()) {
+      if (sectorMap.has(sId)) {
+        sectorMap.get(sId).kpi_count = kpiIdSet.size;
+      }
+    }
+
     const bySector = Array.from(sectorMap.values()).map((s) => ({
       ...s,
       avg_achievement_percent: s.achievement_count > 0 ? Math.round((s.achievement_sum / s.achievement_count) * 10) / 10 : 0,
@@ -1195,7 +1227,7 @@ class ShortTermPlanService {
 
     return {
       overview: {
-        total_plans: plans.length,
+        total_plans: includedPlanIds.size,
         total_kpis: totalKpis,
         total_assignments: totalAssignments,
         total_reports: totalReports,
@@ -1210,10 +1242,22 @@ class ShortTermPlanService {
     };
   }
 
-  async listConfigurations(filters = {}) {
+  async listConfigurations(filters = {}, currentUser = null) {
+    const scope = await resolveActorShortTermScope(currentUser);
     const where = {};
     if (filters.is_active !== undefined) {
       where.is_active = filters.is_active === "true" || filters.is_active === true;
+    }
+    // Sector users see their own sector's configurations plus inherited
+    // global defaults (government_structure_id IS NULL). Super admins see all.
+    if (!scope.isSuperAdmin) {
+      if (!scope.actorStructureId) {
+        where.government_structure_id = null;
+      } else {
+        where.government_structure_id = {
+          [Op.or]: [null, [...scope.visibleStructureIds]],
+        };
+      }
     }
     return ShortTermPlanConfiguration.findAll({
       where,
@@ -1224,9 +1268,26 @@ class ShortTermPlanService {
     });
   }
 
-  async createConfiguration(data, userId) {
+  async createConfiguration(data, userId, currentUser = null) {
     if (!data.title || !data.code) {
       throw Object.assign(new Error("title and code are required"), { status: 400 });
+    }
+
+    const scope = await resolveActorShortTermScope(currentUser);
+    let targetStructureId = null;
+    if (!scope.isSuperAdmin) {
+      if (!scope.actorStructureId) {
+        const err = new Error(
+          "Access denied: your account is not linked to a sector."
+        );
+        err.status = 403;
+        throw err;
+      }
+      // Sector users can only create configurations bound to their own sector.
+      targetStructureId = scope.actorStructureId;
+    } else if (data.government_structure_id) {
+      // Super admin may explicitly scope a configuration to a sector.
+      targetStructureId = data.government_structure_id;
     }
 
     const durationDays = Number(data.duration_days) || 100;
@@ -1234,8 +1295,13 @@ class ShortTermPlanService {
       throw Object.assign(new Error("duration_days cannot exceed 365"), { status: 400 });
     }
 
+    // Activating a sector default only resets defaults within that sector
+    // (or globally for super admins creating a global default).
     if (data.is_default) {
-      await ShortTermPlanConfiguration.update({ is_default: false }, { where: {} });
+      await ShortTermPlanConfiguration.update(
+        { is_default: false },
+        { where: { government_structure_id: targetStructureId } }
+      );
     }
 
     return ShortTermPlanConfiguration.create({
@@ -1244,22 +1310,45 @@ class ShortTermPlanService {
       description: data.description ? data.description.trim() : null,
       duration_days: durationDays,
       subdivision_mode: data.subdivision_mode || "weekly_4_per_month",
-      reporting_window_before_days: Number(data.reporting_window_before_days) >= 0 ? Number(data.reporting_window_before_days) : 3,
-      reporting_window_after_days: Number(data.reporting_window_after_days) >= 0 ? Number(data.reporting_window_after_days) : 5,
+      reporting_window_before_days:
+        Number(data.reporting_window_before_days) >= 0
+          ? Number(data.reporting_window_before_days)
+          : 3,
+      reporting_window_after_days:
+        Number(data.reporting_window_after_days) >= 0
+          ? Number(data.reporting_window_after_days)
+          : 5,
       allow_past_reporting: Boolean(data.allow_past_reporting),
       require_evidence_default: Boolean(data.require_evidence_default),
       is_default: Boolean(data.is_default),
       is_active: data.is_active !== undefined ? Boolean(data.is_active) : true,
+      government_structure_id: targetStructureId,
       created_by: userId || null,
     });
   }
 
-  async updateConfiguration(configurationId, data) {
+  async updateConfiguration(configurationId, data, currentUser = null) {
     const conf = await ShortTermPlanConfiguration.findByPk(configurationId);
     if (!conf) throw Object.assign(new Error("Configuration not found"), { status: 404 });
 
+    const scope = await resolveActorShortTermScope(currentUser);
+    if (!scope.isSuperAdmin) {
+      if (
+        !scope.actorStructureId ||
+        String(conf.government_structure_id) !== scope.actorStructureId
+      ) {
+        const err = new Error(
+          "Access denied: you can only edit configurations belonging to your sector."
+        );
+        err.status = 403;
+        throw err;
+      }
+    }
+
     if (data.is_default && !conf.is_default) {
-      await ShortTermPlanConfiguration.update({ is_default: false }, { where: {} });
+      await ShortTermPlanConfiguration.update({ is_default: false }, {
+        where: { government_structure_id: scope.isSuperAdmin ? null : scope.actorStructureId },
+      });
     }
 
     const updateFields = {};

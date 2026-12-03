@@ -12,6 +12,10 @@ module.exports = (sequelize, DataTypes) => {
         foreignKey: "created_by",
         as: "creator",
       });
+      ShortTermPlanConfiguration.belongsTo(models.GovernmentStructure, {
+        foreignKey: "government_structure_id",
+        as: "sector",
+      });
     }
   }
 
@@ -82,6 +86,12 @@ module.exports = (sequelize, DataTypes) => {
       created_by: {
         type: DataTypes.UUID,
         allowNull: true,
+      },
+      government_structure_id: {
+        type: DataTypes.UUID,
+        allowNull: true,
+        references: { model: "government_structures", key: "government_structure_id" },
+        onDelete: "SET NULL",
       },
     },
     {

@@ -13,7 +13,10 @@
 
 const { Op } = require("sequelize");
 const { collectUserPermissionKeys } = require("./userPermissionsUtils");
-const { loadDepartmentPermissionGroupsBatch } = require("./specialPermissionGroupUtils");
+const {
+  loadDepartmentPermissionGroupsBatch,
+  loadGovernmentStructurePermissionGroupsBatch,
+} = require("./specialPermissionGroupUtils");
 
 const CACHE_TTL_MS = Number(process.env.USER_ACCESS_CACHE_TTL_MS || 30000);
 const CACHE_MAX_ENTRIES = 5000;
@@ -98,7 +101,14 @@ async function fetchAccessGraphs(userIds, transaction) {
   // Required lazily: models/index loads utils that may require this module.
   const db = require("../models");
   registerInvalidationHooks(db);
-  const { User, Role, PermissionGroup, RolePermission, Permission } = db;
+  const {
+    User,
+    Role,
+    PermissionGroup,
+    GovernmentStructurePermissionGroup,
+    RolePermission,
+    Permission,
+  } = db;
 
   const users = await User.findAll({
     where: { user_id: { [Op.in]: userIds } },
@@ -113,44 +123,52 @@ async function fetchAccessGraphs(userIds, transaction) {
   const roleIds = new Set();
   const groupIds = new Set();
   const departmentIds = new Set();
+  const structureIds = new Set();
   for (const user of users) {
     for (const role of user.roles || []) roleIds.add(role.role_id);
     for (const group of user.permissionGroups || []) groupIds.add(group.permission_group_id);
     if (user.internal_structure_id) departmentIds.add(user.internal_structure_id);
+    if (user.government_structure_id) structureIds.add(user.government_structure_id);
   }
 
-  const [rolePermissions, groups, departmentGroupMap] = await Promise.all([
-    roleIds.size
-      ? RolePermission.findAll({
-          where: { role_id: { [Op.in]: [...roleIds] } },
-          include: [
-            {
-              model: Permission,
-              as: "permission",
-              attributes: ["permission_id", "resource", "action", "is_active"],
-            },
-          ],
-          transaction,
-        })
-      : [],
-    groupIds.size
-      ? PermissionGroup.findAll({
-          where: { permission_group_id: { [Op.in]: [...groupIds] } },
-          include: [
-            {
-              model: Permission,
-              as: "permissions",
-              attributes: ["permission_id", "resource", "action", "is_active"],
-              through: { attributes: [] },
-            },
-          ],
-          transaction,
-        })
-      : [],
-    departmentIds.size
-      ? loadDepartmentPermissionGroupsBatch([...departmentIds], { transaction })
-      : new Map(),
-  ]);
+  const [rolePermissions, groups, departmentGroupMap, structureGroupMap] =
+    await Promise.all([
+      roleIds.size
+        ? RolePermission.findAll({
+            where: { role_id: { [Op.in]: [...roleIds] } },
+            include: [
+              {
+                model: Permission,
+                as: "permission",
+                attributes: ["permission_id", "resource", "action", "is_active"],
+              },
+            ],
+            transaction,
+          })
+        : [],
+      groupIds.size
+        ? PermissionGroup.findAll({
+            where: { permission_group_id: { [Op.in]: [...groupIds] } },
+            include: [
+              {
+                model: Permission,
+                as: "permissions",
+                attributes: ["permission_id", "resource", "action", "is_active"],
+                through: { attributes: [] },
+              },
+            ],
+            transaction,
+          })
+        : [],
+      departmentIds.size
+        ? loadDepartmentPermissionGroupsBatch([...departmentIds], { transaction })
+        : new Map(),
+      structureIds.size
+        ? loadGovernmentStructurePermissionGroupsBatch([...structureIds], {
+            transaction,
+          })
+        : new Map(),
+    ]);
 
   const rolePermissionsByRole = new Map();
   for (const rp of rolePermissions) {
@@ -179,6 +197,9 @@ async function fetchAccessGraphs(userIds, transaction) {
     plain.departmentPermissionGroups = (
       (plain.internal_structure_id && departmentGroupMap.get(plain.internal_structure_id)) ||
       []
+    ).map((group) => ({ ...toPlain(group) }));
+    plain.governmentStructurePermissionGroups = (
+      structureGroupMap.get(plain.government_structure_id) || []
     ).map((group) => ({ ...toPlain(group) }));
     plain.permissions = collectUserPermissionKeys(plain);
     result.set(plain.user_id, plain);

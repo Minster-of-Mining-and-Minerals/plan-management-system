@@ -17,6 +17,8 @@ export interface ShortTermPlanConfiguration {
   require_evidence_default: boolean;
   is_default: boolean;
   is_active: boolean;
+  government_structure_id?: string | null;
+  sector?: { government_structure_id: string; name: string } | null;
   created_at?: string;
 }
 

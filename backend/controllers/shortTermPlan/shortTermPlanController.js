@@ -103,7 +103,7 @@ async function getKpiDetail(req, res) {
 
 async function listConfigurations(req, res) {
   try {
-    const data = await shortTermPlanService.listConfigurations(req.query);
+    const data = await shortTermPlanService.listConfigurations(req.query, req.user);
     return res.status(200).json({ success: true, data });
   } catch (err) {
     return res.status(err.status || 500).json({ success: false, message: err.message });
@@ -112,7 +112,7 @@ async function listConfigurations(req, res) {
 
 async function createConfiguration(req, res) {
   try {
-    const data = await shortTermPlanService.createConfiguration(req.body, req.user?.user_id);
+    const data = await shortTermPlanService.createConfiguration(req.body, req.user?.user_id, req.user);
     return res.status(201).json({ success: true, data });
   } catch (err) {
     return res.status(err.status || 500).json({ success: false, message: err.message });
@@ -121,7 +121,7 @@ async function createConfiguration(req, res) {
 
 async function updateConfiguration(req, res) {
   try {
-    const data = await shortTermPlanService.updateConfiguration(req.params.configurationId, req.body);
+    const data = await shortTermPlanService.updateConfiguration(req.params.configurationId, req.body, req.user);
     return res.status(200).json({ success: true, data });
   } catch (err) {
     return res.status(err.status || 500).json({ success: false, message: err.message });
