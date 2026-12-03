@@ -226,30 +226,50 @@ async function loadGovernmentStructurePermissionGroupsBatch(
     return resultMap;
   }
 
+  // GovernmentStructurePermissionGroup is a join table with no associations
+  // defined, so fetch links and groups separately and join in memory.
   const links = await GovernmentStructurePermissionGroup.findAll({
     where: { government_structure_id: { [Op.in]: uniqueIds } },
+    attributes: ["government_structure_id", "permission_group_id"],
+    transaction: options.transaction,
+  });
+
+  if (links.length === 0) {
+    return resultMap;
+  }
+
+  const groupIds = [...new Set(links.map((l) => l.permission_group_id))];
+  const groups = await PermissionGroup.findAll({
+    where: { permission_group_id: { [Op.in]: groupIds }, is_active: true },
+    attributes: ["permission_group_id"],
     include: [
       {
-        model: PermissionGroup,
-        as: "permissionGroup",
-        required: true,
+        model: Permission,
+        as: "permissions",
+        attributes: ["resource", "action", "is_active"],
+        through: { attributes: [] },
         where: { is_active: true },
-        include: [
-          {
-            model: Permission,
-            as: "permissions",
-            attributes: ["resource", "action", "is_active"],
-            through: { attributes: [] },
-          },
-        ],
       },
     ],
     transaction: options.transaction,
   });
 
+  const permissionsByGroup = new Map();
+  for (const group of groups) {
+    const plain = group.toJSON ? group.toJSON() : group;
+    permissionsByGroup.set(plain.permission_group_id, plain.permissions || []);
+  }
+
   for (const link of links) {
-    if (link.permissionGroup && resultMap.has(link.government_structure_id)) {
-      resultMap.get(link.government_structure_id).push(link.permissionGroup);
+    const plain = link.toJSON ? link.toJSON() : link;
+    const groupId = plain.permission_group_id;
+    const groupPerms = permissionsByGroup.get(groupId) || [];
+    if (resultMap.has(plain.government_structure_id)) {
+      resultMap.get(plain.government_structure_id).push({
+        permission_group_id: groupId,
+        is_active: true,
+        permissions: groupPerms,
+      });
     }
   }
 
