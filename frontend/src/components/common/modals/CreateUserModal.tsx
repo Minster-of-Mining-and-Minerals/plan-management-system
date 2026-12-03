@@ -70,10 +70,10 @@ export const CreateUserModal: React.FC<CreateUserModalProps> = ({
 
   useEffect(() => {
     if (!isOpen || initialGovId) return;
-    if (!govId && sessionStructureId && govStructures.length === 1) {
+    if (!govId && sessionStructureId && (!isSuperAdmin || govStructures.length === 1)) {
       setGovId(sessionStructureId);
     }
-  }, [isOpen, initialGovId, govId, sessionStructureId, govStructures.length]);
+  }, [isOpen, initialGovId, govId, isSuperAdmin, sessionStructureId, govStructures.length]);
 
   const handleSubmit = async () => {
     if (!fullName || !email || !selectedRoles.length) {

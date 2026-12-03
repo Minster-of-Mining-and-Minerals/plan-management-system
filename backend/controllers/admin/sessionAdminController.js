@@ -23,11 +23,36 @@ const {
 } = require("../../services/sessionSecurityService");
 const { getSafeSessionId } = require("../../utils/deviceDetector");
 const { Op } = require("sequelize");
+const {
+  loadGovernmentStructureIndex,
+  buildVisibleGovernmentStructureIdSet,
+} = require("../../utils/structureScopeUtils");
+
+async function resolveFederalSectorUserIds(actorUser) {
+  const isSuperAdmin = (actorUser.roles || []).some(
+    (r) => String(r).toLowerCase() === "super admin"
+  );
+  if (isSuperAdmin) return null;
+  if (actorUser.is_regional || actorUser.is_company || actorUser.is_purchasing_center) {
+    return null;
+  }
+  if (!actorUser.government_structure_id) return null;
+  const structureIndex = await loadGovernmentStructureIndex();
+  const visibleIds = [
+    ...buildVisibleGovernmentStructureIdSet(structureIndex, actorUser.government_structure_id),
+  ];
+  const users = await User.findAll({
+    where: { government_structure_id: { [Op.in]: visibleIds } },
+    attributes: ["user_id"],
+    raw: true,
+  });
+  return users.map((u) => u.user_id);
+}
 
 /**
  * Apply organizational domain filters based on actor's scope
  */
-function applyScopeFilter(whereClause, actorUser) {
+function applyScopeFilter(whereClause, actorUser, sectorUserIds = null, userField = "user_id") {
   const isSuperAdmin = (actorUser.roles || []).some(
     (r) => String(r).toLowerCase() === "super admin"
   );
@@ -42,8 +67,11 @@ function applyScopeFilter(whereClause, actorUser) {
   } else if (actorUser.is_purchasing_center) {
     whereClause.domain = "purchasing_center";
     whereClause.purchasing_center_id = actorUser.purchasing_center_id;
-  } else if (actorUser.is_federal) {
+  } else if (actorUser.is_federal || actorUser.government_structure_id) {
     whereClause.domain = "federal";
+    if (Array.isArray(sectorUserIds)) {
+      whereClause[userField] = { [Op.in]: sectorUserIds };
+    }
   }
 
   return whereClause;
@@ -55,7 +83,8 @@ function applyScopeFilter(whereClause, actorUser) {
 const getSessionMetrics = async (req, res) => {
   try {
     const actorUser = req.user;
-    const baseWhere = applyScopeFilter({}, actorUser);
+    const sectorUserIds = await resolveFederalSectorUserIds(actorUser);
+    const baseWhere = applyScopeFilter({}, actorUser, sectorUserIds, "user_id");
 
     const activeWhere = { ...baseWhere, status: "active" };
 
@@ -85,14 +114,14 @@ const getSessionMetrics = async (req, res) => {
 
     // 4. Restricted devices count (active)
     const deviceRestrWhere = { is_active: true };
-    applyScopeFilter(deviceRestrWhere, actorUser);
+    applyScopeFilter(deviceRestrWhere, actorUser, sectorUserIds, "user_id");
     const restrictedDevicesCount = await UserDeviceRestriction.count({
       where: deviceRestrWhere,
     });
 
     // 5. Restricted IP addresses count (active)
     const ipRestrWhere = { is_active: true };
-    applyScopeFilter(ipRestrWhere, actorUser);
+    applyScopeFilter(ipRestrWhere, actorUser, sectorUserIds, "restricted_by");
     const restrictedIpsCount = await IpRestriction.count({
       where: ipRestrWhere,
     });
@@ -152,7 +181,8 @@ const getSessions = async (req, res) => {
     const limitNum = Math.min(100, Math.max(1, parseInt(limit, 10) || 10));
     const offset = (pageNum - 1) * limitNum;
 
-    let whereClause = applyScopeFilter({}, actorUser);
+    const sectorUserIds = await resolveFederalSectorUserIds(actorUser);
+    let whereClause = applyScopeFilter({}, actorUser, sectorUserIds, "user_id");
 
     if (status) {
       whereClause.status = status;
@@ -356,7 +386,8 @@ const getDeviceRestrictions = async (req, res) => {
     const limitNum = Math.min(100, Math.max(1, parseInt(limit, 10) || 20));
     const offset = (pageNum - 1) * limitNum;
 
-    const whereClause = applyScopeFilter({}, actorUser);
+    const sectorUserIds = await resolveFederalSectorUserIds(actorUser);
+    const whereClause = applyScopeFilter({}, actorUser, sectorUserIds, "user_id");
     if (is_active !== undefined) {
       whereClause.is_active = is_active === "true" || is_active === true;
     }
@@ -481,7 +512,8 @@ const getIpRestrictions = async (req, res) => {
     const limitNum = Math.min(100, Math.max(1, parseInt(limit, 10) || 20));
     const offset = (pageNum - 1) * limitNum;
 
-    const whereClause = applyScopeFilter({}, actorUser);
+    const sectorUserIds = await resolveFederalSectorUserIds(actorUser);
+    const whereClause = applyScopeFilter({}, actorUser, sectorUserIds, "restricted_by");
     if (is_active !== undefined) {
       whereClause.is_active = is_active === "true" || is_active === true;
     }
@@ -600,7 +632,8 @@ const getSessionSecurityLogs = async (req, res) => {
     const limitNum = Math.min(100, Math.max(1, parseInt(limit, 10) || 20));
     const offset = (pageNum - 1) * limitNum;
 
-    const whereClause = applyScopeFilter({}, actorUser);
+    const sectorUserIds = await resolveFederalSectorUserIds(actorUser);
+    const whereClause = applyScopeFilter({}, actorUser, sectorUserIds, "user_id");
 
     if (event_type) {
       whereClause.event_type = event_type;

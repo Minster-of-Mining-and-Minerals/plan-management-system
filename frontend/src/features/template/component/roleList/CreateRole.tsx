@@ -11,6 +11,7 @@ import {
   useUpdateRoleMutation,
 } from "@/redux/api/roleApi";
 import { useStructureScope } from "@/hooks/useStructureScope";
+import { usePermissions } from "@/hooks/usePermissions";
 import { useSearchParams } from "next/navigation";
 import { withStructureQuery } from "@/utils/structureQueryUtils";
 import { MapPin, Building2 } from "lucide-react";
@@ -65,23 +66,34 @@ export default function CreateRole({
   } = useGetRoleByIdQuery(id!, { skip: !isEditMode });
 
   const scopeParam = searchParams.get("scope");
+  const { can } = usePermissions();
+  const canCreateRegional =
+    isSuperAdmin || can("REGIONAL_ROLES:CREATE") || can("REGIONAL_ROLES:MANAGE") || can("REGIONS:MANAGE");
+  const canCreateCompany =
+    isSuperAdmin || can("COMPANY_ROLES:CREATE") || can("COMPANY_ROLES:MANAGE") || can("COMPANIES:MANAGE");
+  const canCreatePurchasingCenter =
+    isSuperAdmin ||
+    can("PURCHASING_CENTER_ROLES:CREATE") ||
+    can("PURCHASING_CENTER_ROLES:MANAGE") ||
+    can("PURCHASING_CENTERS:MANAGE");
+
   const isPurchasingCenterRole =
     forcePurchasingCenter ||
     roleResponse?.scope === "purchasing_center" ||
-    scopeParam === "purchasing_center";
+    (scopeParam === "purchasing_center" && canCreatePurchasingCenter);
 
   const isCompanyRole =
     !isPurchasingCenterRole &&
     (forceCompany ||
       roleResponse?.scope === "company" ||
-      scopeParam === "company");
+      (scopeParam === "company" && canCreateCompany));
 
   const isRegionalRole =
     !isPurchasingCenterRole &&
     !isCompanyRole &&
     (forceRegional ||
       roleResponse?.scope === "regional" ||
-      scopeParam === "regional");
+      (scopeParam === "regional" && canCreateRegional));
 
   const editingSystemRole =
     isEditMode &&

@@ -341,7 +341,13 @@ const createPermissionGroup = async (req, res) => {
             permission_ids,
             group_kind,
             government_structure_id: bodyStructureId,
+            government_structure_ids: bodyStructureIds,
         } = req.body;
+        const requestedStructureId =
+            bodyStructureId ||
+            (Array.isArray(bodyStructureIds) && bodyStructureIds.length > 0
+                ? bodyStructureIds[0]
+                : undefined);
         const isRegionalUser = Boolean(req.user?.is_regional);
         const isCompanyUser = Boolean(req.user?.is_company);
         const isPCUser = Boolean(req.user?.is_purchasing_center);
@@ -387,7 +393,7 @@ const createPermissionGroup = async (req, res) => {
             }
         } else {
             try {
-                structureId = resolveManageableStructureId(req, bodyStructureId);
+                structureId = resolveManageableStructureId(req, requestedStructureId);
             } catch (error) {
                 await t.rollback();
                 return sendScopeError(res, error);

@@ -177,8 +177,22 @@ const createRole = async (req, res) => {
       req.body;
     const permissionIds = parsePermissionIds(permission_ids);
 
+    const actorPerms = new Set((req.user?.permissions || []).map((p) => String(p).toLowerCase()));
+    const hasAnyPerm = (keys) => keys.some((k) => actorPerms.has(k));
+
     const isRegionalActor = Boolean(req.user?.is_regional || bodyScope === ROLE_SCOPE.REGIONAL || bodyScope === "regional");
     if (isRegionalActor) {
+      if (
+        !isSuperAdminActor(req) &&
+        !req.user?.is_regional &&
+        !hasAnyPerm(["regional_roles:create", "regional_roles:manage", "regions:manage"])
+      ) {
+        await t.rollback();
+        return res.status(403).json({
+          success: false,
+          message: "Access denied: missing permission to create regional roles.",
+        });
+      }
       const regionId = req.user?.is_regional ? req.user.region_id : (req.body.region_id || null);
       if (req.user?.is_regional && !regionId) {
         await t.rollback();
@@ -248,6 +262,17 @@ const createRole = async (req, res) => {
 
     const isCompanyActor = Boolean(req.user?.is_company || bodyScope === ROLE_SCOPE.COMPANY || bodyScope === "company");
     if (isCompanyActor) {
+      if (
+        !isSuperAdminActor(req) &&
+        !req.user?.is_company &&
+        !hasAnyPerm(["company_roles:create", "company_roles:manage", "companies:manage"])
+      ) {
+        await t.rollback();
+        return res.status(403).json({
+          success: false,
+          message: "Access denied: missing permission to create company roles.",
+        });
+      }
       const companyId = req.user?.is_company ? req.user.company_id : (req.body.company_id || null);
       if (req.user?.is_company && !companyId) {
         await t.rollback();
@@ -318,6 +343,17 @@ const createRole = async (req, res) => {
 
     const isPCActor = Boolean(req.user?.is_purchasing_center || bodyScope === ROLE_SCOPE.PURCHASING_CENTER || bodyScope === "purchasing_center");
     if (isPCActor) {
+      if (
+        !isSuperAdminActor(req) &&
+        !req.user?.is_purchasing_center &&
+        !hasAnyPerm(["purchasing_center_roles:create", "purchasing_center_roles:manage", "purchasing_centers:manage"])
+      ) {
+        await t.rollback();
+        return res.status(403).json({
+          success: false,
+          message: "Access denied: missing permission to create purchasing center roles.",
+        });
+      }
       const pcId = req.user?.is_purchasing_center ? req.user.purchasing_center_id : (req.body.purchasing_center_id || null);
       if (req.user?.is_purchasing_center && !pcId) {
         await t.rollback();

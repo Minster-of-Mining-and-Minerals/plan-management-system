@@ -18,6 +18,13 @@ const createPermissionGroupSchema = Joi.object({
 
     group_kind: Joi.string().valid("standard", "special", "regional").optional(),
     region_id: Joi.string().guid({ version: ["uuidv4", "uuidv5"] }).allow(null).optional(),
+    government_structure_id: Joi.string()
+        .guid({ version: ["uuidv4", "uuidv5"] })
+        .allow(null)
+        .optional()
+        .messages({
+            "string.guid": "government_structure_id must be a valid UUID",
+        }),
 
     permission_ids: Joi.array()
         .items(
@@ -54,6 +61,25 @@ const updatePermissionGroupSchema = Joi.object({
     is_active: Joi.boolean().optional(),
     group_kind: Joi.string().valid("standard", "special", "regional").optional(),
     region_id: Joi.string().guid({ version: ["uuidv4", "uuidv5"] }).allow(null).optional(),
+    government_structure_id: Joi.string()
+        .guid({ version: ["uuidv4", "uuidv5"] })
+        .allow(null)
+        .optional(),
+    government_structure_ids: Joi.array()
+        .items(
+            Joi.string().guid({ version: ["uuidv4", "uuidv5"] }).messages({
+                "string.guid":
+                    "Each government_structure_id must be a valid UUID",
+            })
+        )
+        .optional(),
+    government_structure_id: Joi.string()
+        .guid({ version: ["uuidv4", "uuidv5"] })
+        .allow(null)
+        .optional()
+        .messages({
+            "string.guid": "government_structure_id must be a valid UUID",
+        }),
     permission_ids: Joi.array()
         .items(
             Joi.string().guid({ version: ["uuidv4", "uuidv5"] }).messages({

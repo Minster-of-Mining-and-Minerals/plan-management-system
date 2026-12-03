@@ -86,7 +86,6 @@ function buildRoleVisibilityWhere(req, structureId) {
       },
       {
         scope: ROLE_SCOPE.GLOBAL,
-        role_id: { [Op.in]: [...STRUCTURE_ASSIGNABLE_GLOBAL_ROLE_IDS] },
       },
     ],
   };
@@ -108,10 +107,7 @@ function assertRoleAccessible(role, req, structureId) {
     return;
   }
 
-  if (
-    role.scope === ROLE_SCOPE.GLOBAL &&
-    STRUCTURE_ASSIGNABLE_GLOBAL_ROLE_IDS.has(role.role_id)
-  ) {
+  if (role.scope === ROLE_SCOPE.GLOBAL) {
     return;
   }
 
