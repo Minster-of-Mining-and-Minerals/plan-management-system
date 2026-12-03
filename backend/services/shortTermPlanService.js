@@ -23,6 +23,50 @@ const {
   generateShortTermDivisions,
   summarizeAssignmentProgress,
 } = require("../utils/shortTermPlanPeriodUtils");
+const {
+  isSuperAdminActor,
+  loadGovernmentStructureIndex,
+  buildVisibleGovernmentStructureIdSet,
+} = require("../utils/structureScopeUtils");
+
+async function resolveActorShortTermScope(currentUser) {
+  if (!currentUser || isSuperAdminActor({ user: currentUser })) {
+    return { isSuperAdmin: true, actorStructureId: null, visibleStructureIds: null };
+  }
+  const actorStructureId = currentUser.government_structure_id || null;
+  if (!actorStructureId) {
+    return { isSuperAdmin: false, actorStructureId: null, visibleStructureIds: new Set() };
+  }
+  const structureIndex = await loadGovernmentStructureIndex();
+  const visibleStructureIds = buildVisibleGovernmentStructureIdSet(
+    structureIndex,
+    actorStructureId
+  );
+  return { isSuperAdmin: false, actorStructureId, visibleStructureIds };
+}
+
+function assignmentMatchesScope(assignment, targetSectorIds, currentUser) {
+  if (targetSectorIds === null) return true;
+  if (assignment.government_structure_id && targetSectorIds.has(assignment.government_structure_id)) {
+    return true;
+  }
+  if (currentUser?.internal_structure_id && assignment.internal_structure_id === currentUser.internal_structure_id) {
+    return true;
+  }
+  if (currentUser?.user_id && assignment.assigned_user_id === currentUser.user_id) {
+    return true;
+  }
+  return false;
+}
+
+function assertPlanOwnedByScope(plan, scope) {
+  if (scope.isSuperAdmin) return;
+  if (!plan?.government_structure_id || !scope.visibleStructureIds?.has(plan.government_structure_id)) {
+    const err = new Error("Access denied: you can only modify short-term plans belonging to your sector.");
+    err.status = 403;
+    throw err;
+  }
+}
 
 async function isSectorInHierarchy(targetSectorId, rootSectorId) {
   if (!rootSectorId || !targetSectorId) return true;
@@ -88,9 +132,9 @@ function resolveAssignmentReportingAccess(assignment, currentUser) {
 }
 
 class ShortTermPlanService {
-  async listPlans(filters = {}) {
+  async listPlans(filters = {}, currentUser = null) {
+    const scope = await resolveActorShortTermScope(currentUser);
     const where = {};
-    if (filters.government_structure_id) where.government_structure_id = filters.government_structure_id;
     if (filters.status) where.status = filters.status;
 
     const plans = await ShortTermPlan.findAll({
@@ -113,49 +157,106 @@ class ShortTermPlanService {
       order: [["created_at", "DESC"]],
     });
 
-    return plans.map((p) => {
-      const item = p.toJSON();
-      const kpis = item.kpis || [];
-      let totalAssignments = 0;
-      let totalReports = 0;
-      let numericReports = 0;
-      let narrativeReports = 0;
-      let achievementSum = 0;
-      let achievementCount = 0;
+    const requestedSectorSet = filters.government_structure_id
+      ? new Set([filters.government_structure_id])
+      : null;
 
-      kpis.forEach((k) => {
-        (k.assignments || []).forEach((a) => {
-          totalAssignments += 1;
-          const reps = a.reports || [];
-          totalReports += reps.length;
-          reps.forEach((r) => {
-            if (r.submission_type === "narrative_only") narrativeReports += 1;
-            else numericReports += 1;
-            if (r.achievement_percent !== null && r.achievement_percent !== undefined) {
-              achievementSum += Number(r.achievement_percent);
-              achievementCount += 1;
-            }
+    return plans
+      .map((p) => {
+        const item = p.toJSON();
+        const isOwnerInActorScope =
+          scope.isSuperAdmin ||
+          Boolean(item.government_structure_id && scope.visibleStructureIds?.has(item.government_structure_id));
+        const matchesRequestedOwner =
+          !requestedSectorSet || requestedSectorSet.has(item.government_structure_id);
+
+        let kpis = item.kpis || [];
+        if (!isOwnerInActorScope) {
+          kpis = kpis
+            .map((k) => ({
+              ...k,
+              assignments: (k.assignments || []).filter((a) =>
+                assignmentMatchesScope(a, scope.visibleStructureIds, currentUser)
+              ),
+            }))
+            .filter((k) => k.assignments.length > 0);
+        } else if (requestedSectorSet && !matchesRequestedOwner) {
+          kpis = kpis
+            .map((k) => ({
+              ...k,
+              assignments: (k.assignments || []).filter((a) =>
+                assignmentMatchesScope(a, requestedSectorSet, null)
+              ),
+            }))
+            .filter((k) => k.assignments.length > 0);
+        }
+
+        if (!isOwnerInActorScope && kpis.length === 0) {
+          return null;
+        }
+        if (requestedSectorSet && !matchesRequestedOwner && kpis.length === 0) {
+          return null;
+        }
+
+        item.kpis = kpis;
+        item.is_owner_sector = isOwnerInActorScope;
+        item.is_assigned_to_sector = !isOwnerInActorScope;
+        item.is_read_only_assigned = !isOwnerInActorScope;
+
+        let totalAssignments = 0;
+        let totalReports = 0;
+        let numericReports = 0;
+        let narrativeReports = 0;
+        let achievementSum = 0;
+        let achievementCount = 0;
+
+        kpis.forEach((k) => {
+          (k.assignments || []).forEach((a) => {
+            totalAssignments += 1;
+            const reps = a.reports || [];
+            totalReports += reps.length;
+            reps.forEach((r) => {
+              if (r.submission_type === "narrative_only") narrativeReports += 1;
+              else numericReports += 1;
+              if (r.achievement_percent !== null && r.achievement_percent !== undefined) {
+                achievementSum += Number(r.achievement_percent);
+                achievementCount += 1;
+              }
+            });
           });
         });
-      });
 
-      item.stats = {
-        kpi_count: kpis.length,
-        assignment_count: totalAssignments,
-        total_reports: totalReports,
-        numeric_reports: numericReports,
-        narrative_only_reports: narrativeReports,
-        avg_achievement_percent: achievementCount > 0 ? Math.round((achievementSum / achievementCount) * 10) / 10 : 0,
-      };
-      return item;
-    });
+        item.stats = {
+          kpi_count: kpis.length,
+          assignment_count: totalAssignments,
+          total_reports: totalReports,
+          numeric_reports: numericReports,
+          narrative_only_reports: narrativeReports,
+          avg_achievement_percent:
+            achievementCount > 0 ? Math.round((achievementSum / achievementCount) * 10) / 10 : 0,
+        };
+        return item;
+      })
+      .filter(Boolean);
   }
 
-  async createPlan(data, userId) {
+  async createPlan(data, userId, currentUser = null) {
     if (!data.title || !data.start_date || !data.end_date) {
       const err = new Error("title, start_date, and end_date are required");
       err.status = 400;
       throw err;
+    }
+
+    const scope = await resolveActorShortTermScope(currentUser);
+    let targetStructureId = data.government_structure_id || null;
+    if (!scope.isSuperAdmin) {
+      if (targetStructureId && !scope.visibleStructureIds?.has(targetStructureId)) {
+        throw Object.assign(
+          new Error("Access denied: cannot create a short-term plan for another sector."),
+          { status: 403 }
+        );
+      }
+      targetStructureId = targetStructureId || scope.actorStructureId;
     }
 
     const cal = normalizeCalendarSystem(data.calendar_system || "EC", "EC");
@@ -197,7 +298,7 @@ class ShortTermPlanService {
       title: data.title.trim(),
       description: data.description ? data.description.trim() : null,
       configuration_id: configId,
-      government_structure_id: data.government_structure_id || null,
+      government_structure_id: targetStructureId,
       calendar_system: cal,
       start_date: startDate,
       end_date: endDate,
@@ -209,11 +310,13 @@ class ShortTermPlanService {
     });
   }
 
-  async updatePlan(planId, data, userId) {
+  async updatePlan(planId, data, userId, currentUser = null) {
     const plan = await ShortTermPlan.findByPk(planId);
     if (!plan) {
       throw Object.assign(new Error("Short-term plan not found"), { status: 404 });
     }
+    const scope = await resolveActorShortTermScope(currentUser);
+    assertPlanOwnedByScope(plan, scope);
 
     const updates = {};
     if (data.title !== undefined) updates.title = String(data.title).trim();
@@ -246,7 +349,7 @@ class ShortTermPlanService {
     return this.getPlanDetail(planId);
   }
 
-  async deletePlan(planId, userId) {
+  async deletePlan(planId, userId, currentUser = null) {
     const plan = await ShortTermPlan.findByPk(planId, {
       include: [
         {
@@ -260,6 +363,8 @@ class ShortTermPlanService {
     if (!plan) {
       throw Object.assign(new Error("Short-term plan not found"), { status: 404 });
     }
+    const scope = await resolveActorShortTermScope(currentUser);
+    assertPlanOwnedByScope(plan, scope);
 
     // Cascade delete reports, assignments, kpis, and plan
     for (const kpi of plan.kpis || []) {
@@ -274,7 +379,7 @@ class ShortTermPlanService {
     return { success: true, message: "Short-term plan deleted successfully" };
   }
 
-  async duplicatePlan(planId, data = {}, userId) {
+  async duplicatePlan(planId, data = {}, userId, currentUser = null) {
     const sourcePlan = await ShortTermPlan.findByPk(planId, {
       include: [
         {
@@ -293,6 +398,8 @@ class ShortTermPlanService {
     if (!sourcePlan) {
       throw Object.assign(new Error("Source short-term plan not found"), { status: 404 });
     }
+    const scope = await resolveActorShortTermScope(currentUser);
+    assertPlanOwnedByScope(sourcePlan, scope);
 
     const newTitle = data.title ? String(data.title).trim() : `Copy of ${sourcePlan.title}`;
     const newStartDate = data.start_date || sourcePlan.start_date;
@@ -381,32 +488,53 @@ class ShortTermPlanService {
       throw Object.assign(new Error("Short-term plan not found"), { status: 404 });
     }
 
+    const scope = await resolveActorShortTermScope(currentUser);
     const item = plan.toJSON();
-    item.kpis = (item.kpis || []).map((kpi) => {
-      const kpiFreq = normalizeFrequency(kpi.reporting_frequency || item.default_frequency);
-      const assignments = (kpi.assignments || [])
-        .filter((a) => {
-          if (filters.internal_structure_id && a.internal_structure_id !== filters.internal_structure_id) return false;
-          if (filters.assigned_user_id && a.assigned_user_id !== filters.assigned_user_id) return false;
-          return true;
-        })
-        .map((a) => {
-          const effFreq = normalizeFrequency(a.reporting_frequency_override || kpiFreq);
-          const divisions = generateShortTermDivisions(item.start_date, item.end_date, effFreq, item.calendar_system);
-          const progress = summarizeAssignmentProgress(kpi, a, divisions, a.reports || []);
-          const access = resolveAssignmentReportingAccess(a, currentUser);
-          return {
-            ...a,
-            effective_frequency: effFreq,
-            can_report: access.can_report,
-            access_reason: access.access_reason,
-            divisions: progress.divisions,
-            progress_summary: progress.summary,
-          };
-        });
+    const isOwnerSector =
+      scope.isSuperAdmin ||
+      Boolean(item.government_structure_id && scope.visibleStructureIds?.has(item.government_structure_id));
 
-      return { ...kpi, assignments };
-    });
+    item.kpis = (item.kpis || [])
+      .map((kpi) => {
+        const kpiFreq = normalizeFrequency(kpi.reporting_frequency || item.default_frequency);
+        const assignments = (kpi.assignments || [])
+          .filter((a) => {
+            if (!isOwnerSector && !assignmentMatchesScope(a, scope.visibleStructureIds, currentUser)) {
+              return false;
+            }
+            if (filters.internal_structure_id && a.internal_structure_id !== filters.internal_structure_id) return false;
+            if (filters.assigned_user_id && a.assigned_user_id !== filters.assigned_user_id) return false;
+            return true;
+          })
+          .map((a) => {
+            const effFreq = normalizeFrequency(a.reporting_frequency_override || kpiFreq);
+            const divisions = generateShortTermDivisions(item.start_date, item.end_date, effFreq, item.calendar_system);
+            const progress = summarizeAssignmentProgress(kpi, a, divisions, a.reports || []);
+            const access = resolveAssignmentReportingAccess(a, currentUser);
+            return {
+              ...a,
+              effective_frequency: effFreq,
+              can_report: access.can_report,
+              access_reason: access.access_reason,
+              divisions: progress.divisions,
+              progress_summary: progress.summary,
+            };
+          });
+
+        return { ...kpi, assignments };
+      })
+      .filter((kpi) => isOwnerSector || kpi.assignments.length > 0);
+
+    if (!isOwnerSector && item.kpis.length === 0) {
+      throw Object.assign(
+        new Error("Access denied: this short-term plan has no KPIs assigned to your sector."),
+        { status: 403 }
+      );
+    }
+
+    item.is_owner_sector = isOwnerSector;
+    item.is_assigned_to_sector = !isOwnerSector;
+    item.is_read_only_assigned = !isOwnerSector;
 
     return item;
   }
@@ -442,12 +570,18 @@ class ShortTermPlanService {
       throw Object.assign(new Error("Short-term KPI not found"), { status: 404 });
     }
 
+    const scope = await resolveActorShortTermScope(currentUser);
     const item = kpi.toJSON();
     const plan = item.plan;
+    const isOwnerSector =
+      scope.isSuperAdmin ||
+      Boolean(plan?.government_structure_id && scope.visibleStructureIds?.has(plan.government_structure_id));
     const kpiFreq = normalizeFrequency(item.reporting_frequency || plan?.default_frequency || "weekly");
     const todayGc = getTodayDateInAddisAbaba();
 
-    item.assignments = (item.assignments || []).map((a) => {
+    item.assignments = (item.assignments || [])
+      .filter((a) => isOwnerSector || assignmentMatchesScope(a, scope.visibleStructureIds, currentUser))
+      .map((a) => {
       const effFreq = normalizeFrequency(a.reporting_frequency_override || kpiFreq);
       const divisions = generateShortTermDivisions(plan.start_date, plan.end_date, effFreq, plan.calendar_system);
       const progress = summarizeAssignmentProgress(item, a, divisions, a.reports || []);
@@ -524,9 +658,11 @@ class ShortTermPlanService {
     return item;
   }
 
-  async addKpi(planId, data, userId) {
+  async addKpi(planId, data, userId, currentUser = null) {
     const plan = await ShortTermPlan.findByPk(planId);
     if (!plan) throw Object.assign(new Error("Short-term plan not found"), { status: 404 });
+    const scope = await resolveActorShortTermScope(currentUser);
+    assertPlanOwnedByScope(plan, scope);
 
     if (!data.code || !data.title) {
       throw Object.assign(new Error("code and title are required"), { status: 400 });
@@ -574,15 +710,32 @@ class ShortTermPlanService {
     return kpi;
   }
 
-  async assignKpi(kpiId, payload, userId) {
+  async assignKpi(kpiId, payload, userId, currentUser = null) {
     const kpi = await ShortTermKpi.findByPk(kpiId, {
       include: [{ model: ShortTermPlan, as: "plan" }],
     });
     if (!kpi) throw Object.assign(new Error("Short-term KPI not found"), { status: 404 });
 
-    const sectorId = payload.government_structure_id || kpi.plan?.government_structure_id;
+    const scope = await resolveActorShortTermScope(currentUser);
+    const sectorId = payload.government_structure_id || kpi.plan?.government_structure_id || scope.actorStructureId;
     if (!sectorId) {
       throw Object.assign(new Error("government_structure_id (Sector) is required for assignment"), { status: 400 });
+    }
+
+    if (!scope.isSuperAdmin) {
+      const ownsPlan = kpi.plan?.government_structure_id && scope.visibleStructureIds?.has(kpi.plan.government_structure_id);
+      const assignedToActor = await ShortTermKpiAssignment.findOne({
+        where: {
+          short_term_kpi_id: kpiId,
+          government_structure_id: [...(scope.visibleStructureIds || [])],
+        },
+      });
+      if (!ownsPlan && !assignedToActor) {
+        throw Object.assign(new Error("Access denied: cannot assign KPI outside your sector."), { status: 403 });
+      }
+      if (!scope.visibleStructureIds?.has(sectorId)) {
+        throw Object.assign(new Error("Access denied: target sector is outside your hierarchy."), { status: 403 });
+      }
     }
 
     if (kpi.plan?.government_structure_id) {
@@ -767,9 +920,13 @@ class ShortTermPlanService {
     });
   }
 
-  async updateKpi(kpiId, data) {
-    const kpi = await ShortTermKpi.findByPk(kpiId);
+  async updateKpi(kpiId, data, currentUser = null) {
+    const kpi = await ShortTermKpi.findByPk(kpiId, {
+      include: [{ model: ShortTermPlan, as: "plan" }],
+    });
     if (!kpi) throw Object.assign(new Error("Short-term KPI not found"), { status: 404 });
+    const scope = await resolveActorShortTermScope(currentUser);
+    assertPlanOwnedByScope(kpi.plan, scope);
 
     if (data.code !== undefined) kpi.code = String(data.code).trim().toUpperCase();
     if (data.title !== undefined) kpi.title = String(data.title).trim();
@@ -791,16 +948,34 @@ class ShortTermPlanService {
     return kpi;
   }
 
-  async deleteKpi(kpiId) {
-    const kpi = await ShortTermKpi.findByPk(kpiId);
+  async deleteKpi(kpiId, currentUser = null) {
+    const kpi = await ShortTermKpi.findByPk(kpiId, {
+      include: [{ model: ShortTermPlan, as: "plan" }],
+    });
     if (!kpi) throw Object.assign(new Error("Short-term KPI not found"), { status: 404 });
+    const scope = await resolveActorShortTermScope(currentUser);
+    assertPlanOwnedByScope(kpi.plan, scope);
     await kpi.destroy();
     return { success: true, message: "Short-term KPI deleted" };
   }
 
-  async updateAssignment(assignmentId, data) {
-    const assignment = await ShortTermKpiAssignment.findByPk(assignmentId);
+  async updateAssignment(assignmentId, data, currentUser = null) {
+    const assignment = await ShortTermKpiAssignment.findByPk(assignmentId, {
+      include: [{ model: ShortTermKpi, as: "kpi", include: [{ model: ShortTermPlan, as: "plan" }] }],
+    });
     if (!assignment) throw Object.assign(new Error("Short-term KPI assignment not found"), { status: 404 });
+    const scope = await resolveActorShortTermScope(currentUser);
+    if (!scope.isSuperAdmin) {
+      const ownsPlan =
+        assignment.kpi?.plan?.government_structure_id &&
+        scope.visibleStructureIds?.has(assignment.kpi.plan.government_structure_id);
+      const ownsAssignment =
+        assignment.government_structure_id &&
+        scope.visibleStructureIds?.has(assignment.government_structure_id);
+      if (!ownsPlan && !ownsAssignment) {
+        throw Object.assign(new Error("Access denied: assignment is outside your sector."), { status: 403 });
+      }
+    }
 
     if (data.government_structure_id !== undefined && data.government_structure_id) {
       assignment.government_structure_id = data.government_structure_id;
@@ -829,10 +1004,10 @@ class ShortTermPlanService {
     return assignment;
   }
 
-  async getDashboardAnalytics(filters = {}) {
+  async getDashboardAnalytics(filters = {}, currentUser = null) {
+    const scope = await resolveActorShortTermScope(currentUser);
     const planWhere = {};
     if (filters.planId) planWhere.short_term_plan_id = filters.planId;
-    if (filters.government_structure_id) planWhere.government_structure_id = filters.government_structure_id;
 
     const plans = await ShortTermPlan.findAll({
       where: planWhere,
@@ -870,12 +1045,34 @@ class ShortTermPlanService {
     let achievementSum = 0;
     let achievementCount = 0;
 
+    const requestedSectorId = filters.government_structure_id || null;
+    const effectiveSectorSet = (() => {
+      if (scope.isSuperAdmin) {
+        return requestedSectorId ? new Set([requestedSectorId]) : null;
+      }
+      if (requestedSectorId && scope.visibleStructureIds?.has(requestedSectorId)) {
+        return new Set([requestedSectorId]);
+      }
+      return scope.visibleStructureIds;
+    })();
+
     for (const plan of plans) {
       const pJson = plan.toJSON();
       const sectorNameDefault = pJson.sector?.name || "Unassigned Sector";
       const sectorIdDefault = pJson.government_structure_id || "unassigned";
+      const isOwnerPlan =
+        effectiveSectorSet === null ||
+        Boolean(pJson.government_structure_id && effectiveSectorSet.has(pJson.government_structure_id));
 
       for (const kpi of pJson.kpis || []) {
+        const visibleAssignments = isOwnerPlan
+          ? (kpi.assignments || [])
+          : (kpi.assignments || []).filter((a) =>
+              assignmentMatchesScope(a, effectiveSectorSet, currentUser)
+            );
+        if (!isOwnerPlan && visibleAssignments.length === 0) {
+          continue;
+        }
         totalKpis += 1;
         const evalMode = normalizeEvaluationMode(
           kpi.evaluation_mode || (kpi.target_mode === "continuous" ? "percentage" : "number")
@@ -887,7 +1084,7 @@ class ShortTermPlanService {
         let kpiActualSum = 0;
         let kpiReportsCount = 0;
 
-        for (const a of kpi.assignments || []) {
+        for (const a of visibleAssignments) {
           totalAssignments += 1;
           const effFreq = normalizeFrequency(a.reporting_frequency_override || kpi.reporting_frequency || pJson.default_frequency);
           const divisions = generateShortTermDivisions(pJson.start_date, pJson.end_date, effFreq, pJson.calendar_system);

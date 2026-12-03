@@ -52,6 +52,8 @@ import { DuplicateShortTermPlanModal } from "./DuplicateShortTermPlanModal";
 import { EditShortTermPlanModal } from "./EditShortTermPlanModal";
 import { ShortTermDashboardTab } from "./ShortTermDashboardTab";
 import { usePermissions } from "@/hooks/usePermissions";
+import { useStructureScope } from "@/hooks/useStructureScope";
+import { useGovernmentStructureListParams } from "@/hooks/useGovernmentStructureListParams";
 import { useDeleteShortTermPlanMutation } from "@/redux/api/shortTermPlanApi";
 import { actionFeedback } from "@/components/action-feedback";
 import {
@@ -81,10 +83,14 @@ export function ShortTermPlanView() {
   const initialPlanId = searchParams.get("planId") || "";
 
   const { check } = usePermissions();
-  const canCreatePlan = check({ anyPermissions: ["SHORT_TERM_PLAN:CREATE"] });
-  const canEditKpi = check({ anyPermissions: ["SHORT_TERM_PLAN:EDIT"] });
-  const canAssignKpi = check({ anyPermissions: ["SHORT_TERM_PLAN:ASSIGN"] });
-  const canDeleteKpi = check({ anyPermissions: ["SHORT_TERM_PLAN:DELETE"] });
+  const { isSuperAdmin } = useStructureScope();
+  const govListParams = useGovernmentStructureListParams({ is_active: true });
+  const canCreatePlan = check({ anyPermissions: ["SHORT_TERM_PLAN:CREATE", "SHORT_TERM_PLAN:MANAGE"] });
+  const canEditKpi = check({ anyPermissions: ["SHORT_TERM_PLAN:EDIT", "SHORT_TERM_PLAN:MANAGE"] });
+  const canAssignKpi = check({ anyPermissions: ["SHORT_TERM_PLAN:ASSIGN", "SHORT_TERM_PLAN:MANAGE"] });
+  const canDeleteKpi = check({ anyPermissions: ["SHORT_TERM_PLAN:DELETE", "SHORT_TERM_PLAN:MANAGE"] });
+  const canReadInternal = isSuperAdmin || check({ anyPermissions: ["INTERNAL_STRUCTURES:READ"] });
+  const canReadUsers = isSuperAdmin || check({ anyPermissions: ["USERS:READ"] });
 
   const searchQuery = (searchParams.get("search") || "").trim().toLowerCase();
 
@@ -119,9 +125,18 @@ export function ShortTermPlanView() {
   );
 
   const { data: configs = [] } = useGetShortTermConfigurationsQuery();
-  const { data: sectors = [] } = useGetGovernmentStructuresQuery({ is_active: true });
-  const { data: internalDepts = [] } = useGetInternalStructuresQuery({ is_active: true });
-  const { data: users = [] } = useGetUsersQuery({ limit: 200 });
+  const { data: sectors = [] } = useGetGovernmentStructuresQuery(
+    govListParams.params,
+    { skip: govListParams.skip }
+  );
+  const { data: internalDepts = [] } = useGetInternalStructuresQuery(
+    { is_active: true },
+    { skip: !canReadInternal }
+  );
+  const { data: users = [] } = useGetUsersQuery(
+    { limit: 200 },
+    { skip: !canReadUsers }
+  );
 
   const [createPlan, { isLoading: isCreatingPlan }] = useCreateShortTermPlanMutation();
   const [addKpi, { isLoading: isAddingKpi }] = useAddShortTermKpiMutation();
@@ -554,9 +569,20 @@ export function ShortTermPlanView() {
               >
                 {p.title}
               </span>
-              <span className="text-[11px] text-muted-foreground block mt-0.5">
-                {p.duration_days || 100} Days Duration • {p.configuration?.title || "100-Day Standard Configuration"}
-              </span>
+              <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                {p.is_assigned_to_sector ? (
+                  <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
+                    Assigned KPIs
+                  </Badge>
+                ) : (
+                  <Badge variant="outline" className="text-[10px] px-1.5 py-0">
+                    Local Draft
+                  </Badge>
+                )}
+                <span className="text-[11px] text-muted-foreground">
+                  {p.duration_days || 100} Days Duration • {p.configuration?.title || "100-Day Standard Configuration"}
+                </span>
+              </div>
             </div>
           );
         },
@@ -637,7 +663,7 @@ export function ShortTermPlanView() {
               >
                 <Eye className="h-4 w-4" />
               </Button>
-              {canCreatePlan && (
+              {canCreatePlan && !p.is_read_only_assigned && (
                 <Button
                   size="icon"
                   variant="ghost"
@@ -648,7 +674,7 @@ export function ShortTermPlanView() {
                   <Edit className="h-4 w-4" />
                 </Button>
               )}
-              {canCreatePlan && (
+              {canCreatePlan && !p.is_read_only_assigned && (
                 <Button
                   size="icon"
                   variant="ghost"
@@ -659,7 +685,7 @@ export function ShortTermPlanView() {
                   <Copy className="h-4 w-4" />
                 </Button>
               )}
-              {canCreatePlan && (
+              {canCreatePlan && !p.is_read_only_assigned && (
                 <Button
                   size="icon"
                   variant="ghost"
@@ -732,23 +758,26 @@ export function ShortTermPlanView() {
       ]
     : [];
 
-  const directoryFilters: FilterField[] = [
-    {
-      key: "sector",
-      label: "Mother Sector",
-      type: "select",
-      placeholder: "All Sectors",
-      value: sectorFilter,
-      onChange: setSectorFilter,
-      options: [
-        { label: "All Sectors", value: "all" },
-        ...sectors.map((s) => ({
-          label: s.name,
-          value: s.government_structure_id,
-        })),
-      ],
-    },
-  ];
+  const directoryFilters: FilterField[] =
+    isSuperAdmin || sectors.length > 1
+      ? [
+          {
+            key: "sector",
+            label: "Mother Sector",
+            type: "select",
+            placeholder: "All Sectors",
+            value: sectorFilter,
+            onChange: setSectorFilter,
+            options: [
+              { label: "All Sectors", value: "all" },
+              ...sectors.map((s) => ({
+                label: s.name,
+                value: s.government_structure_id,
+              })),
+            ],
+          },
+        ]
+      : [];
 
   return (
     <div className="space-y-6">
@@ -816,7 +845,7 @@ export function ShortTermPlanView() {
                   <Settings className="h-3.5 w-3.5 text-muted-foreground" />
                   <span>Configurations</span>
                 </Button>
-                {canCreatePlan && (
+                {canCreatePlan && !planDetail?.is_read_only_assigned && (
                   <Button
                     size="sm"
                     className="gap-1.5 text-xs"

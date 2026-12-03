@@ -3,18 +3,27 @@
 const express = require("express");
 const router = express.Router();
 const shortTermPlanController = require("../../controllers/shortTermPlan/shortTermPlanController");
-const { authenticateToken, checkPermission } = require("../../middlewares/authMiddleware");
+const { authenticateToken, checkPermission, checkAnyPermission } = require("../../middlewares/authMiddleware");
+
+const READ_PERMS = [
+  ["short_term_plan", "view"],
+  ["short_term_plan", "create"],
+  ["short_term_plan", "edit"],
+  ["short_term_plan", "assign"],
+  ["short_term_plan", "report"],
+  ["short_term_plan", "manage"],
+];
 
 router.use(authenticateToken);
 
-router.get("/", checkPermission("short_term_plan", "view"), shortTermPlanController.listPlans);
-router.get("/configurations", checkPermission("short_term_plan", "view"), shortTermPlanController.listConfigurations);
+router.get("/", checkAnyPermission(READ_PERMS), shortTermPlanController.listPlans);
+router.get("/configurations", checkAnyPermission(READ_PERMS), shortTermPlanController.listConfigurations);
 router.post("/configurations", checkPermission("short_term_plan", "create"), shortTermPlanController.createConfiguration);
 router.put("/configurations/:configurationId", checkPermission("short_term_plan", "edit"), shortTermPlanController.updateConfiguration);
-router.get("/analytics", checkPermission("short_term_plan", "view"), shortTermPlanController.getDashboardAnalytics);
-router.get("/kpis/:kpiId", checkPermission("short_term_plan", "view"), shortTermPlanController.getKpiDetail);
+router.get("/analytics", checkAnyPermission(READ_PERMS), shortTermPlanController.getDashboardAnalytics);
+router.get("/kpis/:kpiId", checkAnyPermission(READ_PERMS), shortTermPlanController.getKpiDetail);
 router.post("/", checkPermission("short_term_plan", "create"), shortTermPlanController.createPlan);
-router.get("/:planId", checkPermission("short_term_plan", "view"), shortTermPlanController.getPlanDetail);
+router.get("/:planId", checkAnyPermission(READ_PERMS), shortTermPlanController.getPlanDetail);
 router.put("/:planId", checkPermission("short_term_plan", "edit"), shortTermPlanController.updatePlan);
 router.delete("/:planId", checkPermission("short_term_plan", "delete"), shortTermPlanController.deletePlan);
 router.post("/:planId/duplicate", checkPermission("short_term_plan", "create"), shortTermPlanController.duplicatePlan);
@@ -23,6 +32,13 @@ router.put("/kpis/:kpiId", checkPermission("short_term_plan", "edit"), shortTerm
 router.delete("/kpis/:kpiId", checkPermission("short_term_plan", "delete"), shortTermPlanController.deleteKpi);
 router.post("/kpis/:kpiId/assign", checkPermission("short_term_plan", "assign"), shortTermPlanController.assignKpi);
 router.put("/assignments/:assignmentId", checkPermission("short_term_plan", "assign"), shortTermPlanController.updateAssignment);
-router.post("/assignments/:assignmentId/reports", checkPermission("short_term_plan", "report"), shortTermPlanController.submitPeriodReport);
+router.post(
+  "/assignments/:assignmentId/reports",
+  checkAnyPermission([
+    ["short_term_plan", "report"],
+    ["short_term_plan", "manage"],
+  ]),
+  shortTermPlanController.submitPeriodReport
+);
 
 module.exports = router;

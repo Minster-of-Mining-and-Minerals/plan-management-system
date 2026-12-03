@@ -35,6 +35,9 @@ export interface ShortTermPlan {
   status: string;
   sector?: { government_structure_id: string; name: string } | null;
   configuration?: ShortTermPlanConfiguration | null;
+  is_owner_sector?: boolean;
+  is_assigned_to_sector?: boolean;
+  is_read_only_assigned?: boolean;
   stats?: {
     kpi_count: number;
     assignment_count: number;

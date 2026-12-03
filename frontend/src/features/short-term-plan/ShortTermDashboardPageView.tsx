@@ -3,6 +3,8 @@
 import React, { useState } from "react";
 import { useGetShortTermPlansQuery } from "@/redux/api/shortTermPlanApi";
 import { useGetGovernmentStructuresQuery } from "@/redux/api/governmentStructureApi";
+import { useStructureScope } from "@/hooks/useStructureScope";
+import { useGovernmentStructureListParams } from "@/hooks/useGovernmentStructureListParams";
 import { ShortTermDashboardTab } from "./ShortTermDashboardTab";
 import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -17,11 +19,16 @@ import {
 import { Search } from "lucide-react";
 
 export function ShortTermDashboardPageView() {
+  const { isSuperAdmin } = useStructureScope();
+  const govListParams = useGovernmentStructureListParams({ is_active: true });
   const [sectorFilter, setSectorFilter] = useState<string>("all");
   const [planFilter, setPlanFilter] = useState<string>("all");
   const [nameFilter, setNameFilter] = useState<string>("");
 
-  const { data: sectors = [] } = useGetGovernmentStructuresQuery({ is_active: true });
+  const { data: sectors = [] } = useGetGovernmentStructuresQuery(
+    govListParams.params,
+    { skip: govListParams.skip }
+  );
   const { data: plans = [] } = useGetShortTermPlansQuery(
     sectorFilter !== "all" ? { government_structure_id: sectorFilter } : undefined
   );
@@ -39,26 +46,28 @@ export function ShortTermDashboardPageView() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <div className="w-52">
-            <Label className="text-xs text-slate-500">Sector</Label>
-            <Select
-              value={sectorFilter}
-              onValueChange={(v) => {
-                setSectorFilter(v);
-                setPlanFilter("all");
-              }}
-            >
-              <SelectTrigger className="h-9 text-xs mt-1"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Sectors</SelectItem>
-                {sectors.map((s) => (
-                  <SelectItem key={s.government_structure_id} value={s.government_structure_id}>
-                    {s.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          {(isSuperAdmin || sectors.length > 1) && (
+            <div className="w-52">
+              <Label className="text-xs text-slate-500">Sector</Label>
+              <Select
+                value={sectorFilter}
+                onValueChange={(v) => {
+                  setSectorFilter(v);
+                  setPlanFilter("all");
+                }}
+              >
+                <SelectTrigger className="h-9 text-xs mt-1"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Sectors</SelectItem>
+                  {sectors.map((s) => (
+                    <SelectItem key={s.government_structure_id} value={s.government_structure_id}>
+                      {s.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
           <div className="w-64">
             <Label className="text-xs text-slate-500">Short-Term Plan</Label>
             <Select value={planFilter} onValueChange={setPlanFilter}>

@@ -114,15 +114,27 @@ export function ShortTermKpiDetailView({ kpiId }: ShortTermKpiDetailViewProps) {
   const { check } = usePermissions();
   const thresholds = usePerformanceColorThresholds();
 
-  const canAssign = check({ anyPermissions: ["SHORT_TERM_PLAN:ASSIGN"] });
-  const canReportPerm = check({ anyPermissions: ["SHORT_TERM_PLAN:REPORT", "SHORT_TERM_PLAN:CREATE"] });
+  const canAssign = check({ anyPermissions: ["SHORT_TERM_PLAN:ASSIGN", "SHORT_TERM_PLAN:MANAGE"] });
+  const canReportPerm = check({ anyPermissions: ["SHORT_TERM_PLAN:REPORT", "SHORT_TERM_PLAN:CREATE", "SHORT_TERM_PLAN:MANAGE"] });
+  const canReadGov = check({ anyPermissions: ["GOVERNMENT_STRUCTURES:READ"] });
+  const canReadInternal = check({ anyPermissions: ["INTERNAL_STRUCTURES:READ"] });
+  const canReadUsers = check({ anyPermissions: ["USERS:READ"] });
 
   const { data: kpi, isLoading, isError, refetch } = useGetShortTermKpiDetailQuery(kpiId);
   const [submitReport, { isLoading: isSubmitting }] = useSubmitShortTermReportMutation();
 
-  const { data: sectors = [] } = useGetGovernmentStructuresQuery({ is_active: true });
-  const { data: internalDepts = [] } = useGetInternalStructuresQuery({ is_active: true });
-  const { data: users = [] } = useGetUsersQuery({ limit: 200 });
+  const { data: sectors = [] } = useGetGovernmentStructuresQuery(
+    { is_active: true },
+    { skip: !canReadGov && !canAssign }
+  );
+  const { data: internalDepts = [] } = useGetInternalStructuresQuery(
+    { is_active: true },
+    { skip: !canReadInternal && !canAssign }
+  );
+  const { data: users = [] } = useGetUsersQuery(
+    { limit: 200 },
+    { skip: !canReadUsers && !canAssign }
+  );
 
   const [activeTab, setActiveTab] = useState<"status" | "report" | "assignments">("status");
   const [selectedAssignmentIdx, setSelectedAssignmentIdx] = useState(0);

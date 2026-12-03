@@ -4,7 +4,7 @@ const shortTermPlanService = require("../../services/shortTermPlanService");
 
 async function listPlans(req, res) {
   try {
-    const data = await shortTermPlanService.listPlans(req.query);
+    const data = await shortTermPlanService.listPlans(req.query, req.user);
     return res.status(200).json({ success: true, data });
   } catch (err) {
     return res.status(err.status || 500).json({ success: false, message: err.message });
@@ -13,7 +13,7 @@ async function listPlans(req, res) {
 
 async function createPlan(req, res) {
   try {
-    const data = await shortTermPlanService.createPlan(req.body, req.user?.user_id);
+    const data = await shortTermPlanService.createPlan(req.body, req.user?.user_id, req.user);
     return res.status(201).json({ success: true, data });
   } catch (err) {
     return res.status(err.status || 500).json({ success: false, message: err.message });
@@ -31,7 +31,7 @@ async function getPlanDetail(req, res) {
 
 async function addKpi(req, res) {
   try {
-    const data = await shortTermPlanService.addKpi(req.params.planId, req.body, req.user?.user_id);
+    const data = await shortTermPlanService.addKpi(req.params.planId, req.body, req.user?.user_id, req.user);
     return res.status(201).json({ success: true, data });
   } catch (err) {
     return res.status(err.status || 500).json({ success: false, message: err.message });
@@ -40,7 +40,7 @@ async function addKpi(req, res) {
 
 async function assignKpi(req, res) {
   try {
-    const data = await shortTermPlanService.assignKpi(req.params.kpiId, req.body, req.user?.user_id);
+    const data = await shortTermPlanService.assignKpi(req.params.kpiId, req.body, req.user?.user_id, req.user);
     return res.status(201).json({ success: true, data });
   } catch (err) {
     return res.status(err.status || 500).json({ success: false, message: err.message });
@@ -58,7 +58,7 @@ async function submitPeriodReport(req, res) {
 
 async function updateKpi(req, res) {
   try {
-    const data = await shortTermPlanService.updateKpi(req.params.kpiId, req.body);
+    const data = await shortTermPlanService.updateKpi(req.params.kpiId, req.body, req.user);
     return res.status(200).json({ success: true, data });
   } catch (err) {
     return res.status(err.status || 500).json({ success: false, message: err.message });
@@ -67,7 +67,7 @@ async function updateKpi(req, res) {
 
 async function deleteKpi(req, res) {
   try {
-    const data = await shortTermPlanService.deleteKpi(req.params.kpiId);
+    const data = await shortTermPlanService.deleteKpi(req.params.kpiId, req.user);
     return res.status(200).json(data);
   } catch (err) {
     return res.status(err.status || 500).json({ success: false, message: err.message });
@@ -76,7 +76,7 @@ async function deleteKpi(req, res) {
 
 async function updateAssignment(req, res) {
   try {
-    const data = await shortTermPlanService.updateAssignment(req.params.assignmentId, req.body);
+    const data = await shortTermPlanService.updateAssignment(req.params.assignmentId, req.body, req.user);
     return res.status(200).json({ success: true, data });
   } catch (err) {
     return res.status(err.status || 500).json({ success: false, message: err.message });
@@ -85,7 +85,7 @@ async function updateAssignment(req, res) {
 
 async function getDashboardAnalytics(req, res) {
   try {
-    const data = await shortTermPlanService.getDashboardAnalytics(req.query);
+    const data = await shortTermPlanService.getDashboardAnalytics(req.query, req.user);
     return res.status(200).json({ success: true, data });
   } catch (err) {
     return res.status(err.status || 500).json({ success: false, message: err.message });
@@ -130,7 +130,7 @@ async function updateConfiguration(req, res) {
 
 async function updatePlan(req, res) {
   try {
-    const data = await shortTermPlanService.updatePlan(req.params.planId, req.body, req.user?.user_id);
+    const data = await shortTermPlanService.updatePlan(req.params.planId, req.body, req.user?.user_id, req.user);
     return res.status(200).json({ success: true, data });
   } catch (err) {
     return res.status(err.status || 500).json({ success: false, message: err.message });
@@ -139,7 +139,7 @@ async function updatePlan(req, res) {
 
 async function deletePlan(req, res) {
   try {
-    const data = await shortTermPlanService.deletePlan(req.params.planId, req.user?.user_id);
+    const data = await shortTermPlanService.deletePlan(req.params.planId, req.user?.user_id, req.user);
     return res.status(200).json(data);
   } catch (err) {
     return res.status(err.status || 500).json({ success: false, message: err.message });
@@ -148,7 +148,7 @@ async function deletePlan(req, res) {
 
 async function duplicatePlan(req, res) {
   try {
-    const data = await shortTermPlanService.duplicatePlan(req.params.planId, req.body, req.user?.user_id);
+    const data = await shortTermPlanService.duplicatePlan(req.params.planId, req.body, req.user?.user_id, req.user);
     return res.status(201).json({ success: true, data });
   } catch (err) {
     return res.status(err.status || 500).json({ success: false, message: err.message });
