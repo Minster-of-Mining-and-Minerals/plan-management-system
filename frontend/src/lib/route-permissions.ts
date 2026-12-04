@@ -105,6 +105,13 @@ export const ROUTE_PERMISSION_RULES: RoutePermissionRule[] = [
     ],
   },
   {
+    pattern: "/short-term-plan/approvals",
+    anyPermissions: [
+      "SHORT_TERM_PLAN:APPROVE",
+      "SHORT_TERM_PLAN:MANAGE",
+    ],
+  },
+  {
     pattern: "/short-term-plan",
     anyPermissions: [
       "SHORT_TERM_PLAN:VIEW",

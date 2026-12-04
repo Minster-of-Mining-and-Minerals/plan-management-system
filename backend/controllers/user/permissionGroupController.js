@@ -406,10 +406,10 @@ const createPermissionGroup = async (req, res) => {
             });
         }
 
-        if (structureId && permission_ids?.length) {
+        if (structureId && permission_ids?.length && !isSuperAdminActor(req)) {
             await assertPermissionIdsAllowedForStructure(permission_ids, structureId, {
                 transaction: t,
-                allowBootstrap: isSuperAdminActor(req),
+                allowBootstrap: true,
             });
         }
 
@@ -632,6 +632,7 @@ const updatePermissionGroup = async (req, res) => {
 
         if (Array.isArray(permission_ids)) {
             if (
+                !isSuperAdminActor(req) &&
                 nextGroupKind !== GROUP_KIND.REGIONAL &&
                 nextGroupKind !== GROUP_KIND.COMPANY &&
                 nextGroupKind !== GROUP_KIND.PURCHASING_CENTER
@@ -723,7 +724,7 @@ const addPermissionsToGroup = async (req, res) => {
         const mergedIds = [...new Set([...existingIds, ...permission_ids])];
 
         await assertPermissionIdsMatchGroupKind(mergedIds, group.group_kind);
-        if (group.group_kind !== GROUP_KIND.REGIONAL) {
+        if (group.group_kind !== GROUP_KIND.REGIONAL && !isSuperAdminActor(req)) {
             await assertPermissionIdsFitLinkedStructureHierarchies(
                 permission_group_id,
                 mergedIds,
@@ -933,12 +934,14 @@ const addStructuresToGroup = async (req, res) => {
 
         await assertPermissionGroupMutable(permission_group_id, req);
 
-        for (const governmentStructureId of government_structure_ids) {
-            await assertPermissionGroupFitsStructureHierarchy(
-                permission_group_id,
-                governmentStructureId,
-                structureScopeOptions(req)
-            );
+        if (!isSuperAdminActor(req)) {
+            for (const governmentStructureId of government_structure_ids) {
+                await assertPermissionGroupFitsStructureHierarchy(
+                    permission_group_id,
+                    governmentStructureId,
+                    structureScopeOptions(req)
+                );
+            }
         }
 
         const records = government_structure_ids.map((gid) => ({
