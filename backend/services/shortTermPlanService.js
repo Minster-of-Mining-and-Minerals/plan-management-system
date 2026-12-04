@@ -1135,6 +1135,9 @@ class ShortTermPlanService {
               achievement_count: 0,
             });
           }
+          if (!sectorKpiIds.has(sId)) {
+            sectorKpiIds.set(sId, new Set());
+          }
           const secEntry = sectorMap.get(sId);
           secEntry.assignment_count += 1;
           secEntry.total_reports += summary.reported_count;
