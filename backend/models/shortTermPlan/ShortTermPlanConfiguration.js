@@ -16,10 +16,6 @@ module.exports = (sequelize, DataTypes) => {
         foreignKey: "created_by",
         as: "creator",
       });
-      ShortTermPlanConfiguration.belongsTo(models.GovernmentStructure, {
-        foreignKey: "government_structure_id",
-        as: "sector",
-      });
     }
   }
 
