@@ -702,16 +702,29 @@ function buildVisibleGovernmentStructureIdSet(structureIndex, rootId) {
  * Resolve government_structure_id filter for user listings.
  * Returns null for Super Admin with no filter (all users), else an array of sector IDs.
  */
+/**
+ * Sector ids a list query may return.
+ * By default a sector includes all of its child sectors. With
+ * options.selfOnly the result is limited to the one sector itself
+ * (the requested sector, or the actor's own sector when none is requested);
+ * access checks are unchanged.
+ */
 function resolveUserGovernmentStructureFilter(
   req,
   requestedStructureId,
-  structureIndex
+  structureIndex,
+  options = {}
 ) {
+  const selfOnly = Boolean(options.selfOnly);
+
   if (isSuperAdminActor(req)) {
     if (!requestedStructureId) {
       return null;
     }
     assertGovernmentStructureAccessible(req, requestedStructureId, structureIndex);
+    if (selfOnly) {
+      return [requestedStructureId];
+    }
     return [
       ...buildVisibleGovernmentStructureIdSet(
         structureIndex,
@@ -732,12 +745,19 @@ function resolveUserGovernmentStructureFilter(
       error.status = 403;
       throw error;
     }
+    if (selfOnly) {
+      return [requestedStructureId];
+    }
     return [
       ...buildVisibleGovernmentStructureIdSet(
         structureIndex,
         requestedStructureId
       ),
     ];
+  }
+
+  if (selfOnly && actorStructureId) {
+    return [actorStructureId];
   }
 
   return [...actorVisible];

@@ -11,6 +11,7 @@ import {
   useAddShortTermKpiMutation,
   useUpdateShortTermKpiMutation,
   useDeleteShortTermKpiMutation,
+  useGetShortTermApprovalsQuery,
 } from "@/redux/api/shortTermPlanApi";
 import { useGetGovernmentStructuresQuery } from "@/redux/api/governmentStructureApi";
 import { useGetInternalStructuresQuery } from "@/redux/api/internalStructureApi";
@@ -75,6 +76,7 @@ import {
   LayoutGrid,
   Search,
   AlertTriangle,
+  ClipboardCheck,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -90,6 +92,12 @@ export function ShortTermPlanView() {
   const canEditKpi = check({ anyPermissions: ["SHORT_TERM_PLAN:EDIT", "SHORT_TERM_PLAN:MANAGE"] });
   const canAssignKpi = check({ anyPermissions: ["SHORT_TERM_PLAN:ASSIGN", "SHORT_TERM_PLAN:MANAGE"] });
   const canDeleteKpi = check({ anyPermissions: ["SHORT_TERM_PLAN:DELETE", "SHORT_TERM_PLAN:MANAGE"] });
+  const canApproveReports = check({ anyPermissions: ["SHORT_TERM_PLAN:APPROVE"] }) || isSuperAdmin;
+  const { data: approvalsData } = useGetShortTermApprovalsQuery(
+    { status: "pending_approval" },
+    { skip: !canApproveReports }
+  );
+  const pendingApprovals = approvalsData?.counts?.pending_approval ?? 0;
   const canReadGov = isSuperAdmin || check({ anyPermissions: ["GOVERNMENT_STRUCTURES:READ"] });
   const canReadInternal = isSuperAdmin || check({ anyPermissions: ["INTERNAL_STRUCTURES:READ"] });
   const canReadUsers = isSuperAdmin || check({ anyPermissions: ["USERS:READ"] });
@@ -749,16 +757,28 @@ export function ShortTermPlanView() {
     };
   }, [plans]);
 
-  const directoryActions: ActionButton[] = canCreatePlan
-    ? [
-        {
-          label: "New Short-Term Plan",
-          icon: <Plus className="h-4 w-4" />,
-          variant: "default",
-          onClick: () => setIsCreatePlanOpen(true),
-        },
-      ]
-    : [];
+  const directoryActions: ActionButton[] = [
+    ...(canApproveReports
+      ? [
+          {
+            label: pendingApprovals > 0 ? `Approvals (${pendingApprovals})` : "Approvals",
+            icon: <ClipboardCheck className="h-4 w-4" />,
+            variant: "outline" as const,
+            onClick: () => router.push("/short-term-plan/approvals"),
+          },
+        ]
+      : []),
+    ...(canCreatePlan
+      ? [
+          {
+            label: "New Short-Term Plan",
+            icon: <Plus className="h-4 w-4" />,
+            variant: "default" as const,
+            onClick: () => setIsCreatePlanOpen(true),
+          },
+        ]
+      : []),
+  ];
 
   const directoryFilters: FilterField[] =
     isSuperAdmin || sectors.length > 1

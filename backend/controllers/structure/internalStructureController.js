@@ -147,7 +147,7 @@ const createInternalStructure = async (req, res) => {
  */
 const getInternalStructures = async (req, res) => {
     try {
-        const { is_active, search, government_structure_id, parent_id } = req.query;
+        const { is_active, search, government_structure_id, parent_id, sector_scope } = req.query;
 
         const where = {};
 
@@ -161,7 +161,8 @@ const getInternalStructures = async (req, res) => {
             structureIds = resolveUserGovernmentStructureFilter(
                 req,
                 government_structure_id,
-                structureIndex
+                structureIndex,
+                { selfOnly: sector_scope === "self" }
             );
         } catch (error) {
             return sendScopeError(res, error);

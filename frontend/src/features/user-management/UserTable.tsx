@@ -79,8 +79,12 @@ export default function UserTable({
     router.replace(`${window.location.pathname}?${params.toString()}`);
   }, [structureFilter, isEmbedded, router, searchParams]);
 
+  // Sector users only ever see their own sector's users (not child sectors);
+  // administrators can pick any sector, or see everything with "All in scope".
   const effectiveStructureId =
-    government_structure_node_id || structureFilter || undefined;
+    government_structure_node_id ||
+    (isSuperAdmin ? structureFilter : sessionStructureId) ||
+    undefined;
 
   const structureListParams = useGovernmentStructureListParams({ is_active: true });
   const { data: govStructures = [] } = useGetGovernmentStructuresQuery(
@@ -88,8 +92,7 @@ export default function UserTable({
     { skip: isEmbedded || structureListParams.skip }
   );
 
-  const canFilterBySector =
-    !isEmbedded && (isSuperAdmin || govStructures.length > 1);
+  const canFilterBySector = !isEmbedded && isSuperAdmin;
   const showSectorColumn =
     !isEmbedded && !effectiveStructureId && canFilterBySector;
 
@@ -205,6 +208,8 @@ export default function UserTable({
     {
       government_structure_id: effectiveStructureId,
       internal_structure_id: internal_structure_node_id,
+      // A chosen sector means exactly that sector, without its child sectors.
+      ...(effectiveStructureId ? { sector_scope: "self" as const } : {}),
     },
     { skip: !isLoaded || (!isSuperAdmin && !sessionStructureId) }
   );

@@ -178,6 +178,15 @@ function generateShortTermDivisions(startDateStr, endDateStr, frequency = "weekl
 }
 
 /**
+ * Only approved reports count toward progress, dashboards and roll-ups.
+ * Rows from before the approval gate ("submitted" or empty) count as approved.
+ */
+function isReportCountable(report) {
+  const status = report?.review_status;
+  return status === "approved" || status === "submitted" || !status;
+}
+
+/**
  * Compute aggregate achievement and report stats for an assignment across its divisions & submitted reports.
  */
 function summarizeAssignmentProgress(kpi, assignment, divisions, reports = []) {
@@ -191,6 +200,8 @@ function summarizeAssignmentProgress(kpi, assignment, divisions, reports = []) {
   let numericReportsCount = 0;
   let narrativeOnlyCount = 0;
   let latestNumericActual = null;
+  let pendingApprovalCount = 0;
+  let rejectedCount = 0;
 
   const todayGc = getTodayDateInAddisAbaba();
   const todayEc = formatDateByCalendar(todayGc, normalizeCalendarSystem(divisions[0]?.calendar_system || "EC", "EC"));
@@ -203,7 +214,10 @@ function summarizeAssignmentProgress(kpi, assignment, divisions, reports = []) {
     const report = reportsByLabel.get(String(div.period_label).trim().toLowerCase()) || null;
     const lockInfo = computeDivisionLockStatus(div, todayGc);
 
-    if (report) {
+    if (report && report.review_status === "pending_approval") pendingApprovalCount += 1;
+    if (report && report.review_status === "rejected") rejectedCount += 1;
+
+    if (report && isReportCountable(report)) {
       if (report.submission_type === "narrative_only") {
         narrativeOnlyCount += 1;
       } else if (report.reported_actual !== null && report.reported_actual !== undefined) {
@@ -237,6 +251,10 @@ function summarizeAssignmentProgress(kpi, assignment, divisions, reports = []) {
             narrative: report.narrative,
             submitted_at: report.submitted_at,
             review_status: report.review_status,
+            review_comment: report.review_comment || null,
+            reviewed_at: report.reviewed_at || null,
+            approver_structure_id: report.approver_structure_id || null,
+            counts_in_progress: isReportCountable(report),
             submittedByUser: report.submittedByUser || null,
           }
         : null,
@@ -267,6 +285,8 @@ function summarizeAssignmentProgress(kpi, assignment, divisions, reports = []) {
       reported_count: numericReportsCount + narrativeOnlyCount,
       numeric_reports_count: numericReportsCount,
       narrative_only_count: narrativeOnlyCount,
+      pending_approval_count: pendingApprovalCount,
+      rejected_count: rejectedCount,
       allocated_target: allocatedTarget,
       effective_evaluation_mode: evalMode,
       overall_actual: numericReportsCount > 0 ? overallActual : null,
@@ -278,6 +298,7 @@ function summarizeAssignmentProgress(kpi, assignment, divisions, reports = []) {
 }
 
 module.exports = {
+  isReportCountable,
   VALID_FREQUENCIES,
   VALID_EVALUATION_MODES,
   normalizeFrequency,

@@ -23,6 +23,8 @@ export const userApi = baseApi.injectEndpoints({
         company_structure_id?: string;
         purchasing_center_id?: string;
         domain?: string;
+        /** "self": only this sector's users, without child sectors */
+        sector_scope?: "self";
         is_active?: boolean; 
         search?: string;
         page?: number;

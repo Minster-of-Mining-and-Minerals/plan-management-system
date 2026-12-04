@@ -76,6 +76,8 @@ export default function InternalStructureTable({
                   }
                 : {}),
             ...(forced_parent_id ? { parent_id: forced_parent_id } : {}),
+            // Show only this sector's departments, never its child sectors'.
+            sector_scope: "self",
         },
         { skip: false }
     );

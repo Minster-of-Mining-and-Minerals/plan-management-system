@@ -1,5 +1,6 @@
 "use client";
 
+import { Link } from "@/i18n/navigation";
 import React, { useMemo, useState } from "react";
 import { useGetShortTermAnalyticsQuery } from "@/redux/api/shortTermPlanApi";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -95,8 +96,35 @@ export function ShortTermDashboardTab({ planId, sectorId, nameFilter = "" }: Sho
 
   const { overview, bySector, kpiProgress } = analytics;
 
+  const pendingReports = overview.pending_approval_reports ?? 0;
+  const returnedReports = overview.rejected_reports ?? 0;
+
   return (
     <div className="space-y-6">
+      {/* Reports not yet counted (approval gate) */}
+      {(pendingReports > 0 || returnedReports > 0) && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <span>
+            Figures include <strong>approved reports only</strong>.{" "}
+            {pendingReports > 0 && (
+              <>
+                <strong>{pendingReports}</strong> {pendingReports === 1 ? "report is" : "reports are"} waiting for approval
+              </>
+            )}
+            {pendingReports > 0 && returnedReports > 0 && " and "}
+            {returnedReports > 0 && (
+              <>
+                <strong>{returnedReports}</strong> {returnedReports === 1 ? "was" : "were"} returned for correction
+              </>
+            )}
+            .
+          </span>
+          <Link href="/short-term-plan/approvals" className="font-semibold underline underline-offset-2">
+            Review approvals
+          </Link>
+        </div>
+      )}
+
       {/* Top KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <Card>
