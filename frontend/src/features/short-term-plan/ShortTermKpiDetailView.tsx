@@ -125,7 +125,7 @@ export function ShortTermKpiDetailView({ kpiId }: ShortTermKpiDetailViewProps) {
 
   const { data: sectors = [] } = useGetGovernmentStructuresQuery(
     { is_active: true },
-    { skip: !canReadGov && !canAssign }
+    { skip: !canReadGov }
   );
   const { data: internalDepts = [] } = useGetInternalStructuresQuery(
     { is_active: true },

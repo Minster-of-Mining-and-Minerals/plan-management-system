@@ -90,6 +90,7 @@ export function ShortTermPlanView() {
   const canEditKpi = check({ anyPermissions: ["SHORT_TERM_PLAN:EDIT", "SHORT_TERM_PLAN:MANAGE"] });
   const canAssignKpi = check({ anyPermissions: ["SHORT_TERM_PLAN:ASSIGN", "SHORT_TERM_PLAN:MANAGE"] });
   const canDeleteKpi = check({ anyPermissions: ["SHORT_TERM_PLAN:DELETE", "SHORT_TERM_PLAN:MANAGE"] });
+  const canReadGov = isSuperAdmin || check({ anyPermissions: ["GOVERNMENT_STRUCTURES:READ"] });
   const canReadInternal = isSuperAdmin || check({ anyPermissions: ["INTERNAL_STRUCTURES:READ"] });
   const canReadUsers = isSuperAdmin || check({ anyPermissions: ["USERS:READ"] });
 
@@ -128,7 +129,7 @@ export function ShortTermPlanView() {
   const { data: configs = [] } = useGetShortTermConfigurationsQuery();
   const { data: sectors = [] } = useGetGovernmentStructuresQuery(
     govListParams.params,
-    { skip: govListParams.skip }
+    { skip: govListParams.skip || !canReadGov }
   );
   const { data: internalDepts = [] } = useGetInternalStructuresQuery(
     { is_active: true },

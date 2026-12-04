@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { useGetShortTermPlansQuery } from "@/redux/api/shortTermPlanApi";
 import { useGetGovernmentStructuresQuery } from "@/redux/api/governmentStructureApi";
 import { useStructureScope } from "@/hooks/useStructureScope";
+import { usePermissions } from "@/hooks/usePermissions";
 import { useGovernmentStructureListParams } from "@/hooks/useGovernmentStructureListParams";
 import { ShortTermDashboardTab } from "./ShortTermDashboardTab";
 import { Card, CardContent } from "@/components/ui/card";
@@ -20,6 +21,8 @@ import { Search } from "lucide-react";
 
 export function ShortTermDashboardPageView() {
   const { isSuperAdmin } = useStructureScope();
+  const { check } = usePermissions();
+  const canReadGov = isSuperAdmin || check({ anyPermissions: ["GOVERNMENT_STRUCTURES:READ"] });
   const govListParams = useGovernmentStructureListParams({ is_active: true });
   const [sectorFilter, setSectorFilter] = useState<string>("all");
   const [planFilter, setPlanFilter] = useState<string>("all");
@@ -27,7 +30,7 @@ export function ShortTermDashboardPageView() {
 
   const { data: sectors = [] } = useGetGovernmentStructuresQuery(
     govListParams.params,
-    { skip: govListParams.skip }
+    { skip: govListParams.skip || !canReadGov }
   );
   const { data: plans = [] } = useGetShortTermPlansQuery(
     sectorFilter !== "all" ? { government_structure_id: sectorFilter } : undefined

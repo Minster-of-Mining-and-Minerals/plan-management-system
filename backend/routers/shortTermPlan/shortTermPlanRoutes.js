@@ -6,12 +6,12 @@ const shortTermPlanController = require("../../controllers/shortTermPlan/shortTe
 const { authenticateToken, checkPermission, checkAnyPermission } = require("../../middlewares/authMiddleware");
 
 const READ_PERMS = [
-  ["short_term_plan", "view"],
-  ["short_term_plan", "create"],
-  ["short_term_plan", "edit"],
-  ["short_term_plan", "assign"],
-  ["short_term_plan", "report"],
-  ["short_term_plan", "manage"],
+  { resource: "short_term_plan", action: "view" },
+  { resource: "short_term_plan", action: "create" },
+  { resource: "short_term_plan", action: "edit" },
+  { resource: "short_term_plan", action: "assign" },
+  { resource: "short_term_plan", action: "report" },
+  { resource: "short_term_plan", action: "manage" },
 ];
 
 router.use(authenticateToken);
@@ -35,8 +35,8 @@ router.put("/assignments/:assignmentId", checkPermission("short_term_plan", "ass
 router.post(
   "/assignments/:assignmentId/reports",
   checkAnyPermission([
-    ["short_term_plan", "report"],
-    ["short_term_plan", "manage"],
+    { resource: "short_term_plan", action: "report" },
+    { resource: "short_term_plan", action: "manage" },
   ]),
   shortTermPlanController.submitPeriodReport
 );
