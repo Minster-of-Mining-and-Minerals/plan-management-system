@@ -72,6 +72,50 @@ export const ROUTE_PERMISSION_RULES: RoutePermissionRule[] = [
   },
   { pattern: "/plans", allPermissions: ["PLANS:READ"] },
 
+  // Short-Term Plans — nested before parent
+  {
+    pattern: "/short-term-plan/dashboard",
+    anyPermissions: [
+      "SHORT_TERM_PLAN:VIEW",
+      "SHORT_TERM_PLAN:CREATE",
+      "SHORT_TERM_PLAN:EDIT",
+      "SHORT_TERM_PLAN:ASSIGN",
+      "SHORT_TERM_PLAN:REPORT",
+      "SHORT_TERM_PLAN:MANAGE",
+    ],
+  },
+  {
+    pattern: "/short-term-plan/configurations",
+    anyPermissions: [
+      "SHORT_TERM_PLAN:VIEW",
+      "SHORT_TERM_PLAN:CREATE",
+      "SHORT_TERM_PLAN:EDIT",
+      "SHORT_TERM_PLAN:MANAGE",
+    ],
+  },
+  {
+    pattern: "/short-term-plan/kpis/[kpiId]",
+    anyPermissions: [
+      "SHORT_TERM_PLAN:VIEW",
+      "SHORT_TERM_PLAN:REPORT",
+      "SHORT_TERM_PLAN:CREATE",
+      "SHORT_TERM_PLAN:EDIT",
+      "SHORT_TERM_PLAN:ASSIGN",
+      "SHORT_TERM_PLAN:MANAGE",
+    ],
+  },
+  {
+    pattern: "/short-term-plan",
+    anyPermissions: [
+      "SHORT_TERM_PLAN:VIEW",
+      "SHORT_TERM_PLAN:CREATE",
+      "SHORT_TERM_PLAN:EDIT",
+      "SHORT_TERM_PLAN:ASSIGN",
+      "SHORT_TERM_PLAN:REPORT",
+      "SHORT_TERM_PLAN:MANAGE",
+    ],
+  },
+
   // Structures
   { pattern: "/government-structures/[id]", anyPermissions: ["GOVERNMENT_STRUCTURES:READ"] },
   { pattern: "/government-structures", anyPermissions: ["GOVERNMENT_STRUCTURES:READ"] },
@@ -484,6 +528,19 @@ export function getDefaultFallbackRoute(
     { path: "/government-structures", rule: { anyPermissions: ["GOVERNMENT_STRUCTURES:READ"] } },
     { path: "/internal-structures", rule: { anyPermissions: ["INTERNAL_STRUCTURES:READ"] } },
     { path: "/users/list", rule: { allPermissions: ["USERS:READ"] } },
+    {
+      path: "/short-term-plan",
+      rule: {
+        anyPermissions: [
+          "SHORT_TERM_PLAN:VIEW",
+          "SHORT_TERM_PLAN:CREATE",
+          "SHORT_TERM_PLAN:EDIT",
+          "SHORT_TERM_PLAN:ASSIGN",
+          "SHORT_TERM_PLAN:REPORT",
+          "SHORT_TERM_PLAN:MANAGE",
+        ],
+      },
+    },
     { path: "/notifications", rule: {} },
   ];
 
