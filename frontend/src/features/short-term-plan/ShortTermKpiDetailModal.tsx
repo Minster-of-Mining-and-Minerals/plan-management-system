@@ -45,6 +45,7 @@ import {
   Calendar,
 } from "lucide-react";
 import { toast } from "sonner";
+import { ReportReviewBadge } from "./ReportReviewBadge";
 
 interface ShortTermKpiDetailModalProps {
   kpi: ShortTermKpi | null;
@@ -170,7 +171,7 @@ export function ShortTermKpiDetailModal({ kpi, planId, onClose }: ShortTermKpiDe
     e.preventDefault();
     if (!activeAssignment || !selectedDivision) return;
     try {
-      await submitReport({
+      const result = (await submitReport({
         assignmentId: activeAssignment.assignment_id,
         planId,
         period_label: selectedDivision.period_label,
@@ -183,8 +184,16 @@ export function ShortTermKpiDetailModal({ kpi, planId, onClose }: ShortTermKpiDe
             ? Number(reportForm.reported_actual)
             : null,
         narrative: reportForm.narrative,
-      }).unwrap();
-      toast.success(`Report submitted for ${selectedDivision.period_label}`);
+      }).unwrap()) as { approval?: { status?: string } } | undefined;
+      if (result?.approval?.status === "pending_approval") {
+        toast.success(`Report for ${selectedDivision.period_label} sent for approval`, {
+          description: "It will count in progress and dashboards once an approver approves it.",
+        });
+      } else {
+        toast.success(`Report submitted for ${selectedDivision.period_label}`, {
+          description: "No approver in your department hierarchy, so it counts straight away.",
+        });
+      }
       setSelectedDivision(null);
     } catch (err: any) {
       toast.error(err?.data?.message || "Failed to submit report");
@@ -454,8 +463,11 @@ export function ShortTermKpiDetailModal({ kpi, planId, onClose }: ShortTermKpiDe
                             </Badge>
                           </div>
                           {rep && (
-                            <div className="text-[11px] font-medium mt-0.5 truncate text-slate-700">
-                              {isNumeric ? `Actual: ${rep.reported_actual ?? 0}` : "Narrative logged"}
+                            <div className="mt-0.5 flex items-center justify-between gap-1">
+                              <span className="text-[11px] font-medium truncate text-slate-700">
+                                {isNumeric ? `Actual: ${rep.reported_actual ?? 0}` : "Narrative logged"}
+                              </span>
+                              <ReportReviewBadge status={rep.review_status} compact />
                             </div>
                           )}
                         </button>
@@ -483,6 +495,9 @@ export function ShortTermKpiDetailModal({ kpi, planId, onClose }: ShortTermKpiDe
                             </Badge>
                           )}
                         </div>
+                        {selectedDivision.report && (
+                          <ReportReviewBadge status={selectedDivision.report.review_status} />
+                        )}
                         <span className="text-xs text-slate-500">
                           Target:{" "}
                           <strong>
@@ -492,6 +507,19 @@ export function ShortTermKpiDetailModal({ kpi, planId, onClose }: ShortTermKpiDe
                           </strong>
                         </span>
                       </div>
+
+                      {selectedDivision.report?.review_status === "rejected" && (
+                        <div className="rounded-md border border-rose-200 bg-rose-50 p-3 text-xs text-rose-900">
+                          <span className="font-semibold">Returned by the approver:</span>{" "}
+                          {selectedDivision.report.review_comment || "No comment given."} Update the report and submit it again.
+                        </div>
+                      )}
+                      {selectedDivision.report?.review_status === "pending_approval" && (
+                        <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                          Waiting for approval. It doesn&apos;t count in progress or dashboards yet. Submitting again
+                          replaces it and restarts the approval.
+                        </div>
+                      )}
 
                       {selectedDivision.is_locked || activeAssignment.can_report === false ? (
                         <div className="rounded-md border border-slate-200 bg-white/80 p-3 text-xs text-slate-600">

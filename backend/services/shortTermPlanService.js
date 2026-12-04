@@ -23,7 +23,9 @@ const {
   computeDivisionLockStatus,
   generateShortTermDivisions,
   summarizeAssignmentProgress,
+  isReportCountable,
 } = require("../utils/shortTermPlanPeriodUtils");
+const shortTermReportApproval = require("./shortTermReportApprovalService");
 const {
   isSuperAdminActor,
   buildVisibleGovernmentStructureIdSet,
@@ -215,7 +217,7 @@ class ShortTermPlanService {
         kpis.forEach((k) => {
           (k.assignments || []).forEach((a) => {
             totalAssignments += 1;
-            const reps = a.reports || [];
+            const reps = (a.reports || []).filter(isReportCountable);
             totalReports += reps.length;
             reps.forEach((r) => {
               if (r.submission_type === "narrative_only") narrativeReports += 1;
@@ -623,7 +625,7 @@ class ShortTermPlanService {
             monthTarget += Number(d.planned_target);
             hasMonthTarget = true;
           }
-          if (d.report) {
+          if (d.report && d.report.counts_in_progress !== false) {
             reportedCount += 1;
             if (d.report.reported_actual !== null && d.report.reported_actual !== undefined) {
               monthActual += Number(d.report.reported_actual);
@@ -634,7 +636,9 @@ class ShortTermPlanService {
 
         const evalMode = progress.summary.effective_evaluation_mode;
         if (evalMode === "percentage" && hasMonthActual) {
-          const lastNumeric = [...childDivs].reverse().find((d) => d.report?.reported_actual != null);
+          const lastNumeric = [...childDivs]
+            .reverse()
+            .find((d) => d.report?.reported_actual != null && d.report.counts_in_progress !== false);
           if (lastNumeric?.report?.reported_actual != null) {
             monthActual = Number(lastNumeric.report.reported_actual);
           }
@@ -795,7 +799,7 @@ class ShortTermPlanService {
     });
   }
 
-  async submitPeriodReport(assignmentId, payload, userOrId) {
+  async submitPeriodReport(assignmentId, payload, userOrId, options = {}) {
     const currentUser = userOrId && typeof userOrId === "object" ? userOrId : null;
     const userId = currentUser ? currentUser.user_id : userOrId || null;
 
@@ -905,6 +909,7 @@ class ShortTermPlanService {
       },
     });
 
+    let saved;
     if (existing) {
       await existing.update({
         submission_type: submissionType,
@@ -916,10 +921,9 @@ class ShortTermPlanService {
         submitted_by: userId || existing.submitted_by,
         submitted_at: new Date(),
       });
-      return existing;
-    }
-
-    return ShortTermPeriodReport.create({
+      saved = existing;
+    } else {
+      saved = await ShortTermPeriodReport.create({
       assignment_id: assignmentId,
       short_term_kpi_id: kpi.short_term_kpi_id,
       period_index: targetDiv.period_index,
@@ -934,7 +938,22 @@ class ShortTermPlanService {
       evidence_attachments: sanitizedAttachments || [],
       submitted_by: userId || null,
       submitted_at: new Date(),
+      });
+    }
+
+    // Approval gate: pending for the nearest approver up the organogram,
+    // or approved straight away when nobody in the chain can approve.
+    const submitter = currentUser || (userId ? await User.findByPk(userId, { attributes: ["user_id", "full_name", "internal_structure_id"] }) : null);
+    const gateResult = await shortTermReportApproval.applyGateOnSubmit({
+      report: saved,
+      assignment,
+      kpi,
+      submitter,
+      io: options.io || null,
     });
+    const result = saved.toJSON();
+    result.approval = gateResult;
+    return result;
   }
 
   async updateKpi(kpiId, data, currentUser = null) {
@@ -1058,6 +1077,8 @@ class ShortTermPlanService {
     let totalKpis = 0;
     let totalAssignments = 0;
     let totalReports = 0;
+    let pendingApprovalReports = 0;
+    let rejectedReports = 0;
     let numericReports = 0;
     let narrativeOnlyReports = 0;
     let achievementSum = 0;
@@ -1189,6 +1210,8 @@ class ShortTermPlanService {
           }
           kpiReportsCount += summary.reported_count;
           totalReports += summary.reported_count;
+          pendingApprovalReports += summary.pending_approval_count || 0;
+          rejectedReports += summary.rejected_count || 0;
           numericReports += summary.numeric_reports_count;
           narrativeOnlyReports += summary.narrative_only_count;
         }
@@ -1235,6 +1258,9 @@ class ShortTermPlanService {
         total_kpis: totalKpis,
         total_assignments: totalAssignments,
         total_reports: totalReports,
+        // Not yet counted: waiting at an approval gate, or returned to the reporter.
+        pending_approval_reports: pendingApprovalReports,
+        rejected_reports: rejectedReports,
         numeric_reports: numericReports,
         narrative_only_reports: narrativeOnlyReports,
         avg_achievement_percent: achievementCount > 0 ? Math.round((achievementSum / achievementCount) * 10) / 10 : 0,

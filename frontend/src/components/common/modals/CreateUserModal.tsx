@@ -57,7 +57,7 @@ export const CreateUserModal: React.FC<CreateUserModalProps> = ({
     { skip: structureListParams.skip }
   );
   const { data: internalStructures = [] } = useGetInternalStructuresQuery(
-    { government_structure_id: govId },
+    { government_structure_id: govId, sector_scope: "self" },
     { skip: !govId }
   );
 

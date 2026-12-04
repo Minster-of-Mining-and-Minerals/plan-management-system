@@ -1457,7 +1457,8 @@ const getUsers = async (req, res) => {
           structureIds = resolveUserGovernmentStructureFilter(
             req,
             government_structure_id,
-            structureIndex
+            structureIndex,
+            { selfOnly: req.query.sector_scope === "self" }
           );
         } catch (error) {
           return sendScopeError(res, error);

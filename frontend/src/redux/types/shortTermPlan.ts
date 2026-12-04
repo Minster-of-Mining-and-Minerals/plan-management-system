@@ -82,9 +82,55 @@ export interface ShortTermDivision {
       description: string;
     }>;
     submitted_at: string;
+    /** pending_approval | approved | rejected (legacy "submitted" = approved) */
     review_status: string;
+    review_comment?: string | null;
+    reviewed_at?: string | null;
+    approver_structure_id?: string | null;
+    /** Only approved reports count toward progress and dashboards. */
+    counts_in_progress?: boolean;
     submittedByUser?: { user_id: string; full_name: string; email: string } | null;
   } | null;
+}
+
+/** A report waiting for (or decided by) the current user's approval gate. */
+export interface ShortTermApprovalItem {
+  report_id: string;
+  period_label: string;
+  period_start_date: string;
+  period_end_date: string;
+  submission_type: ShortTermSubmissionType;
+  planned_target: number | null;
+  reported_actual: number | null;
+  achievement_percent: number | null;
+  narrative: string | null;
+  evidence_attachments: Array<{ file_name: string; file_path: string; label: string; description: string }>;
+  submitted_at: string;
+  review_status: string;
+  review_comment: string | null;
+  reviewed_at: string | null;
+  kpi?: {
+    short_term_kpi_id: string;
+    title: string;
+    code: string;
+    unit: string;
+    plan?: { short_term_plan_id: string; title: string } | null;
+  } | null;
+  assignment?: {
+    assignment_id: string;
+    assignee_label: string | null;
+    department?: { internal_structure_id: string; name: string } | null;
+    sector?: { government_structure_id: string; name: string } | null;
+  } | null;
+  submittedByUser?: { user_id: string; full_name: string; email: string } | null;
+  reviewedByUser?: { user_id: string; full_name: string } | null;
+  approverDepartment?: { internal_structure_id: string; name: string } | null;
+}
+
+export interface ShortTermApprovalsResponse {
+  can_approve: boolean;
+  reports: ShortTermApprovalItem[];
+  counts: { pending_approval: number };
 }
 
 export interface ShortTermMonthlyGroup {
@@ -163,6 +209,10 @@ export interface ShortTermDashboardAnalytics {
     total_kpis: number;
     total_assignments: number;
     total_reports: number;
+    /** Reports waiting at an approval gate (not counted yet). */
+    pending_approval_reports?: number;
+    /** Reports returned to the reporter (not counted). */
+    rejected_reports?: number;
     numeric_reports: number;
     narrative_only_reports: number;
     avg_achievement_percent: number;

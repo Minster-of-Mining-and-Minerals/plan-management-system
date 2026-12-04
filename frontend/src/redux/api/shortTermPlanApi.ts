@@ -8,6 +8,7 @@ import type {
   ShortTermEvaluationMode,
   ShortTermSubmissionType,
   ShortTermDashboardAnalytics,
+  ShortTermApprovalsResponse,
 } from "../types/shortTermPlan";
 import type { CalendarSystem } from "@/utils/calendarUtils";
 
@@ -157,7 +158,11 @@ export const shortTermPlanApi = baseApi.injectEndpoints({
         body,
       }),
       transformResponse: (res: { data: ShortTermKpi }) => res.data,
-      invalidatesTags: (_res, _err, arg) => ["ShortTermPlan", { type: "ShortTermPlan", id: arg.planId }],
+      invalidatesTags: (_res, _err, arg) => [
+        "ShortTermPlan",
+        { type: "ShortTermPlan", id: arg.planId },
+        { type: "ShortTermPlan", id: "APPROVALS" },
+      ],
     }),
 
     updateShortTermKpi: builder.mutation<
@@ -269,6 +274,35 @@ export const shortTermPlanApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: (_res, _err, arg) => ["ShortTermPlan", { type: "ShortTermPlan", id: arg.planId }],
     }),
+    /* ---------- Approval gate ---------- */
+    getShortTermApprovals: builder.query<
+      ShortTermApprovalsResponse,
+      { status?: "pending_approval" | "approved" | "rejected" | "all" } | void
+    >({
+      query: (params) => ({
+        url: "/short-term-plans/approvals",
+        params: params || undefined,
+      }),
+      transformResponse: (res: { data: ShortTermApprovalsResponse }) => res.data,
+      providesTags: [{ type: "ShortTermPlan", id: "APPROVALS" }],
+    }),
+    approveShortTermReport: builder.mutation<unknown, { reportId: string; comment?: string }>({
+      query: ({ reportId, comment }) => ({
+        url: `/short-term-plans/reports/${reportId}/approve`,
+        method: "POST",
+        body: { comment },
+      }),
+      invalidatesTags: ["ShortTermPlan"],
+    }),
+    rejectShortTermReport: builder.mutation<unknown, { reportId: string; comment: string }>({
+      query: ({ reportId, comment }) => ({
+        url: `/short-term-plans/reports/${reportId}/reject`,
+        method: "POST",
+        body: { comment },
+      }),
+      invalidatesTags: ["ShortTermPlan"],
+    }),
+
     getShortTermConfigurations: builder.query<
       ShortTermPlanConfiguration[],
       { is_active?: boolean } | void
@@ -327,4 +361,7 @@ export const {
   useAssignShortTermKpiMutation,
   useUpdateShortTermAssignmentMutation,
   useSubmitShortTermReportMutation,
+  useGetShortTermApprovalsQuery,
+  useApproveShortTermReportMutation,
+  useRejectShortTermReportMutation,
 } = shortTermPlanApi;

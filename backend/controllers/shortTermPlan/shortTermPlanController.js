@@ -1,6 +1,9 @@
 "use strict";
 
 const shortTermPlanService = require("../../services/shortTermPlanService");
+const shortTermReportApproval = require("../../services/shortTermReportApprovalService");
+
+const getIo = (req) => req.app.get("io") ?? req.app.get("socketio") ?? null;
 
 async function listPlans(req, res) {
   try {
@@ -49,8 +52,56 @@ async function assignKpi(req, res) {
 
 async function submitPeriodReport(req, res) {
   try {
-    const data = await shortTermPlanService.submitPeriodReport(req.params.assignmentId, req.body, req.user);
+    const data = await shortTermPlanService.submitPeriodReport(req.params.assignmentId, req.body, req.user, {
+      io: getIo(req),
+    });
     return res.status(201).json({ success: true, data });
+  } catch (err) {
+    return res.status(err.status || 500).json({ success: false, message: err.message });
+  }
+}
+
+/* ---------- Approval gate ---------- */
+
+async function listApprovals(req, res) {
+  try {
+    const data = await shortTermReportApproval.listApprovals(req.user, req, req.query);
+    return res.status(200).json({ success: true, data });
+  } catch (err) {
+    return res.status(err.status || 500).json({ success: false, message: err.message });
+  }
+}
+
+async function approveReport(req, res) {
+  try {
+    const data = await shortTermReportApproval.reviewReport(
+      req.params.reportId,
+      shortTermReportApproval.REVIEW_STATUS.APPROVED,
+      { user: req.user, req, comment: req.body?.comment, io: getIo(req) }
+    );
+    return res.status(200).json({ success: true, data });
+  } catch (err) {
+    return res.status(err.status || 500).json({ success: false, message: err.message });
+  }
+}
+
+async function rejectReport(req, res) {
+  try {
+    const data = await shortTermReportApproval.reviewReport(
+      req.params.reportId,
+      shortTermReportApproval.REVIEW_STATUS.REJECTED,
+      { user: req.user, req, comment: req.body?.comment, io: getIo(req) }
+    );
+    return res.status(200).json({ success: true, data });
+  } catch (err) {
+    return res.status(err.status || 500).json({ success: false, message: err.message });
+  }
+}
+
+async function getReportHistory(req, res) {
+  try {
+    const data = await shortTermReportApproval.getReportHistory(req.params.reportId);
+    return res.status(200).json({ success: true, data });
   } catch (err) {
     return res.status(err.status || 500).json({ success: false, message: err.message });
   }
@@ -169,6 +220,10 @@ module.exports = {
   assignKpi,
   updateAssignment,
   submitPeriodReport,
+  listApprovals,
+  approveReport,
+  rejectReport,
+  getReportHistory,
   getDashboardAnalytics,
   listConfigurations,
   createConfiguration,
