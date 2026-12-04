@@ -26,7 +26,6 @@ const {
 } = require("../utils/shortTermPlanPeriodUtils");
 const {
   isSuperAdminActor,
-  loadGovernmentStructureIndex,
   buildVisibleGovernmentStructureIdSet,
 } = require("../utils/structureScopeUtils");
 
@@ -38,7 +37,9 @@ async function resolveActorShortTermScope(currentUser) {
   if (!actorStructureId) {
     return { isSuperAdmin: false, actorStructureId: null, visibleStructureIds: new Set() };
   }
-  const structureIndex = await loadGovernmentStructureIndex();
+  const structureIndex = await GovernmentStructure.findAll({
+    attributes: ["government_structure_id", "parent_id"],
+  });
   const visibleStructureIds = buildVisibleGovernmentStructureIdSet(
     structureIndex,
     actorStructureId
