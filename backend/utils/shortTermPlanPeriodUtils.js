@@ -30,28 +30,47 @@ function getTodayDateInAddisAbaba(nowDate = new Date()) {
 }
 
 /**
- * Compute calendar lock status for a short-term reporting division against today's date in Ethiopia.
+ * Shift a canonical YYYY-MM-DD date string by deltaDays (can be negative or positive).
  */
-function computeDivisionLockStatus(division, todayGc = getTodayDateInAddisAbaba()) {
+function shiftCanonicalDate(dateStr, deltaDays = 0) {
+  const parsed = parseDateOnlyString(dateStr);
+  const delta = Number(deltaDays || 0);
+  if (!parsed || !delta) return dateStr;
+  const dt = new Date(Date.UTC(parsed.year, parsed.month - 1, parsed.day + delta));
+  return formatDateOnly(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate());
+}
+
+/**
+ * Compute calendar lock status for a short-term reporting division against today's date in Ethiopia,
+ * applying configuration reporting_window_before_days, reporting_window_after_days, and allow_past_reporting.
+ */
+function computeDivisionLockStatus(division, todayGc = getTodayDateInAddisAbaba(), windowConfig = null) {
   if (!division?.start_date || !division?.end_date) {
     return { lock_status: "open", is_locked: false, lock_reason: null };
   }
   const cal = normalizeCalendarSystem(division.calendar_system || "EC", "EC");
-  const startDisp = division.display_start_date || formatDateByCalendar(division.start_date, cal);
-  const endDisp = division.display_end_date || formatDateByCalendar(division.end_date, cal);
+  const beforeDays = Math.max(0, Number(windowConfig?.reporting_window_before_days ?? 0) || 0);
+  const afterDays = Math.max(0, Number(windowConfig?.reporting_window_after_days ?? 0) || 0);
+  const allowPast = Boolean(windowConfig?.allow_past_reporting);
 
-  if (todayGc < division.start_date) {
+  const effectiveOpenDate = shiftCanonicalDate(division.start_date, -beforeDays);
+  const effectiveCloseDate = shiftCanonicalDate(division.end_date, afterDays);
+
+  const openDisp = formatDateByCalendar(effectiveOpenDate, cal);
+  const closeDisp = formatDateByCalendar(effectiveCloseDate, cal);
+
+  if (todayGc < effectiveOpenDate) {
     return {
       lock_status: "upcoming",
       is_locked: true,
-      lock_reason: `Locked — opens on ${startDisp} (${cal})`,
+      lock_reason: `Locked — opens on ${openDisp} (${cal})`,
     };
   }
-  if (todayGc > division.end_date) {
+  if (!allowPast && todayGc > effectiveCloseDate) {
     return {
       lock_status: "closed",
       is_locked: true,
-      lock_reason: `Locked — reporting window closed after ${endDisp} (${cal})`,
+      lock_reason: `Locked — reporting window closed after ${closeDisp} (${cal})`,
     };
   }
   return {
@@ -189,7 +208,7 @@ function isReportCountable(report) {
 /**
  * Compute aggregate achievement and report stats for an assignment across its divisions & submitted reports.
  */
-function summarizeAssignmentProgress(kpi, assignment, divisions, reports = []) {
+function summarizeAssignmentProgress(kpi, assignment, divisions, reports = [], windowConfig = null) {
   const periodTargets = assignment.period_targets || {};
   const reportsByLabel = new Map();
   reports.forEach((r) => {
@@ -212,7 +231,7 @@ function summarizeAssignmentProgress(kpi, assignment, divisions, reports = []) {
         ? Number(periodTargets[div.period_label])
         : null;
     const report = reportsByLabel.get(String(div.period_label).trim().toLowerCase()) || null;
-    const lockInfo = computeDivisionLockStatus(div, todayGc);
+    const lockInfo = computeDivisionLockStatus(div, todayGc, windowConfig);
 
     if (report && report.review_status === "pending_approval") pendingApprovalCount += 1;
     if (report && report.review_status === "rejected") rejectedCount += 1;

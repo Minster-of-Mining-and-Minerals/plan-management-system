@@ -509,6 +509,7 @@ class ShortTermPlanService {
 
     const scope = await resolveActorShortTermScope(currentUser);
     const item = plan.toJSON();
+    const windowConfig = item.configuration || null;
     const isOwnerSector =
       scope.isSuperAdmin ||
       Boolean(item.government_structure_id && scope.visibleStructureIds?.has(item.government_structure_id));
@@ -528,7 +529,7 @@ class ShortTermPlanService {
           .map((a) => {
             const effFreq = normalizeFrequency(a.reporting_frequency_override || kpiFreq);
             const divisions = generateShortTermDivisions(item.start_date, item.end_date, effFreq, item.calendar_system);
-            const progress = summarizeAssignmentProgress(kpi, a, divisions, a.reports || []);
+            const progress = summarizeAssignmentProgress(kpi, a, divisions, a.reports || [], windowConfig);
             const access = resolveAssignmentReportingAccess(a, currentUser);
             return {
               ...a,
@@ -566,6 +567,7 @@ class ShortTermPlanService {
           as: "plan",
           include: [
             { model: GovernmentStructure, as: "sector", attributes: ["government_structure_id", "name"] },
+            { model: ShortTermPlanConfiguration, as: "configuration" },
           ],
         },
         {
@@ -592,6 +594,7 @@ class ShortTermPlanService {
     const scope = await resolveActorShortTermScope(currentUser);
     const item = kpi.toJSON();
     const plan = item.plan;
+    const windowConfig = plan?.configuration || null;
     const isOwnerSector =
       scope.isSuperAdmin ||
       Boolean(plan?.government_structure_id && scope.visibleStructureIds?.has(plan.government_structure_id));
@@ -603,7 +606,7 @@ class ShortTermPlanService {
       .map((a) => {
       const effFreq = normalizeFrequency(a.reporting_frequency_override || kpiFreq);
       const divisions = generateShortTermDivisions(plan.start_date, plan.end_date, effFreq, plan.calendar_system);
-      const progress = summarizeAssignmentProgress(item, a, divisions, a.reports || []);
+      const progress = summarizeAssignmentProgress(item, a, divisions, a.reports || [], windowConfig);
       const access = resolveAssignmentReportingAccess(a, currentUser);
 
       // Build Month -> Week/Day cascaded classification groups
@@ -612,7 +615,7 @@ class ShortTermPlanService {
         const childDivs = progress.divisions.filter(
           (d) => (d.parent_month_label || d.period_label) === m.period_label
         );
-        const monthLock = computeDivisionLockStatus(m, todayGc);
+        const monthLock = computeDivisionLockStatus(m, todayGc, windowConfig);
 
         let monthTarget = 0;
         let hasMonthTarget = false;
@@ -808,7 +811,13 @@ class ShortTermPlanService {
         {
           model: ShortTermKpi,
           as: "kpi",
-          include: [{ model: ShortTermPlan, as: "plan" }],
+          include: [
+            {
+              model: ShortTermPlan,
+              as: "plan",
+              include: [{ model: ShortTermPlanConfiguration, as: "configuration" }],
+            },
+          ],
         },
       ],
     });
@@ -841,7 +850,7 @@ class ShortTermPlanService {
 
     // Calendar-based date lock check (Africa/Addis_Ababa UTC+3)
     const todayGc = getTodayDateInAddisAbaba();
-    const lockInfo = computeDivisionLockStatus(targetDiv, todayGc);
+    const lockInfo = computeDivisionLockStatus(targetDiv, todayGc, plan.configuration || null);
     if (lockInfo.is_locked) {
       throw Object.assign(
         new Error(`Reporting period '${targetDiv.period_label}' is currently locked. ${lockInfo.lock_reason}`),
