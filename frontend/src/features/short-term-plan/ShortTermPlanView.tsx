@@ -444,7 +444,7 @@ export function ShortTermPlanView() {
           onClick: () => setKpiViewScopeOverride("all"),
         },
         {
-          label: "My Assigned KPIs",
+          label: "Assigned KPIs",
           icon: <User className="h-4 w-4" />,
           variant: kpiViewScope === "mine" ? "default" : "outline",
           size: "default",
