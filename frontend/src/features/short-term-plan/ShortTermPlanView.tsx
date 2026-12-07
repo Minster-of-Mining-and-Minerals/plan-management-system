@@ -191,6 +191,8 @@ export function ShortTermPlanView() {
   // Table Filters
   const [frequencyFilter, setFrequencyFilter] = useState<string>("all");
   const [evalModeFilter, setEvalModeFilter] = useState<string>("all");
+  const [assignmentFilter, setAssignmentFilter] = useState<string>("all");
+  const [kpiSectorFilter, setKpiSectorFilter] = useState<string>("all");
 
   // Create Plan Dialog
   const [isCreatePlanOpen, setIsCreatePlanOpen] = useState(false);
@@ -227,15 +229,51 @@ export function ShortTermPlanView() {
   // Assign KPI Dialog
   const [assigningKpi, setAssigningKpi] = useState<ShortTermKpi | null>(null);
 
-  // Constrain available sectors to Mother Sector and its children
+  // Constrain available sectors to Mother Sector and its children/descendants
   const allowedKpiSectors = useMemo(() => {
     const motherSectorId = planDetail?.government_structure_id;
-    if (!motherSectorId) return sectors;
-    const directMatch = sectors.find((s) => s.government_structure_id === motherSectorId);
-    const childMatches = sectors.filter((s: any) => s.parent_id === motherSectorId);
-    const combined = directMatch ? [directMatch, ...childMatches] : sectors;
-    return combined.length > 0 ? combined : sectors;
-  }, [sectors, planDetail?.government_structure_id]);
+    const byId = new Map<string, { government_structure_id: string; name: string; parent_id?: string | null }>();
+    for (const s of sectors as any[]) {
+      byId.set(s.government_structure_id, s);
+    }
+    if (planDetail?.sector?.government_structure_id && !byId.has(planDetail.sector.government_structure_id)) {
+      byId.set(planDetail.sector.government_structure_id, {
+        government_structure_id: planDetail.sector.government_structure_id,
+        name: planDetail.sector.name,
+        parent_id: null,
+      });
+    }
+    for (const k of planDetail?.kpis || []) {
+      for (const a of k.assignments || []) {
+        if (a.sector?.government_structure_id && !byId.has(a.sector.government_structure_id)) {
+          byId.set(a.sector.government_structure_id, {
+            government_structure_id: a.sector.government_structure_id,
+            name: a.sector.name,
+            parent_id: motherSectorId || null,
+          });
+        }
+      }
+    }
+    const allKnown = Array.from(byId.values());
+    if (!motherSectorId) return allKnown;
+
+    const result: typeof allKnown = [];
+    const visited = new Set<string>();
+    const queue = [motherSectorId];
+    while (queue.length > 0) {
+      const curr = queue.shift()!;
+      if (visited.has(curr)) continue;
+      visited.add(curr);
+      const node = byId.get(curr);
+      if (node) result.push(node);
+      for (const s of allKnown) {
+        if (s.parent_id === curr && !visited.has(s.government_structure_id)) {
+          queue.push(s.government_structure_id);
+        }
+      }
+    }
+    return result.length > 0 ? result : allKnown;
+  }, [sectors, planDetail?.government_structure_id, planDetail?.sector, planDetail?.kpis]);
 
   const kpiAvailableDepts = useMemo(() => {
     if (!kpiForm.government_structure_id || kpiForm.government_structure_id === "none") {
@@ -270,6 +308,16 @@ export function ShortTermPlanView() {
       if (frequencyFilter !== "all" && kpi.reporting_frequency !== frequencyFilter) return false;
       const mode = kpi.evaluation_mode || "number";
       if (evalModeFilter !== "all" && mode !== evalModeFilter) return false;
+      const asgs = kpi.assignments || [];
+      if (assignmentFilter === "assigned" && asgs.length === 0) return false;
+      if (assignmentFilter === "unassigned" && asgs.length > 0) return false;
+      if (kpiSectorFilter !== "all") {
+        // Strict sector match: only assignments owned directly by the selected sector (not its children)
+        const matchesSelectedSector = asgs.some(
+          (a) => a.government_structure_id === kpiSectorFilter
+        );
+        if (!matchesSelectedSector) return false;
+      }
       if (searchQuery) {
         const assigneeText = (kpi.assignments || [])
           .map((a) => `${a.department?.name || ""} ${a.assignedUser?.full_name || ""} ${a.assignee_label || ""}`)
@@ -283,7 +331,7 @@ export function ShortTermPlanView() {
       }
       return true;
     });
-  }, [allKpis, frequencyFilter, evalModeFilter, searchQuery]);
+  }, [allKpis, frequencyFilter, evalModeFilter, assignmentFilter, kpiSectorFilter, searchQuery]);
 
   const openCreateKpi = () => {
     setEditingKpi(null);
@@ -430,8 +478,34 @@ export function ShortTermPlanView() {
           { value: "frequency", label: "Frequency" },
         ],
       },
+      {
+        key: "assignment",
+        label: "Assignment",
+        type: "select",
+        value: assignmentFilter,
+        onChange: setAssignmentFilter,
+        options: [
+          { value: "all", label: "All Assignments" },
+          { value: "assigned", label: "Assigned" },
+          { value: "unassigned", label: "Unassigned" },
+        ],
+      },
+      {
+        key: "sector",
+        label: "Sector",
+        type: "select",
+        value: kpiSectorFilter,
+        onChange: setKpiSectorFilter,
+        options: [
+          { value: "all", label: "All Sectors" },
+          ...allowedKpiSectors.map((s) => ({
+            value: s.government_structure_id,
+            label: s.name,
+          })),
+        ],
+      },
     ],
-    [frequencyFilter, evalModeFilter]
+    [frequencyFilter, evalModeFilter, assignmentFilter, kpiSectorFilter, allowedKpiSectors]
   );
 
   const kpiSideActions: ActionButton[] | undefined = hasBothViewScopes
@@ -1034,7 +1108,7 @@ export function ShortTermPlanView() {
                 isLoading={isLoadingPlans || isLoadingDetail || isFetchingDetail}
                 errorMessage="Failed to load short-term KPIs."
                 onRetry={refetchDetail}
-                resetKey={`${sectorFilter}-${activePlanId}-${kpiViewScope}-${filteredKpis.length}-${frequencyFilter}-${evalModeFilter}-${searchQuery}`}
+                resetKey={`${sectorFilter}-${activePlanId}-${kpiViewScope}-${assignmentFilter}-${kpiSectorFilter}-${filteredKpis.length}-${frequencyFilter}-${evalModeFilter}-${searchQuery}`}
                 defaultPageSize={10}
               />
             </TableLayout>
