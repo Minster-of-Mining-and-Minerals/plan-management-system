@@ -437,14 +437,14 @@ export function ShortTermPlanView() {
   const kpiSideActions: ActionButton[] | undefined = hasBothViewScopes
     ? [
         {
-          label: "All",
+          label: "All KPIs",
           icon: <Layers className="h-4 w-4" />,
           variant: kpiViewScope === "all" ? "default" : "outline",
           size: "default",
           onClick: () => setKpiViewScopeOverride("all"),
         },
         {
-          label: "Mine",
+          label: "My Assigned KPIs",
           icon: <User className="h-4 w-4" />,
           variant: kpiViewScope === "mine" ? "default" : "outline",
           size: "default",
