@@ -63,6 +63,61 @@ function assignmentMatchesScope(assignment, targetSectorIds, currentUser) {
   return false;
 }
 
+function resolveActorViewCapabilities(currentUser, requestedScope = null) {
+  const isSuper = !currentUser || isSuperAdminActor({ user: currentUser });
+  const perms = new Set(
+    (Array.isArray(currentUser?.permissions) ? currentUser.permissions : []).map((p) =>
+      String(p).toLowerCase()
+    )
+  );
+  const hasManage = isSuper || perms.has("short_term_plan:manage");
+  const hasViewAll =
+    hasManage ||
+    perms.has("short_term_plan:view_all") ||
+    perms.has("short_term_plan:view");
+  const hasViewOwn =
+    hasManage ||
+    perms.has("short_term_plan:view_own") ||
+    perms.has("short_term_plan:view");
+  const canReportPerm = hasManage || perms.has("short_term_plan:report");
+
+  const normalizedReq = String(requestedScope || "").trim().toLowerCase();
+  let effectiveViewScope = hasViewAll ? "all" : "mine";
+  if (normalizedReq === "mine" && hasViewOwn) {
+    effectiveViewScope = "mine";
+  } else if (normalizedReq === "all" && hasViewAll) {
+    effectiveViewScope = "all";
+  }
+
+  return {
+    isSuperAdmin: isSuper,
+    hasViewAll,
+    hasViewOwn,
+    canReportPerm,
+    effectiveViewScope,
+  };
+}
+
+function assignmentMatchesUserOwn(assignment, currentUser) {
+  if (!currentUser) return false;
+  if (assignment.assigned_user_id) {
+    return assignment.assigned_user_id === currentUser.user_id;
+  }
+  if (assignment.internal_structure_id) {
+    return Boolean(
+      currentUser.internal_structure_id &&
+        assignment.internal_structure_id === currentUser.internal_structure_id
+    );
+  }
+  if (assignment.government_structure_id) {
+    return Boolean(
+      currentUser.government_structure_id &&
+        assignment.government_structure_id === currentUser.government_structure_id
+    );
+  }
+  return false;
+}
+
 function assertPlanOwnedByScope(plan, scope) {
   if (scope.isSuperAdmin) return;
   if (!plan?.government_structure_id || !scope.visibleStructureIds?.has(plan.government_structure_id)) {
@@ -102,6 +157,16 @@ function resolveAssignmentReportingAccess(assignment, currentUser) {
     return { can_report: true, access_reason: null };
   }
 
+  if (Array.isArray(currentUser.permissions)) {
+    const perms = new Set(currentUser.permissions.map((p) => String(p).toLowerCase()));
+    if (!perms.has("short_term_plan:report") && !perms.has("short_term_plan:manage")) {
+      return {
+        can_report: false,
+        access_reason: "Restricted: reporting permission (short_term_plan:report) is required.",
+      };
+    }
+  }
+
   if (assignment.assigned_user_id) {
     if (currentUser.user_id === assignment.assigned_user_id) {
       return { can_report: true, access_reason: null };
@@ -138,6 +203,7 @@ function resolveAssignmentReportingAccess(assignment, currentUser) {
 class ShortTermPlanService {
   async listPlans(filters = {}, currentUser = null) {
     const scope = await resolveActorShortTermScope(currentUser);
+    const viewCaps = resolveActorViewCapabilities(currentUser, filters.view_scope);
     const where = {};
     if (filters.status) where.status = filters.status;
 
@@ -175,7 +241,16 @@ class ShortTermPlanService {
           !requestedSectorSet || requestedSectorSet.has(item.government_structure_id);
 
         let kpis = item.kpis || [];
-        if (!isOwnerInActorScope) {
+        if (viewCaps.effectiveViewScope === "mine") {
+          kpis = kpis
+            .map((k) => ({
+              ...k,
+              assignments: (k.assignments || []).filter((a) =>
+                assignmentMatchesUserOwn(a, currentUser)
+              ),
+            }))
+            .filter((k) => k.assignments.length > 0);
+        } else if (!isOwnerInActorScope) {
           kpis = kpis
             .map((k) => ({
               ...k,
@@ -195,6 +270,9 @@ class ShortTermPlanService {
             .filter((k) => k.assignments.length > 0);
         }
 
+        if (viewCaps.effectiveViewScope === "mine" && kpis.length === 0) {
+          return null;
+        }
         if (!isOwnerInActorScope && kpis.length === 0) {
           return null;
         }
@@ -508,6 +586,7 @@ class ShortTermPlanService {
     }
 
     const scope = await resolveActorShortTermScope(currentUser);
+    const viewCaps = resolveActorViewCapabilities(currentUser, filters.view_scope);
     const item = plan.toJSON();
     const windowConfig = item.configuration || null;
     const isOwnerSector =
@@ -519,7 +598,9 @@ class ShortTermPlanService {
         const kpiFreq = normalizeFrequency(kpi.reporting_frequency || item.default_frequency);
         const assignments = (kpi.assignments || [])
           .filter((a) => {
-            if (!isOwnerSector && !assignmentMatchesScope(a, scope.visibleStructureIds, currentUser)) {
+            if (viewCaps.effectiveViewScope === "mine") {
+              if (!assignmentMatchesUserOwn(a, currentUser)) return false;
+            } else if (!isOwnerSector && !assignmentMatchesScope(a, scope.visibleStructureIds, currentUser)) {
               return false;
             }
             if (filters.internal_structure_id && a.internal_structure_id !== filters.internal_structure_id) return false;
@@ -543,7 +624,11 @@ class ShortTermPlanService {
 
         return { ...kpi, assignments };
       })
-      .filter((kpi) => isOwnerSector || kpi.assignments.length > 0);
+      .filter((kpi) =>
+        viewCaps.effectiveViewScope === "mine"
+          ? kpi.assignments.length > 0
+          : isOwnerSector || kpi.assignments.length > 0
+      );
 
     if (!isOwnerSector && item.kpis.length === 0) {
       throw Object.assign(
@@ -592,6 +677,7 @@ class ShortTermPlanService {
     }
 
     const scope = await resolveActorShortTermScope(currentUser);
+    const viewCaps = resolveActorViewCapabilities(currentUser);
     const item = kpi.toJSON();
     const plan = item.plan;
     const windowConfig = plan?.configuration || null;
@@ -602,7 +688,12 @@ class ShortTermPlanService {
     const todayGc = getTodayDateInAddisAbaba();
 
     item.assignments = (item.assignments || [])
-      .filter((a) => isOwnerSector || assignmentMatchesScope(a, scope.visibleStructureIds, currentUser))
+      .filter((a) => {
+        if (!viewCaps.hasViewAll) {
+          return assignmentMatchesUserOwn(a, currentUser);
+        }
+        return isOwnerSector || assignmentMatchesScope(a, scope.visibleStructureIds, currentUser);
+      })
       .map((a) => {
       const effFreq = normalizeFrequency(a.reporting_frequency_override || kpiFreq);
       const divisions = generateShortTermDivisions(plan.start_date, plan.end_date, effFreq, plan.calendar_system);
@@ -1113,14 +1204,19 @@ class ShortTermPlanService {
         effectiveSectorSet === null ||
         Boolean(pJson.government_structure_id && effectiveSectorSet.has(pJson.government_structure_id));
 
+      const viewCaps = resolveActorViewCapabilities(currentUser, filters.view_scope);
+
       let planHasVisibleAssignment = false;
       const kpisWithVisibleAssignments = [];
       for (const kpi of pJson.kpis || []) {
-        const visibleAssignments = isOwnerPlan
-          ? (kpi.assignments || [])
-          : (kpi.assignments || []).filter((a) =>
-              assignmentMatchesScope(a, effectiveSectorSet, currentUser)
-            );
+        const visibleAssignments =
+          viewCaps.effectiveViewScope === "mine"
+            ? (kpi.assignments || []).filter((a) => assignmentMatchesUserOwn(a, currentUser))
+            : isOwnerPlan
+            ? kpi.assignments || []
+            : (kpi.assignments || []).filter((a) =>
+                assignmentMatchesScope(a, effectiveSectorSet, currentUser)
+              );
         if (visibleAssignments.length > 0) {
           planHasVisibleAssignment = true;
           kpisWithVisibleAssignments.push({ kpi, visibleAssignments });
@@ -1128,7 +1224,9 @@ class ShortTermPlanService {
       }
 
       const planIncluded =
-        effectiveSectorSet === null || isOwnerPlan || planHasVisibleAssignment;
+        viewCaps.effectiveViewScope === "mine"
+          ? planHasVisibleAssignment
+          : effectiveSectorSet === null || isOwnerPlan || planHasVisibleAssignment;
       if (!planIncluded) continue;
       includedPlanIds.add(pJson.short_term_plan_id);
 

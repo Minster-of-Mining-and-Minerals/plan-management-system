@@ -76,7 +76,8 @@ export const ROUTE_PERMISSION_RULES: RoutePermissionRule[] = [
   {
     pattern: "/short-term-plan/dashboard",
     anyPermissions: [
-      "SHORT_TERM_PLAN:VIEW",
+      "SHORT_TERM_PLAN:VIEW_ALL",
+      "SHORT_TERM_PLAN:VIEW_OWN",
       "SHORT_TERM_PLAN:CREATE",
       "SHORT_TERM_PLAN:EDIT",
       "SHORT_TERM_PLAN:ASSIGN",
@@ -87,7 +88,8 @@ export const ROUTE_PERMISSION_RULES: RoutePermissionRule[] = [
   {
     pattern: "/short-term-plan/configurations",
     anyPermissions: [
-      "SHORT_TERM_PLAN:VIEW",
+      "SHORT_TERM_PLAN:VIEW_ALL",
+      "SHORT_TERM_PLAN:VIEW_OWN",
       "SHORT_TERM_PLAN:CREATE",
       "SHORT_TERM_PLAN:EDIT",
       "SHORT_TERM_PLAN:MANAGE",
@@ -96,7 +98,8 @@ export const ROUTE_PERMISSION_RULES: RoutePermissionRule[] = [
   {
     pattern: "/short-term-plan/kpis/[kpiId]",
     anyPermissions: [
-      "SHORT_TERM_PLAN:VIEW",
+      "SHORT_TERM_PLAN:VIEW_ALL",
+      "SHORT_TERM_PLAN:VIEW_OWN",
       "SHORT_TERM_PLAN:REPORT",
       "SHORT_TERM_PLAN:CREATE",
       "SHORT_TERM_PLAN:EDIT",
@@ -114,7 +117,8 @@ export const ROUTE_PERMISSION_RULES: RoutePermissionRule[] = [
   {
     pattern: "/short-term-plan",
     anyPermissions: [
-      "SHORT_TERM_PLAN:VIEW",
+      "SHORT_TERM_PLAN:VIEW_ALL",
+      "SHORT_TERM_PLAN:VIEW_OWN",
       "SHORT_TERM_PLAN:CREATE",
       "SHORT_TERM_PLAN:EDIT",
       "SHORT_TERM_PLAN:ASSIGN",
@@ -539,7 +543,8 @@ export function getDefaultFallbackRoute(
       path: "/short-term-plan",
       rule: {
         anyPermissions: [
-          "SHORT_TERM_PLAN:VIEW",
+          "SHORT_TERM_PLAN:VIEW_ALL",
+          "SHORT_TERM_PLAN:VIEW_OWN",
           "SHORT_TERM_PLAN:CREATE",
           "SHORT_TERM_PLAN:EDIT",
           "SHORT_TERM_PLAN:ASSIGN",

@@ -11,7 +11,8 @@ const SUPER_ADMIN_ROLE_ID = "00000000-0000-4000-8000-000000000002";
 const PLAN_MGMT_ROLE_ID = "7f8c952d-405c-48f2-96e9-11bc0f1322e2";
 
 const SHORT_TERM_PERMISSIONS = [
-  { resource: "short_term_plan", action: "view" },
+  { resource: "short_term_plan", action: "view_all" },
+  { resource: "short_term_plan", action: "view_own" },
   { resource: "short_term_plan", action: "create" },
   { resource: "short_term_plan", action: "edit" },
   { resource: "short_term_plan", action: "delete" },

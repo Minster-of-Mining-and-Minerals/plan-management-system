@@ -6,7 +6,8 @@ const shortTermPlanController = require("../../controllers/shortTermPlan/shortTe
 const { authenticateToken, checkPermission, checkAnyPermission } = require("../../middlewares/authMiddleware");
 
 const READ_PERMS = [
-  { resource: "short_term_plan", action: "view" },
+  { resource: "short_term_plan", action: "view_all" },
+  { resource: "short_term_plan", action: "view_own" },
   { resource: "short_term_plan", action: "create" },
   { resource: "short_term_plan", action: "edit" },
   { resource: "short_term_plan", action: "assign" },

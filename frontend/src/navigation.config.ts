@@ -331,7 +331,8 @@ export const PRIVATE_CATEGORIZED_NAVIGATION: NavCategory[] = [
         url: "/short-term-plan",
         icon: ClipboardCheck,
         anyPermissions: [
-          "SHORT_TERM_PLAN:VIEW",
+          "SHORT_TERM_PLAN:VIEW_ALL",
+              "SHORT_TERM_PLAN:VIEW_OWN",
           "SHORT_TERM_PLAN:CREATE",
           "SHORT_TERM_PLAN:EDIT",
           "SHORT_TERM_PLAN:ASSIGN",
@@ -344,7 +345,8 @@ export const PRIVATE_CATEGORIZED_NAVIGATION: NavCategory[] = [
             url: "/short-term-plan/dashboard",
             icon: LayoutDashboard,
             anyPermissions: [
-              "SHORT_TERM_PLAN:VIEW",
+              "SHORT_TERM_PLAN:VIEW_ALL",
+              "SHORT_TERM_PLAN:VIEW_OWN",
               "SHORT_TERM_PLAN:CREATE",
               "SHORT_TERM_PLAN:EDIT",
               "SHORT_TERM_PLAN:ASSIGN",
@@ -357,7 +359,8 @@ export const PRIVATE_CATEGORIZED_NAVIGATION: NavCategory[] = [
             url: "/short-term-plan",
             icon: ListTree,
             anyPermissions: [
-              "SHORT_TERM_PLAN:VIEW",
+              "SHORT_TERM_PLAN:VIEW_ALL",
+              "SHORT_TERM_PLAN:VIEW_OWN",
               "SHORT_TERM_PLAN:CREATE",
               "SHORT_TERM_PLAN:EDIT",
               "SHORT_TERM_PLAN:ASSIGN",
@@ -370,7 +373,8 @@ export const PRIVATE_CATEGORIZED_NAVIGATION: NavCategory[] = [
             url: "/short-term-plan/configurations",
             icon: Settings,
             anyPermissions: [
-              "SHORT_TERM_PLAN:VIEW",
+              "SHORT_TERM_PLAN:VIEW_ALL",
+              "SHORT_TERM_PLAN:VIEW_OWN",
               "SHORT_TERM_PLAN:CREATE",
               "SHORT_TERM_PLAN:EDIT",
               "SHORT_TERM_PLAN:MANAGE",

@@ -70,6 +70,7 @@ import {
   Calendar,
   Clock,
   Layers,
+  User,
   CheckCircle2,
   TrendingUp,
   LayoutList,
@@ -88,6 +89,9 @@ export function ShortTermPlanView() {
   const { check } = usePermissions();
   const { isSuperAdmin } = useStructureScope();
   const govListParams = useGovernmentStructureListParams({ is_active: true });
+  const canViewAll = isSuperAdmin || check({ anyPermissions: ["SHORT_TERM_PLAN:VIEW_ALL", "SHORT_TERM_PLAN:MANAGE"] });
+  const canViewOwn = isSuperAdmin || check({ anyPermissions: ["SHORT_TERM_PLAN:VIEW_OWN", "SHORT_TERM_PLAN:MANAGE"] });
+  const hasBothViewScopes = canViewAll && canViewOwn;
   const canCreatePlan = check({ anyPermissions: ["SHORT_TERM_PLAN:CREATE", "SHORT_TERM_PLAN:MANAGE"] });
   const canEditKpi = check({ anyPermissions: ["SHORT_TERM_PLAN:EDIT", "SHORT_TERM_PLAN:MANAGE"] });
   const canAssignKpi = check({ anyPermissions: ["SHORT_TERM_PLAN:ASSIGN", "SHORT_TERM_PLAN:MANAGE"] });
@@ -112,10 +116,21 @@ export function ShortTermPlanView() {
   const [planSearch, setPlanSearch] = useState<string>("");
   const [activeTab, setActiveTab] = useState<"kpis" | "analytics" | "config">("kpis");
 
+  const [kpiViewScopeOverride, setKpiViewScopeOverride] = useState<"all" | "mine" | null>(null);
+  const kpiViewScope: "all" | "mine" =
+    kpiViewScopeOverride === "mine" && canViewOwn
+      ? "mine"
+      : kpiViewScopeOverride === "all" && canViewAll
+      ? "all"
+      : canViewAll
+      ? "all"
+      : "mine";
+
   const [sectorFilter, setSectorFilter] = useState<string>("all");
-  const { data: plans = [], isLoading: isLoadingPlans } = useGetShortTermPlansQuery(
-    sectorFilter !== "all" ? { government_structure_id: sectorFilter } : undefined
-  );
+  const { data: plans = [], isLoading: isLoadingPlans } = useGetShortTermPlansQuery({
+    ...(sectorFilter !== "all" ? { government_structure_id: sectorFilter } : {}),
+    view_scope: kpiViewScope,
+  });
   const [selectedPlanId, setSelectedPlanId] = useState<string>(initialPlanId);
 
   const activePlanId = useMemo(() => {
@@ -130,7 +145,7 @@ export function ShortTermPlanView() {
     isLoading: isLoadingDetail,
     refetch: refetchDetail,
   } = useGetShortTermPlanDetailQuery(
-    { planId: activePlanId },
+    { planId: activePlanId, view_scope: kpiViewScope },
     { skip: !activePlanId }
   );
 
@@ -411,6 +426,25 @@ export function ShortTermPlanView() {
     ],
     [frequencyFilter, evalModeFilter]
   );
+
+  const kpiSideActions: ActionButton[] | undefined = hasBothViewScopes
+    ? [
+        {
+          label: "All",
+          icon: <Layers className="h-4 w-4" />,
+          variant: kpiViewScope === "all" ? "default" : "outline",
+          size: "default",
+          onClick: () => setKpiViewScopeOverride("all"),
+        },
+        {
+          label: "Mine",
+          icon: <User className="h-4 w-4" />,
+          variant: kpiViewScope === "mine" ? "default" : "outline",
+          size: "default",
+          onClick: () => setKpiViewScopeOverride("mine"),
+        },
+      ]
+    : undefined;
 
   const actions: ActionButton[] = canCreatePlan && planDetail
     ? [
@@ -983,6 +1017,7 @@ export function ShortTermPlanView() {
             <TableLayout
               title="KPI List & Cascaded Division Progress"
               description="Quantitative and qualitative KPIs, target allocations across periods, and performance narration."
+              sideActions={kpiSideActions}
               actions={actions}
               filters={filters}
               filterColumnsPerRow={2}
@@ -994,7 +1029,7 @@ export function ShortTermPlanView() {
                 isLoading={isLoadingPlans || isLoadingDetail}
                 errorMessage="Failed to load short-term KPIs."
                 onRetry={refetchDetail}
-                resetKey={`${sectorFilter}-${activePlanId}-${frequencyFilter}-${evalModeFilter}-${searchQuery}`}
+                resetKey={`${sectorFilter}-${activePlanId}-${kpiViewScope}-${frequencyFilter}-${evalModeFilter}-${searchQuery}`}
                 defaultPageSize={10}
               />
             </TableLayout>

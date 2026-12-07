@@ -16,7 +16,8 @@ export default async function ShortTermKpiDetailPage({
   return (
     <PermissionGuard
       requireAny={[
-        "SHORT_TERM_PLAN:VIEW",
+        "SHORT_TERM_PLAN:VIEW_ALL",
+        "SHORT_TERM_PLAN:VIEW_OWN",
         "SHORT_TERM_PLAN:REPORT",
         "SHORT_TERM_PLAN:CREATE",
         "SHORT_TERM_PLAN:EDIT",
