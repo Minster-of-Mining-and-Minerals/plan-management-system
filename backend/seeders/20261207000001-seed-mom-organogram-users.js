@@ -1,6 +1,6 @@
 "use strict";
 
-const bcrypt = require("bcryptjs");
+const bcrypt = require("bcrypt");
 const { v4: uuidv4 } = require("uuid");
 const { QueryTypes } = require("sequelize");
 
