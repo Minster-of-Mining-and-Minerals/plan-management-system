@@ -134,15 +134,19 @@ export function ShortTermPlanView() {
   const [selectedPlanId, setSelectedPlanId] = useState<string>(initialPlanId);
 
   const activePlanId = useMemo(() => {
+    if (viewMode === "workspace" && selectedPlanId) {
+      return selectedPlanId;
+    }
     if (selectedPlanId && plans.some((p) => p.short_term_plan_id === selectedPlanId)) {
       return selectedPlanId;
     }
     return plans[0]?.short_term_plan_id || "";
-  }, [selectedPlanId, plans]);
+  }, [viewMode, selectedPlanId, plans]);
 
   const {
     data: planDetail,
     isLoading: isLoadingDetail,
+    isFetching: isFetchingDetail,
     refetch: refetchDetail,
   } = useGetShortTermPlanDetailQuery(
     { planId: activePlanId, view_scope: kpiViewScope },
@@ -257,7 +261,10 @@ export function ShortTermPlanView() {
     return filtered;
   }, [users, kpiForm.government_structure_id, kpiForm.internal_structure_id]);
 
-  const allKpis = planDetail?.kpis || [];
+  const allKpis =
+    activePlanId && planDetail?.short_term_plan_id === activePlanId
+      ? planDetail.kpis || []
+      : [];
   const filteredKpis = useMemo(() => {
     return allKpis.filter((kpi) => {
       if (frequencyFilter !== "all" && kpi.reporting_frequency !== frequencyFilter) return false;
@@ -1015,8 +1022,6 @@ export function ShortTermPlanView() {
           {/* Tab 1: KPIs & Assignments Table */}
           {activeTab === "kpis" && (
             <TableLayout
-              title="KPI List & Cascaded Division Progress"
-              description="Quantitative and qualitative KPIs, target allocations across periods, and performance narration."
               sideActions={kpiSideActions}
               actions={actions}
               filters={filters}
@@ -1026,10 +1031,10 @@ export function ShortTermPlanView() {
               <DataTable
                 columns={columns}
                 data={filteredKpis}
-                isLoading={isLoadingPlans || isLoadingDetail}
+                isLoading={isLoadingPlans || isLoadingDetail || isFetchingDetail}
                 errorMessage="Failed to load short-term KPIs."
                 onRetry={refetchDetail}
-                resetKey={`${sectorFilter}-${activePlanId}-${kpiViewScope}-${frequencyFilter}-${evalModeFilter}-${searchQuery}`}
+                resetKey={`${sectorFilter}-${activePlanId}-${kpiViewScope}-${filteredKpis.length}-${frequencyFilter}-${evalModeFilter}-${searchQuery}`}
                 defaultPageSize={10}
               />
             </TableLayout>

@@ -630,7 +630,7 @@ class ShortTermPlanService {
           : isOwnerSector || kpi.assignments.length > 0
       );
 
-    if (!isOwnerSector && item.kpis.length === 0) {
+    if (!isOwnerSector && !viewCaps.hasViewAll && item.kpis.length === 0) {
       throw Object.assign(
         new Error("Access denied: this short-term plan has no KPIs assigned to your sector."),
         { status: 403 }
