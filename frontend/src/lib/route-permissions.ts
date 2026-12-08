@@ -212,7 +212,65 @@ export const ROUTE_PERMISSION_RULES: RoutePermissionRule[] = [
   { pattern: "/settings/notes/[id]", anyPermissions: ["NOTES:VIEW", "NOTES:MANAGE"] },
   { pattern: "/settings/notes", anyPermissions: ["NOTES:VIEW", "NOTES:MANAGE"] },
 
-  // National Reporting Framework
+  // National Reporting Framework — nested before parent
+  {
+    pattern: "/national-reporting/dashboard",
+    anyPermissions: [
+      "NATIONAL_REPORTING:READ_DASHBOARD",
+      "NATIONAL_REPORTING:MANAGE",
+    ],
+  },
+  {
+    pattern: "/national-reporting/catalog",
+    anyPermissions: [
+      "NATIONAL_REPORTING:READ_REQUIREMENT",
+      "NATIONAL_REPORTING:MANAGE",
+    ],
+  },
+  {
+    pattern: "/national-reporting/assignments",
+    anyPermissions: [
+      "NATIONAL_REPORTING:READ_REQUIREMENT",
+      "NATIONAL_REPORTING:READ_ASSIGNMENT",
+      "NATIONAL_REPORTING:MANAGE",
+    ],
+  },
+  {
+    pattern: "/national-reporting/submissions",
+    anyPermissions: [
+      "NATIONAL_REPORTING:READ_REQUIREMENT",
+      "NATIONAL_REPORTING:READ_DASHBOARD",
+      "NATIONAL_REPORTING:READ_PUBLISHED",
+      "NATIONAL_REPORTING:MANAGE",
+    ],
+  },
+  {
+    pattern: "/national-reporting/configuration",
+    anyPermissions: [
+      "NATIONAL_REPORTING:MANAGE",
+      "NATIONAL_REPORTING:READ_REQUIREMENT",
+    ],
+  },
+  {
+    pattern: "/national-reporting/indicators/[id]",
+    anyPermissions: [
+      "NATIONAL_REPORTING:READ_REQUIREMENT",
+      "NATIONAL_REPORTING:READ_DASHBOARD",
+      "NATIONAL_REPORTING:READ_ASSIGNMENT",
+      "NATIONAL_REPORTING:READ_PUBLISHED",
+      "NATIONAL_REPORTING:MANAGE",
+    ],
+  },
+  {
+    pattern: "/national-reporting/regions/[regionId]",
+    anyPermissions: [
+      "NATIONAL_REPORTING:READ_REQUIREMENT",
+      "NATIONAL_REPORTING:READ_DASHBOARD",
+      "NATIONAL_REPORTING:READ_ASSIGNMENT",
+      "NATIONAL_REPORTING:READ_PUBLISHED",
+      "NATIONAL_REPORTING:MANAGE",
+    ],
+  },
   {
     pattern: "/national-reporting",
     anyPermissions: [

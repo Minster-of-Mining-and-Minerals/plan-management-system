@@ -84,6 +84,7 @@ export function NationalRequirementsTab({ planId, activePlan, onBackToPlans }: N
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [frequencyFilter, setFrequencyFilter] = useState("all");
+  const [regionFilter, setRegionFilter] = useState("all");
   const [subTab, setSubTab] = useState<"catalog" | "units">("catalog");
 
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -336,6 +337,14 @@ export function NationalRequirementsTab({ planId, activePlan, onBackToPlans }: N
       if (statusFilter === "active" && !req.is_active) return false;
       if (statusFilter === "inactive" && req.is_active) return false;
       if (frequencyFilter !== "all" && req.frequency !== frequencyFilter) return false;
+      if (regionFilter === "unassigned" && (req.assignments?.length || 0) > 0) return false;
+      if (
+        regionFilter !== "all" &&
+        regionFilter !== "unassigned" &&
+        !(req.assignments || []).some((a) => a.region_id === regionFilter)
+      ) {
+        return false;
+      }
 
       const catMeta = categoryMap.get(req.category);
       return matchesSearchQuery(searchQuery, [
@@ -347,7 +356,7 @@ export function NationalRequirementsTab({ planId, activePlan, onBackToPlans }: N
         catMeta?.label || "",
       ]);
     });
-  }, [requirements, categoryFilter, statusFilter, frequencyFilter, searchQuery, categoryMap]);
+  }, [requirements, categoryFilter, statusFilter, frequencyFilter, regionFilter, searchQuery, categoryMap]);
 
   // Group filtered data by Global Category
   const groupedCategories = useMemo(() => {
@@ -650,6 +659,19 @@ export function NationalRequirementsTab({ planId, activePlan, onBackToPlans }: N
         { label: "Annually", value: "annually" },
       ],
     },
+    {
+      key: "region",
+      label: "Regional State",
+      type: "select",
+      placeholder: "All Regional States",
+      value: regionFilter,
+      onChange: setRegionFilter,
+      options: [
+        { label: "All Regional States", value: "all" },
+        { label: "Unassigned Only", value: "unassigned" },
+        ...regions.map((r) => ({ label: r.name, value: r.region_id })),
+      ],
+    },
   ];
 
   // Top Actions for TableLayout
@@ -899,7 +921,7 @@ export function NationalRequirementsTab({ planId, activePlan, onBackToPlans }: N
                           columns={columns}
                           data={group.requirements}
                           defaultPageSize={10}
-                          resetKey={`${searchQuery}-${categoryFilter}-${statusFilter}-${frequencyFilter}-${group.code}`}
+                          resetKey={`${searchQuery}-${categoryFilter}-${statusFilter}-${frequencyFilter}-${regionFilter}-${group.code}`}
                         />
                       </div>
                     )}
