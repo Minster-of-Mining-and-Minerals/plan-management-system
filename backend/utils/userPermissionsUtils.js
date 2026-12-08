@@ -48,10 +48,6 @@ function collectUserPermissionKeys(user) {
 
   collectPermissionKeysFromGroups(user.permissionGroups, permissionsSet);
   collectPermissionKeysFromGroups(user.departmentPermissionGroups, permissionsSet);
-  collectPermissionKeysFromGroups(
-    user.governmentStructurePermissionGroups,
-    permissionsSet
-  );
 
   return Array.from(permissionsSet);
 }

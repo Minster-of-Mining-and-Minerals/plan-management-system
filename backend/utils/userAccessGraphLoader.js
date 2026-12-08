@@ -15,7 +15,6 @@ const { Op } = require("sequelize");
 const { collectUserPermissionKeys } = require("./userPermissionsUtils");
 const {
   loadDepartmentPermissionGroupsBatch,
-  loadGovernmentStructurePermissionGroupsBatch,
 } = require("./specialPermissionGroupUtils");
 
 const CACHE_TTL_MS = Number(process.env.USER_ACCESS_CACHE_TTL_MS || 30000);
@@ -123,15 +122,13 @@ async function fetchAccessGraphs(userIds, transaction) {
   const roleIds = new Set();
   const groupIds = new Set();
   const departmentIds = new Set();
-  const structureIds = new Set();
   for (const user of users) {
     for (const role of user.roles || []) roleIds.add(role.role_id);
     for (const group of user.permissionGroups || []) groupIds.add(group.permission_group_id);
     if (user.internal_structure_id) departmentIds.add(user.internal_structure_id);
-    if (user.government_structure_id) structureIds.add(user.government_structure_id);
   }
 
-  const [rolePermissions, groups, departmentGroupMap, structureGroupMap] =
+  const [rolePermissions, groups, departmentGroupMap] =
     await Promise.all([
       roleIds.size
         ? RolePermission.findAll({
@@ -163,11 +160,6 @@ async function fetchAccessGraphs(userIds, transaction) {
       departmentIds.size
         ? loadDepartmentPermissionGroupsBatch([...departmentIds], { transaction })
         : new Map(),
-      structureIds.size
-        ? loadGovernmentStructurePermissionGroupsBatch([...structureIds], {
-            transaction,
-          })
-        : new Map(),
     ]);
 
   const rolePermissionsByRole = new Map();
@@ -197,9 +189,6 @@ async function fetchAccessGraphs(userIds, transaction) {
     plain.departmentPermissionGroups = (
       (plain.internal_structure_id && departmentGroupMap.get(plain.internal_structure_id)) ||
       []
-    ).map((group) => ({ ...toPlain(group) }));
-    plain.governmentStructurePermissionGroups = (
-      structureGroupMap.get(plain.government_structure_id) || []
     ).map((group) => ({ ...toPlain(group) }));
     plain.permissions = collectUserPermissionKeys(plain);
     result.set(plain.user_id, plain);
