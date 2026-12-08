@@ -129,12 +129,6 @@ function assignmentMatchesUserOwn(assignment, currentUser) {
         deptIds.includes(currentUser.internal_structure_id)
     );
   }
-  if (assignment.government_structure_id) {
-    return Boolean(
-      currentUser.government_structure_id &&
-        assignment.government_structure_id === currentUser.government_structure_id
-    );
-  }
   return false;
 }
 
