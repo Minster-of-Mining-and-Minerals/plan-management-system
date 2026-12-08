@@ -337,6 +337,7 @@ export const PRIVATE_CATEGORIZED_NAVIGATION: NavCategory[] = [
           "SHORT_TERM_PLAN:EDIT",
           "SHORT_TERM_PLAN:ASSIGN",
           "SHORT_TERM_PLAN:REPORT",
+          "SHORT_TERM_PLAN:APPROVE",
           "SHORT_TERM_PLAN:MANAGE",
         ],
         children: [
@@ -351,6 +352,7 @@ export const PRIVATE_CATEGORIZED_NAVIGATION: NavCategory[] = [
               "SHORT_TERM_PLAN:EDIT",
               "SHORT_TERM_PLAN:ASSIGN",
               "SHORT_TERM_PLAN:REPORT",
+              "SHORT_TERM_PLAN:APPROVE",
               "SHORT_TERM_PLAN:MANAGE",
             ],
           },
@@ -365,6 +367,7 @@ export const PRIVATE_CATEGORIZED_NAVIGATION: NavCategory[] = [
               "SHORT_TERM_PLAN:EDIT",
               "SHORT_TERM_PLAN:ASSIGN",
               "SHORT_TERM_PLAN:REPORT",
+              "SHORT_TERM_PLAN:APPROVE",
               "SHORT_TERM_PLAN:MANAGE",
             ],
           },

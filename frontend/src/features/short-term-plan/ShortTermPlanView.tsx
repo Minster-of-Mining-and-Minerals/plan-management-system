@@ -91,7 +91,6 @@ export function ShortTermPlanView() {
   const govListParams = useGovernmentStructureListParams({ is_active: true });
   const canViewAll = isSuperAdmin || check({ anyPermissions: ["SHORT_TERM_PLAN:VIEW_ALL", "SHORT_TERM_PLAN:MANAGE"] });
   const canViewOwn = isSuperAdmin || check({ anyPermissions: ["SHORT_TERM_PLAN:VIEW_OWN", "SHORT_TERM_PLAN:MANAGE"] });
-  const hasBothViewScopes = canViewAll && canViewOwn;
   const canCreatePlan = check({ anyPermissions: ["SHORT_TERM_PLAN:CREATE", "SHORT_TERM_PLAN:MANAGE"] });
   const canEditKpi = check({ anyPermissions: ["SHORT_TERM_PLAN:EDIT", "SHORT_TERM_PLAN:MANAGE"] });
   const canAssignKpi = check({ anyPermissions: ["SHORT_TERM_PLAN:ASSIGN", "SHORT_TERM_PLAN:MANAGE"] });
@@ -116,15 +115,19 @@ export function ShortTermPlanView() {
   const [planSearch, setPlanSearch] = useState<string>("");
   const [activeTab, setActiveTab] = useState<"kpis" | "analytics" | "config">("kpis");
 
-  const [kpiViewScopeOverride, setKpiViewScopeOverride] = useState<"all" | "mine" | null>(null);
-  const kpiViewScope: "all" | "mine" =
-    kpiViewScopeOverride === "mine" && canViewOwn
+  const [kpiViewScopeOverride, setKpiViewScopeOverride] = useState<"all" | "mine" | "approvals" | null>(null);
+  const kpiViewScope: "all" | "mine" | "approvals" =
+    kpiViewScopeOverride === "approvals" && canApproveReports
+      ? "approvals"
+      : kpiViewScopeOverride === "mine" && canViewOwn
       ? "mine"
       : kpiViewScopeOverride === "all" && canViewAll
       ? "all"
       : canViewAll
       ? "all"
-      : "mine";
+      : canViewOwn
+      ? "mine"
+      : "approvals";
 
   const [sectorFilter, setSectorFilter] = useState<string>("all");
   const { data: plans = [], isLoading: isLoadingPlans } = useGetShortTermPlansQuery({
@@ -508,24 +511,43 @@ export function ShortTermPlanView() {
     [frequencyFilter, evalModeFilter, assignmentFilter, kpiSectorFilter, allowedKpiSectors]
   );
 
-  const kpiSideActions: ActionButton[] | undefined = hasBothViewScopes
-    ? [
-        {
-          label: "All KPIs",
-          icon: <Layers className="h-4 w-4" />,
-          variant: kpiViewScope === "all" ? "default" : "outline",
-          size: "default",
-          onClick: () => setKpiViewScopeOverride("all"),
-        },
-        {
-          label: "Assigned KPIs",
-          icon: <User className="h-4 w-4" />,
-          variant: kpiViewScope === "mine" ? "default" : "outline",
-          size: "default",
-          onClick: () => setKpiViewScopeOverride("mine"),
-        },
-      ]
-    : undefined;
+  const kpiScopeTabs: ActionButton[] = [
+    ...(canViewAll
+      ? [
+          {
+            label: "All KPIs",
+            icon: <Layers className="h-4 w-4" />,
+            variant: (kpiViewScope === "all" ? "default" : "outline") as "default" | "outline",
+            size: "default" as const,
+            onClick: () => setKpiViewScopeOverride("all"),
+          },
+        ]
+      : []),
+    ...(canViewOwn
+      ? [
+          {
+            label: "Assigned KPIs",
+            icon: <User className="h-4 w-4" />,
+            variant: (kpiViewScope === "mine" ? "default" : "outline") as "default" | "outline",
+            size: "default" as const,
+            onClick: () => setKpiViewScopeOverride("mine"),
+          },
+        ]
+      : []),
+    ...(canApproveReports
+      ? [
+          {
+            label: pendingApprovals > 0 ? `For Approval (${pendingApprovals})` : "For Approval",
+            icon: <ClipboardCheck className="h-4 w-4" />,
+            variant: (kpiViewScope === "approvals" ? "default" : "outline") as "default" | "outline",
+            size: "default" as const,
+            onClick: () => setKpiViewScopeOverride("approvals"),
+          },
+        ]
+      : []),
+  ];
+  const kpiSideActions: ActionButton[] | undefined =
+    kpiScopeTabs.length > 1 ? kpiScopeTabs : undefined;
 
   const actions: ActionButton[] = canCreatePlan && planDetail
     ? [

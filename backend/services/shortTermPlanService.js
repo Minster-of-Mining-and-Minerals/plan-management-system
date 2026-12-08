@@ -30,6 +30,7 @@ const {
   isSuperAdminActor,
   buildVisibleGovernmentStructureIdSet,
 } = require("../utils/structureScopeUtils");
+const { collectDepartmentSubtreeIds } = require("./shortTermReportApprovalService");
 
 async function resolveActorShortTermScope(currentUser) {
   if (!currentUser || isSuperAdminActor({ user: currentUser })) {
@@ -97,23 +98,40 @@ function resolveActorViewCapabilities(currentUser, requestedScope = null) {
     hasManage ||
     perms.has("short_term_plan:view_own") ||
     perms.has("short_term_plan:view");
+  const hasApprove = hasManage || perms.has("short_term_plan:approve");
   const canReportPerm = hasManage || perms.has("short_term_plan:report");
 
   const normalizedReq = String(requestedScope || "").trim().toLowerCase();
-  let effectiveViewScope = hasViewAll ? "all" : "mine";
+  let effectiveViewScope = hasViewAll ? "all" : hasViewOwn ? "mine" : hasApprove ? "approvals" : "mine";
   if (normalizedReq === "mine" && hasViewOwn) {
     effectiveViewScope = "mine";
   } else if (normalizedReq === "all" && hasViewAll) {
     effectiveViewScope = "all";
+  } else if (normalizedReq === "approvals" && hasApprove) {
+    effectiveViewScope = "approvals";
   }
 
   return {
     isSuperAdmin: isSuper,
     hasViewAll,
     hasViewOwn,
+    hasApprove,
     canReportPerm,
     effectiveViewScope,
   };
+}
+
+function assignmentMatchesApprovalScope(assignment, subtreeDeptIds, currentUser, isSuperAdmin) {
+  if (isSuperAdmin) return true;
+  if (!currentUser?.internal_structure_id) return false;
+  const deptIds = getAssignmentDeptIds(assignment);
+  if (deptIds.some((dId) => subtreeDeptIds.has(dId))) {
+    return true;
+  }
+  const hasGateReport = (assignment.reports || []).some(
+    (r) => r.approver_structure_id === currentUser.internal_structure_id
+  );
+  return hasGateReport;
 }
 
 function assignmentMatchesUserOwn(assignment, currentUser) {
@@ -220,6 +238,10 @@ class ShortTermPlanService {
   async listPlans(filters = {}, currentUser = null) {
     const scope = await resolveActorShortTermScope(currentUser);
     const viewCaps = resolveActorViewCapabilities(currentUser, filters.view_scope);
+    const approvalSubtreeIds =
+      viewCaps.effectiveViewScope === "approvals" && !scope.isSuperAdmin
+        ? await collectDepartmentSubtreeIds(currentUser?.internal_structure_id)
+        : null;
     const where = {};
     if (filters.status) where.status = filters.status;
 
@@ -257,7 +279,16 @@ class ShortTermPlanService {
           !requestedSectorSet || requestedSectorSet.has(item.government_structure_id);
 
         let kpis = item.kpis || [];
-        if (viewCaps.effectiveViewScope === "mine") {
+        if (viewCaps.effectiveViewScope === "approvals") {
+          kpis = kpis
+            .map((k) => ({
+              ...k,
+              assignments: (k.assignments || []).filter((a) =>
+                assignmentMatchesApprovalScope(a, approvalSubtreeIds, currentUser, scope.isSuperAdmin)
+              ),
+            }))
+            .filter((k) => k.assignments.length > 0);
+        } else if (viewCaps.effectiveViewScope === "mine") {
           kpis = kpis
             .map((k) => ({
               ...k,
@@ -286,7 +317,7 @@ class ShortTermPlanService {
             .filter((k) => k.assignments.length > 0);
         }
 
-        if (viewCaps.effectiveViewScope === "mine" && kpis.length === 0) {
+        if ((viewCaps.effectiveViewScope === "mine" || viewCaps.effectiveViewScope === "approvals") && kpis.length === 0) {
           return null;
         }
         if (!isOwnerInActorScope && kpis.length === 0) {
@@ -603,6 +634,10 @@ class ShortTermPlanService {
 
     const scope = await resolveActorShortTermScope(currentUser);
     const viewCaps = resolveActorViewCapabilities(currentUser, filters.view_scope);
+    const approvalSubtreeIds =
+      viewCaps.effectiveViewScope === "approvals" && !scope.isSuperAdmin
+        ? await collectDepartmentSubtreeIds(currentUser?.internal_structure_id)
+        : null;
     const item = plan.toJSON();
     const windowConfig = item.configuration || null;
     const isOwnerSector =
@@ -614,7 +649,11 @@ class ShortTermPlanService {
         const kpiFreq = normalizeFrequency(kpi.reporting_frequency || item.default_frequency);
         const assignments = (kpi.assignments || [])
           .filter((a) => {
-            if (viewCaps.effectiveViewScope === "mine") {
+            if (viewCaps.effectiveViewScope === "approvals") {
+              if (!assignmentMatchesApprovalScope(a, approvalSubtreeIds, currentUser, scope.isSuperAdmin)) {
+                return false;
+              }
+            } else if (viewCaps.effectiveViewScope === "mine") {
               if (!assignmentMatchesUserOwn(a, currentUser)) return false;
             } else if (!isOwnerSector && !assignmentMatchesScope(a, scope.visibleStructureIds, currentUser)) {
               return false;
@@ -641,12 +680,12 @@ class ShortTermPlanService {
         return { ...kpi, assignments };
       })
       .filter((kpi) =>
-        viewCaps.effectiveViewScope === "mine"
+        viewCaps.effectiveViewScope === "mine" || viewCaps.effectiveViewScope === "approvals"
           ? kpi.assignments.length > 0
           : isOwnerSector || kpi.assignments.length > 0
       );
 
-    if (!isOwnerSector && !viewCaps.hasViewAll && item.kpis.length === 0) {
+    if (!isOwnerSector && !viewCaps.hasViewAll && !viewCaps.hasApprove && item.kpis.length === 0) {
       throw Object.assign(
         new Error("Access denied: this short-term plan has no KPIs assigned to your sector."),
         { status: 403 }
@@ -694,6 +733,10 @@ class ShortTermPlanService {
 
     const scope = await resolveActorShortTermScope(currentUser);
     const viewCaps = resolveActorViewCapabilities(currentUser);
+    const approvalSubtreeIds =
+      !viewCaps.hasViewAll && viewCaps.hasApprove && !scope.isSuperAdmin
+        ? await collectDepartmentSubtreeIds(currentUser?.internal_structure_id)
+        : null;
     const item = kpi.toJSON();
     const plan = item.plan;
     const windowConfig = plan?.configuration || null;
@@ -706,7 +749,13 @@ class ShortTermPlanService {
     item.assignments = (item.assignments || [])
       .filter((a) => {
         if (!viewCaps.hasViewAll) {
-          return assignmentMatchesUserOwn(a, currentUser);
+          if (viewCaps.hasApprove && assignmentMatchesApprovalScope(a, approvalSubtreeIds, currentUser, scope.isSuperAdmin)) {
+            return true;
+          }
+          if (viewCaps.hasViewOwn) {
+            return assignmentMatchesUserOwn(a, currentUser);
+          }
+          return false;
         }
         return isOwnerSector || assignmentMatchesScope(a, scope.visibleStructureIds, currentUser);
       })

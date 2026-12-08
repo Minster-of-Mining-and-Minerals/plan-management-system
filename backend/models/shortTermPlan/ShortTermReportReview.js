@@ -17,6 +17,10 @@ module.exports = (sequelize, DataTypes) => {
         foreignKey: "actor_id",
         as: "actor",
       });
+      ShortTermReportReview.belongsTo(models.InternalStructure, {
+        foreignKey: "approver_structure_id",
+        as: "approverDepartment",
+      });
     }
   }
 

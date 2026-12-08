@@ -16,7 +16,7 @@ export const shortTermPlanApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
     getShortTermPlans: builder.query<
       ShortTermPlan[],
-      { government_structure_id?: string; status?: string; view_scope?: "all" | "mine" } | void
+      { government_structure_id?: string; status?: string; view_scope?: "all" | "mine" | "approvals" } | void
     >({
       query: (params) => ({
         url: "/short-term-plans",
@@ -28,7 +28,7 @@ export const shortTermPlanApi = baseApi.injectEndpoints({
 
     getShortTermPlanDetail: builder.query<
       ShortTermPlan,
-      { planId: string; internal_structure_id?: string; assigned_user_id?: string; view_scope?: "all" | "mine" }
+      { planId: string; internal_structure_id?: string; assigned_user_id?: string; view_scope?: "all" | "mine" | "approvals" }
     >({
       query: ({ planId, ...params }) => ({
         url: `/short-term-plans/${planId}`,
@@ -48,7 +48,7 @@ export const shortTermPlanApi = baseApi.injectEndpoints({
 
     getShortTermAnalytics: builder.query<
       ShortTermDashboardAnalytics,
-      { planId?: string; government_structure_id?: string; view_scope?: "all" | "mine" } | void
+      { planId?: string; government_structure_id?: string; view_scope?: "all" | "mine" | "approvals" } | void
     >({
       query: (params) => ({
         url: "/short-term-plans/analytics",

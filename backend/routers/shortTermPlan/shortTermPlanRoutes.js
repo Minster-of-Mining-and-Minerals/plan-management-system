@@ -12,6 +12,7 @@ const READ_PERMS = [
   { resource: "short_term_plan", action: "edit" },
   { resource: "short_term_plan", action: "assign" },
   { resource: "short_term_plan", action: "report" },
+  { resource: "short_term_plan", action: "approve" },
   { resource: "short_term_plan", action: "manage" },
   { resource: "short_term_plan", action: "approve" },
 ];

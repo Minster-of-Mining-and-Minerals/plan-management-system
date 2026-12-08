@@ -249,6 +249,39 @@ export function ShortTermApprovalsView() {
                       </p>
                     )}
 
+                    {r.reviews && r.reviews.length > 0 && (
+                      <div className="mt-3 rounded-xl border border-border/60 bg-muted/20 p-3 space-y-1.5">
+                        <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                          Approval Trail ({r.reviews.length})
+                        </div>
+                        <ul className="space-y-1 text-xs">
+                          {r.reviews.map((rev) => (
+                            <li key={rev.review_id} className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
+                              <span className="font-medium text-foreground">
+                                {rev.action === "approved_layer"
+                                  ? "Layer Approved"
+                                  : rev.action === "approved"
+                                  ? "Final Approved"
+                                  : rev.action === "rejected"
+                                  ? "Rejected"
+                                  : rev.action === "auto_approved"
+                                  ? "Auto-Approved"
+                                  : "Submitted"}
+                              </span>
+                              <span>by {rev.actor?.full_name || "System"}</span>
+                              {rev.approverDepartment?.name && (
+                                <span className="text-[11px]">({rev.approverDepartment.name})</span>
+                              )}
+                              <span>· {formatDate(rev.created_at)}</span>
+                              {rev.comment && (
+                                <span className="italic text-foreground/80">— &ldquo;{rev.comment}&rdquo;</span>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-3">
                       <span className="text-xs text-muted-foreground">
                         Submitted by <span className="font-medium text-foreground">{r.submittedByUser?.full_name || "—"}</span> on{" "}

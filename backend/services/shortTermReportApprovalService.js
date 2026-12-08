@@ -83,6 +83,31 @@ async function loadDepartmentApprovers(departmentId, transaction = null) {
   return enriched.filter(userCanApprovePermission);
 }
 
+async function collectDepartmentSubtreeIds(rootDeptId, transaction = null) {
+  const result = new Set();
+  if (!rootDeptId) return result;
+  const allDepts = await InternalStructure.findAll({
+    attributes: ["internal_structure_id", "parent_id"],
+    transaction,
+  });
+  const childrenByParent = new Map();
+  for (const d of allDepts) {
+    if (!d.parent_id) continue;
+    if (!childrenByParent.has(d.parent_id)) childrenByParent.set(d.parent_id, []);
+    childrenByParent.get(d.parent_id).push(d.internal_structure_id);
+  }
+  const queue = [rootDeptId];
+  while (queue.length > 0) {
+    const curr = queue.shift();
+    if (result.has(curr)) continue;
+    result.add(curr);
+    for (const childId of childrenByParent.get(curr) || []) {
+      if (!result.has(childId)) queue.push(childId);
+    }
+  }
+  return result;
+}
+
 /**
  * Walk up from `departmentId` to the top of the organogram.
  * Returns { departmentId, approvers } for the nearest department with approvers,
@@ -211,18 +236,70 @@ async function reviewReport(reportId, decision, { user, req = null, comment = nu
   if (!canUserReviewReport(user, report, req)) {
     throw Object.assign(new Error("You are not an approver for this report's department."), { status: 403 });
   }
+  const currentGateId = report.approver_structure_id || null;
   const trimmed = comment ? String(comment).trim() : "";
   if (decision === REVIEW_STATUS.REJECTED && !trimmed) {
     throw Object.assign(new Error("A comment is required when rejecting a report."), { status: 400 });
   }
 
+  if (decision === REVIEW_STATUS.APPROVED) {
+    const currentGateDept = currentGateId
+      ? await InternalStructure.findByPk(currentGateId, {
+          attributes: ["internal_structure_id", "parent_id", "name"],
+        })
+      : null;
+    const nextGate = currentGateDept?.parent_id
+      ? await resolveApprovalGate(currentGateDept.parent_id)
+      : null;
+
+    if (nextGate) {
+      // Intermediate layer approval: log this layer's approval and cascade up to nextGate
+      await recordReview(report, "approved_layer", user.user_id, trimmed || null);
+      await report.update({
+        review_status: REVIEW_STATUS.PENDING,
+        approver_structure_id: nextGate.departmentId,
+        reviewed_by: user.user_id,
+        reviewed_at: new Date(),
+        review_comment: trimmed || null,
+      });
+
+      try {
+        await sendNotification(
+          nextGate.approvers.map((u) => ({ user_id: u.user_id })),
+          {
+            category: "plans",
+            notification_type: "short_term_report_submitted",
+            title: "Short-term report awaiting next-level approval",
+            message: `${user.full_name || "A department approver"} (${currentGateDept?.name || "Lower layer"}) approved "${report.kpi?.title || "a KPI"}" for ${report.period_label}. Please review for final approval.`,
+            related_entity_type: "short_term_period_report",
+            related_entity_id: report.report_id,
+            link_path: approvalsLink(),
+            icon_variant: "clipboard-check",
+            priority: "normal",
+            metadata: { report_id: report.report_id, short_term_kpi_id: report.short_term_kpi_id },
+          },
+          io
+        );
+      } catch (err) {
+        console.error("Short-term next-layer notification failed:", err.message);
+      }
+
+      return report;
+    }
+  }
+
+  await recordReview(
+    report,
+    decision === REVIEW_STATUS.APPROVED ? "approved" : "rejected",
+    user.user_id,
+    trimmed || null
+  );
   await report.update({
     review_status: decision,
     reviewed_by: user.user_id,
     reviewed_at: new Date(),
     review_comment: trimmed || null,
   });
-  await recordReview(report, decision === REVIEW_STATUS.APPROVED ? "approved" : "rejected", user.user_id, trimmed || null);
 
   if (report.submitted_by) {
     try {
@@ -293,6 +370,16 @@ async function listApprovals(user, req, filters = {}) {
       { model: User, as: "submittedByUser", attributes: ["user_id", "full_name", "email"] },
       { model: User, as: "reviewedByUser", attributes: ["user_id", "full_name"] },
       { model: InternalStructure, as: "approverDepartment", attributes: ["internal_structure_id", "name"] },
+      {
+        model: ShortTermReportReview,
+        as: "reviews",
+        separate: true,
+        order: [["created_at", "ASC"]],
+        include: [
+          { model: User, as: "actor", attributes: ["user_id", "full_name"] },
+          { model: InternalStructure, as: "approverDepartment", attributes: ["internal_structure_id", "name"] },
+        ],
+      },
     ],
   });
 
@@ -308,7 +395,10 @@ async function getReportHistory(reportId) {
   return ShortTermReportReview.findAll({
     where: { report_id: reportId },
     order: [["created_at", "ASC"]],
-    include: [{ model: User, as: "actor", attributes: ["user_id", "full_name"] }],
+    include: [
+      { model: User, as: "actor", attributes: ["user_id", "full_name"] },
+      { model: InternalStructure, as: "approverDepartment", attributes: ["internal_structure_id", "name"] },
+    ],
   });
 }
 
@@ -316,6 +406,7 @@ module.exports = {
   APPROVE_KEY,
   REVIEW_STATUS,
   isReportCountable,
+  collectDepartmentSubtreeIds,
   resolveApprovalGate,
   resolveReporterDepartmentId,
   applyGateOnSubmit,

@@ -93,6 +93,18 @@ export interface ShortTermDivision {
   } | null;
 }
 
+export interface ShortTermReportReview {
+  review_id: string;
+  report_id: string;
+  action: "submitted" | "auto_approved" | "approved_layer" | "approved" | "rejected" | string;
+  actor_id?: string | null;
+  approver_structure_id?: string | null;
+  comment?: string | null;
+  created_at: string;
+  actor?: { user_id: string; full_name: string } | null;
+  approverDepartment?: { internal_structure_id: string; name: string } | null;
+}
+
 /** A report waiting for (or decided by) the current user's approval gate. */
 export interface ShortTermApprovalItem {
   report_id: string;
@@ -125,6 +137,7 @@ export interface ShortTermApprovalItem {
   submittedByUser?: { user_id: string; full_name: string; email: string } | null;
   reviewedByUser?: { user_id: string; full_name: string } | null;
   approverDepartment?: { internal_structure_id: string; name: string } | null;
+  reviews?: ShortTermReportReview[];
 }
 
 export interface ShortTermApprovalsResponse {
