@@ -50,7 +50,14 @@ function userCanApprovePermission(user) {
  * assigned user's department, else the submitter's department.
  */
 async function resolveReporterDepartmentId(assignment, submitter, transaction = null) {
+  const deptIds = Array.isArray(assignment?.internal_structure_ids)
+    ? assignment.internal_structure_ids.filter(Boolean)
+    : [];
+  if (submitter?.internal_structure_id && deptIds.includes(submitter.internal_structure_id)) {
+    return submitter.internal_structure_id;
+  }
   if (assignment?.internal_structure_id) return assignment.internal_structure_id;
+  if (deptIds.length > 0) return deptIds[0];
   if (assignment?.assigned_user_id) {
     const assignee = await User.findByPk(assignment.assigned_user_id, {
       attributes: ["user_id", "internal_structure_id"],

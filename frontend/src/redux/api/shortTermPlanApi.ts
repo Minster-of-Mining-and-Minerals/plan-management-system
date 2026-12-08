@@ -149,7 +149,9 @@ export const shortTermPlanApi = baseApi.injectEndpoints({
         allow_narrative_only_updates?: boolean;
         government_structure_id?: string | null;
         internal_structure_id?: string | null;
+        internal_structure_ids?: string[];
         assigned_user_id?: string | null;
+        assigned_user_ids?: string[];
       }
     >({
       query: ({ planId, ...body }) => ({
@@ -205,7 +207,9 @@ export const shortTermPlanApi = baseApi.injectEndpoints({
         planId: string;
         government_structure_id: string;
         internal_structure_id?: string | null;
+        internal_structure_ids?: string[];
         assigned_user_id?: string | null;
+        assigned_user_ids?: string[];
         assignee_label?: string;
         allocated_target?: number | null;
         evaluation_mode_override?: ShortTermEvaluationMode | null;
@@ -229,7 +233,9 @@ export const shortTermPlanApi = baseApi.injectEndpoints({
         planId: string;
         government_structure_id?: string;
         internal_structure_id?: string | null;
+        internal_structure_ids?: string[];
         assigned_user_id?: string | null;
+        assigned_user_ids?: string[];
         assignee_label?: string;
         allocated_target?: number | null;
         evaluation_mode_override?: ShortTermEvaluationMode | null;

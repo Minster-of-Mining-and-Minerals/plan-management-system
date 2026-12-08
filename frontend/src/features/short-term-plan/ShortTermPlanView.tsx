@@ -591,10 +591,13 @@ export function ShortTermPlanView() {
         const asgs = row.original.assignments || [];
         const first = asgs[0];
         const label =
-          first?.department?.name ||
-          first?.assignedUser?.full_name ||
-          first?.assignee_label ||
-          "Unassigned";
+          ((first?.assigned_user_ids?.length || 0) > 1 || (first?.internal_structure_ids?.length || 0) > 1) && first?.assignee_label
+            ? first.assignee_label
+            : first?.assignedUser?.full_name ||
+              first?.department?.name ||
+              first?.assignee_label ||
+              first?.sector?.name ||
+              "Unassigned";
         return (
           <div className="text-xs max-w-[200px]">
             <div className="truncate font-medium text-foreground" title={label}>{label}</div>

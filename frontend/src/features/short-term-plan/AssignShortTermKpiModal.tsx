@@ -11,6 +11,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
 import {
   Select,
   SelectContent,
@@ -18,12 +19,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  AssignmentTargetSelector,
-  AssignmentTargetSelection,
-  createEmptySelection,
-  getSelectionId,
-} from "@/components/assignment-selectors";
 import {
   useAssignShortTermKpiMutation,
   useUpdateShortTermAssignmentMutation,
@@ -33,7 +28,7 @@ import type {
   ShortTermFrequency,
   ShortTermKpi,
 } from "@/redux/types/shortTermPlan";
-import { Building2, Filter, GitBranch } from "lucide-react";
+import { Building2, Check, GitBranch, Search, Users, X } from "lucide-react";
 import { toast } from "sonner";
 
 interface AssignShortTermKpiModalProps {
@@ -41,8 +36,20 @@ interface AssignShortTermKpiModalProps {
   planId: string;
   defaultSectorId?: string;
   sectors: Array<{ government_structure_id: string; name: string }>;
-  departments: Array<{ internal_structure_id: string; name: string; government_structure_id: string; level?: number; parent_id?: string | null }>;
-  users: Array<{ user_id: string; full_name: string; email: string; government_structure_id?: string | null; internal_structure_id?: string | null }>;
+  departments: Array<{
+    internal_structure_id: string;
+    name: string;
+    government_structure_id: string;
+    level?: number;
+    parent_id?: string | null;
+  }>;
+  users: Array<{
+    user_id: string;
+    full_name: string;
+    email: string;
+    government_structure_id?: string | null;
+    internal_structure_id?: string | null;
+  }>;
   onClose: () => void;
 }
 
@@ -63,10 +70,10 @@ export function AssignShortTermKpiModal({
   const isSaving = isAssigning || isUpdatingAssignment;
 
   const [selectedSectorId, setSelectedSectorId] = useState<string>(defaultSectorId);
-  const [userDeptFilterId, setUserDeptFilterId] = useState<string>("all");
-  const [targetSelection, setTargetSelection] = useState<AssignmentTargetSelection>(
-    createEmptySelection("department")
-  );
+  const [selectedDeptIds, setSelectedDeptIds] = useState<string[]>([]);
+  const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
+  const [deptSearch, setDeptSearch] = useState<string>("");
+  const [userSearch, setUserSearch] = useState<string>("");
   const [allocatedTarget, setAllocatedTarget] = useState<string>("");
   const [evalModeOverride, setEvalModeOverride] = useState<"" | ShortTermEvaluationMode>("");
   const [freqOverride, setFreqOverride] = useState<"" | ShortTermFrequency>("");
@@ -82,6 +89,8 @@ export function AssignShortTermKpiModal({
 
   useEffect(() => {
     if (!kpi) return;
+    setDeptSearch("");
+    setUserSearch("");
     if (existingAssignment) {
       const initSector =
         existingAssignment.government_structure_id ||
@@ -89,22 +98,23 @@ export function AssignShortTermKpiModal({
         sectors[0]?.government_structure_id ||
         "";
       setSelectedSectorId(initSector);
-      if (existingAssignment.assigned_user_id) {
-        setUserDeptFilterId(existingAssignment.internal_structure_id || "all");
-        setTargetSelection({
-          ...createEmptySelection("user"),
-          userId: existingAssignment.assigned_user_id,
-        });
-      } else if (existingAssignment.internal_structure_id) {
-        setUserDeptFilterId(existingAssignment.internal_structure_id);
-        setTargetSelection({
-          ...createEmptySelection("department"),
-          internalStructureId: existingAssignment.internal_structure_id,
-        });
-      } else {
-        setUserDeptFilterId("all");
-        setTargetSelection(createEmptySelection("department"));
-      }
+
+      const initDepts =
+        existingAssignment.internal_structure_ids && existingAssignment.internal_structure_ids.length > 0
+          ? existingAssignment.internal_structure_ids
+          : existingAssignment.internal_structure_id
+          ? [existingAssignment.internal_structure_id]
+          : [];
+      const initUsers =
+        existingAssignment.assigned_user_ids && existingAssignment.assigned_user_ids.length > 0
+          ? existingAssignment.assigned_user_ids
+          : existingAssignment.assigned_user_id
+          ? [existingAssignment.assigned_user_id]
+          : [];
+
+      setSelectedDeptIds(initDepts);
+      setSelectedUserIds(initUsers);
+
       const targetVal = existingAssignment.allocated_target ?? kpi.total_target;
       setAllocatedTarget(targetVal !== null && targetVal !== undefined ? String(targetVal) : "");
       setEvalModeOverride(existingAssignment.evaluation_mode_override || "");
@@ -112,8 +122,8 @@ export function AssignShortTermKpiModal({
     } else {
       const initSector = defaultSectorId || sectors[0]?.government_structure_id || "";
       setSelectedSectorId(initSector);
-      setUserDeptFilterId("all");
-      setTargetSelection(createEmptySelection("department"));
+      setSelectedDeptIds([]);
+      setSelectedUserIds([]);
       setAllocatedTarget(kpi.total_target !== null && kpi.total_target !== undefined ? String(kpi.total_target) : "");
       setEvalModeOverride("");
       setFreqOverride("");
@@ -123,57 +133,72 @@ export function AssignShortTermKpiModal({
   // Departments scoped to selected Sector
   const sectorDepartments = useMemo(() => {
     if (!selectedSectorId) return [];
-    return departments
-      .filter((d) => d.government_structure_id === selectedSectorId)
-      .map((d) => ({
-        internal_structure_id: d.internal_structure_id,
-        name: d.name,
-        level: d.level ?? 1,
-        government_structure_id: d.government_structure_id,
-        parent_id: d.parent_id ?? null,
-      }));
+    return departments.filter((d) => d.government_structure_id === selectedSectorId);
   }, [departments, selectedSectorId]);
 
-  // Users scoped strictly to selected Sector -> selected Department (when department is selected)
-  const scopedUsers = useMemo(() => {
-    return users
-      .filter((u) => {
-        if (selectedSectorId && u.government_structure_id && u.government_structure_id !== selectedSectorId) {
-          return false;
-        }
-        if (userDeptFilterId !== "all" && u.internal_structure_id !== userDeptFilterId) {
-          return false;
-        }
-        return true;
-      })
-      .map((u) => ({
-        user_id: u.user_id,
-        full_name: u.full_name,
-        email: u.email,
-        government_structure_id: u.government_structure_id ?? null,
-        internal_structure_id: u.internal_structure_id ?? null,
-      }));
-  }, [users, selectedSectorId, userDeptFilterId]);
+  const deptNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    departments.forEach((d) => map.set(d.internal_structure_id, d.name));
+    return map;
+  }, [departments]);
+
+  const filteredDepartments = useMemo(() => {
+    const q = deptSearch.trim().toLowerCase();
+    if (!q) return sectorDepartments;
+    return sectorDepartments.filter((d) => d.name.toLowerCase().includes(q));
+  }, [sectorDepartments, deptSearch]);
+
+  // Users aggregated across selected Sector -> ALL selected Departments
+  const aggregatedUsers = useMemo(() => {
+    const deptSet = new Set(selectedDeptIds);
+    return users.filter((u) => {
+      if (selectedSectorId && u.government_structure_id && u.government_structure_id !== selectedSectorId) {
+        return false;
+      }
+      if (deptSet.size > 0) {
+        return Boolean(u.internal_structure_id && deptSet.has(u.internal_structure_id));
+      }
+      return true;
+    });
+  }, [users, selectedSectorId, selectedDeptIds]);
+
+  const filteredUsers = useMemo(() => {
+    const q = userSearch.trim().toLowerCase();
+    if (!q) return aggregatedUsers;
+    return aggregatedUsers.filter(
+      (u) =>
+        u.full_name.toLowerCase().includes(q) ||
+        u.email.toLowerCase().includes(q) ||
+        (u.internal_structure_id && (deptNameById.get(u.internal_structure_id) || "").toLowerCase().includes(q))
+    );
+  }, [aggregatedUsers, userSearch, deptNameById]);
 
   const handleSectorChange = (sectorId: string) => {
     setSelectedSectorId(sectorId);
-    setUserDeptFilterId("all");
-    setTargetSelection(createEmptySelection(targetSelection.type));
+    setSelectedDeptIds([]);
+    setSelectedUserIds([]);
   };
 
-  const handleUserDeptFilterChange = (deptId: string) => {
-    setUserDeptFilterId(deptId);
-    if (targetSelection.type === "user") {
-      setTargetSelection(createEmptySelection("user"));
-    }
+  const toggleDept = (deptId: string) => {
+    setSelectedDeptIds((prev) => {
+      const next = prev.includes(deptId) ? prev.filter((id) => id !== deptId) : [...prev, deptId];
+      if (next.length > 0) {
+        const nextSet = new Set(next);
+        setSelectedUserIds((prevUsers) =>
+          prevUsers.filter((uid) => {
+            const u = users.find((x) => x.user_id === uid);
+            return Boolean(u?.internal_structure_id && nextSet.has(u.internal_structure_id));
+          })
+        );
+      }
+      return next;
+    });
   };
 
-  const handleTargetChange = (next: AssignmentTargetSelection) => {
-    setTargetSelection(next);
-    // If user switches to User tab after picking a Department, carry over the department filter!
-    if (next.type === "user" && targetSelection.type === "department" && targetSelection.internalStructureId) {
-      setUserDeptFilterId(targetSelection.internalStructureId);
-    }
+  const toggleUser = (userId: string) => {
+    setSelectedUserIds((prev) =>
+      prev.includes(userId) ? prev.filter((id) => id !== userId) : [...prev, userId]
+    );
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -184,29 +209,37 @@ export function AssignShortTermKpiModal({
       return;
     }
 
-    const selectedId = getSelectionId(targetSelection);
-    if (!selectedId) {
-      toast.error("Please select a Department or a specific User");
+    if (selectedDeptIds.length === 0 && selectedUserIds.length === 0) {
+      toast.error("Please select at least one Department or specific User");
       return;
     }
 
-    const isUser = targetSelection.type === "user";
-    const selectedDeptId = isUser
-      ? (userDeptFilterId !== "all"
-          ? userDeptFilterId
-          : users.find((u) => u.user_id === selectedId)?.internal_structure_id || null)
-      : selectedId;
+    // Derive departments from selected users if no departments were explicitly picked
+    let finalDeptIds = [...selectedDeptIds];
+    if (finalDeptIds.length === 0 && selectedUserIds.length > 0) {
+      const derived = new Set<string>();
+      selectedUserIds.forEach((uid) => {
+        const u = users.find((x) => x.user_id === uid);
+        if (u?.internal_structure_id) derived.add(u.internal_structure_id);
+      });
+      finalDeptIds = Array.from(derived);
+    }
 
-    const selectedDeptObj = departments.find((d) => d.internal_structure_id === selectedDeptId);
-    const selectedUserObj = isUser ? users.find((u) => u.user_id === selectedId) : null;
+    const selectedUserObjs = users.filter((u) => selectedUserIds.includes(u.user_id));
+    const selectedDeptObjs = departments.filter((d) => finalDeptIds.includes(d.internal_structure_id));
+
+    const assigneeLabel =
+      selectedUserObjs.length > 0
+        ? selectedUserObjs.map((u) => u.full_name).join(", ")
+        : selectedDeptObjs.map((d) => d.name).join(", ");
 
     const payload = {
       government_structure_id: selectedSectorId,
-      internal_structure_id: selectedDeptId,
-      assigned_user_id: isUser ? selectedId : null,
-      assignee_label: isUser
-        ? selectedUserObj?.full_name || ""
-        : selectedDeptObj?.name || "",
+      internal_structure_id: finalDeptIds[0] || null,
+      internal_structure_ids: finalDeptIds,
+      assigned_user_id: selectedUserIds[0] || null,
+      assigned_user_ids: selectedUserIds,
+      assignee_label: assigneeLabel.slice(0, 255),
       allocated_target: allocatedTarget !== "" ? Number(allocatedTarget) : null,
       evaluation_mode_override: evalModeOverride || null,
       reporting_frequency_override: freqOverride || null,
@@ -220,9 +253,9 @@ export function AssignShortTermKpiModal({
           ...payload,
         }).unwrap();
         toast.success(
-          isUser
-            ? `Assignment updated to ${selectedUserObj?.full_name || "user"}`
-            : `Assignment updated to department ${selectedDeptObj?.name || ""}`
+          selectedUserIds.length > 0
+            ? `Assignment updated (${selectedUserIds.length} user${selectedUserIds.length > 1 ? "s" : ""})`
+            : `Assignment updated (${finalDeptIds.length} department${finalDeptIds.length > 1 ? "s" : ""})`
         );
       } else {
         await assignKpi({
@@ -231,9 +264,9 @@ export function AssignShortTermKpiModal({
           ...payload,
         }).unwrap();
         toast.success(
-          isUser
-            ? `KPI assigned specifically to ${selectedUserObj?.full_name || "user"}`
-            : `KPI assigned to department ${selectedDeptObj?.name || ""}`
+          selectedUserIds.length > 0
+            ? `KPI assigned to ${selectedUserIds.length} user${selectedUserIds.length > 1 ? "s" : ""}`
+            : `KPI assigned to ${finalDeptIds.length} department${finalDeptIds.length > 1 ? "s" : ""}`
         );
       }
       onClose();
@@ -275,53 +308,191 @@ export function AssignShortTermKpiModal({
             </Select>
           </div>
 
-          {/* Step 2: Department / User Cascaded Selector */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <Label className="text-xs font-semibold uppercase tracking-wider text-slate-600">
-                Step 2 — Assign to Department or Specific User *
+          {/* Step 2A: Multi-Department Selection */}
+          <div className="rounded-lg border border-border p-3 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Label className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                <Building2 className="h-3.5 w-3.5 text-primary" />
+                Step 2 — Assign Department(s) ({selectedDeptIds.length} selected)
               </Label>
-              <span className="text-[11px] text-slate-500">
-                {targetSelection.type === "department"
-                  ? "Any user in the selected department can report"
-                  : "Only the selected user can report"}
-              </span>
+              <div className="flex items-center gap-2">
+                {sectorDepartments.length > 0 && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 text-[11px]"
+                    onClick={() => setSelectedDeptIds(sectorDepartments.map((d) => d.internal_structure_id))}
+                  >
+                    Select All
+                  </Button>
+                )}
+                {selectedDeptIds.length > 0 && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 text-[11px] text-rose-600"
+                    onClick={() => setSelectedDeptIds([])}
+                  >
+                    Clear
+                  </Button>
+                )}
+              </div>
             </div>
 
-            {targetSelection.type === "user" && (
-              <div className="flex items-center gap-2 rounded-md border bg-slate-50 dark:bg-slate-900 p-2">
-                <Filter className="h-3.5 w-3.5 text-slate-500 shrink-0" />
-                <span className="text-xs text-slate-600 shrink-0">Filter by Department:</span>
-                <Select value={userDeptFilterId} onValueChange={handleUserDeptFilterChange}>
-                  <SelectTrigger className="h-8 text-xs bg-white dark:bg-slate-950">
-                    <SelectValue placeholder="Select Department to filter users" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Sector Departments ({sectorDepartments.length})</SelectItem>
-                    {sectorDepartments.map((d) => (
-                      <SelectItem key={d.internal_structure_id} value={d.internal_structure_id}>
-                        {d.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+            {selectedDeptIds.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {selectedDeptIds.map((id) => (
+                  <Badge key={id} variant="secondary" className="text-[11px] gap-1 pr-1">
+                    <span>{deptNameById.get(id) || id}</span>
+                    <button type="button" onClick={() => toggleDept(id)} className="hover:text-rose-600">
+                      <X className="h-3 w-3" />
+                    </button>
+                  </Badge>
+                ))}
               </div>
             )}
 
-            <AssignmentTargetSelector
-              users={scopedUsers}
-              departments={sectorDepartments}
-              roles={[]}
-              permissionGroups={[]}
-              allowDepartment={true}
-              allowUser={true}
-              allowRole={false}
-              value={targetSelection}
-              onChange={handleTargetChange}
-            />
+            <div className="relative">
+              <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-2.5 top-2.5" />
+              <Input
+                value={deptSearch}
+                onChange={(e) => setDeptSearch(e.target.value)}
+                placeholder="Search departments in selected sector..."
+                className="pl-8 h-8 text-xs"
+              />
+            </div>
+
+            <div className="max-h-40 overflow-y-auto rounded-md border divide-y">
+              {filteredDepartments.length === 0 ? (
+                <div className="p-3 text-xs text-muted-foreground text-center">
+                  No departments found for the selected sector.
+                </div>
+              ) : (
+                filteredDepartments.map((d) => {
+                  const checked = selectedDeptIds.includes(d.internal_structure_id);
+                  return (
+                    <button
+                      key={d.internal_structure_id}
+                      type="button"
+                      onClick={() => toggleDept(d.internal_structure_id)}
+                      className={`w-full flex items-center justify-between px-3 py-2 text-left text-xs transition-colors hover:bg-muted/60 ${
+                        checked ? "bg-primary/5 font-semibold" : ""
+                      }`}
+                    >
+                      <span className="truncate pr-2">{d.name}</span>
+                      <span
+                        className={`h-4 w-4 rounded border flex items-center justify-center shrink-0 ${
+                          checked ? "bg-primary border-primary text-primary-foreground" : "border-slate-300"
+                        }`}
+                      >
+                        {checked && <Check className="h-3 w-3" />}
+                      </span>
+                    </button>
+                  );
+                })
+              )}
+            </div>
           </div>
 
-          {/* Step 3: Target & Evaluation Overrides */}
+          {/* Step 2B: Multi-User Selection (aggregated across selected departments) */}
+          <div className="rounded-lg border border-border p-3 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <Label className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                  <Users className="h-3.5 w-3.5 text-primary" />
+                  Step 3 — Specific User(s) (Optional · {selectedUserIds.length} selected)
+                </Label>
+                <p className="text-[11px] text-muted-foreground mt-0.5">
+                  {selectedUserIds.length === 0
+                    ? "Default: all users in the selected department(s) can access and report."
+                    : "Restricted: ONLY the selected user(s) can access and report."}
+                </p>
+              </div>
+              {selectedUserIds.length > 0 && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 text-[11px] text-rose-600"
+                  onClick={() => setSelectedUserIds([])}
+                >
+                  Clear Users
+                </Button>
+              )}
+            </div>
+
+            {selectedUserIds.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {selectedUserIds.map((uid) => {
+                  const u = users.find((x) => x.user_id === uid);
+                  return (
+                    <Badge key={uid} variant="default" className="text-[11px] gap-1 pr-1">
+                      <span>{u?.full_name || uid}</span>
+                      <button type="button" onClick={() => toggleUser(uid)} className="hover:opacity-80">
+                        <X className="h-3 w-3" />
+                      </button>
+                    </Badge>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="relative">
+              <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-2.5 top-2.5" />
+              <Input
+                value={userSearch}
+                onChange={(e) => setUserSearch(e.target.value)}
+                placeholder={
+                  selectedDeptIds.length > 0
+                    ? `Search users across ${selectedDeptIds.length} selected department(s)...`
+                    : "Search users in sector..."
+                }
+                className="pl-8 h-8 text-xs"
+              />
+            </div>
+
+            <div className="max-h-44 overflow-y-auto rounded-md border divide-y">
+              {filteredUsers.length === 0 ? (
+                <div className="p-3 text-xs text-muted-foreground text-center">
+                  No users found in the selected department(s).
+                </div>
+              ) : (
+                filteredUsers.map((u) => {
+                  const checked = selectedUserIds.includes(u.user_id);
+                  const dName = u.internal_structure_id ? deptNameById.get(u.internal_structure_id) : null;
+                  return (
+                    <button
+                      key={u.user_id}
+                      type="button"
+                      onClick={() => toggleUser(u.user_id)}
+                      className={`w-full flex items-center justify-between px-3 py-2 text-left text-xs transition-colors hover:bg-muted/60 ${
+                        checked ? "bg-primary/5 font-semibold" : ""
+                      }`}
+                    >
+                      <div className="min-w-0 pr-2">
+                        <div className="truncate">{u.full_name}</div>
+                        <div className="text-[10px] text-muted-foreground truncate">
+                          {u.email}
+                          {dName ? ` · ${dName}` : ""}
+                        </div>
+                      </div>
+                      <span
+                        className={`h-4 w-4 rounded border flex items-center justify-center shrink-0 ${
+                          checked ? "bg-primary border-primary text-primary-foreground" : "border-slate-300"
+                        }`}
+                      >
+                        {checked && <Check className="h-3 w-3" />}
+                      </span>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          {/* Step 4: Target & Evaluation Overrides */}
           <div className="grid grid-cols-3 gap-3 pt-1 border-t">
             <div>
               <Label className="text-xs">Allocated Target</Label>

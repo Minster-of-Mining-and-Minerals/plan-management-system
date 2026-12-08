@@ -157,7 +157,9 @@ export interface ShortTermKpiAssignment {
   short_term_kpi_id: string;
   government_structure_id: string;
   internal_structure_id?: string | null;
+  internal_structure_ids?: string[];
   assigned_user_id?: string | null;
+  assigned_user_ids?: string[];
   assignee_label?: string | null;
   allocated_target?: number | null;
   evaluation_mode_override?: ShortTermEvaluationMode | null;

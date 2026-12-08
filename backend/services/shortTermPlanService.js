@@ -49,15 +49,33 @@ async function resolveActorShortTermScope(currentUser) {
   return { isSuperAdmin: false, actorStructureId, visibleStructureIds };
 }
 
+function getAssignmentDeptIds(assignment) {
+  const list = Array.isArray(assignment?.internal_structure_ids)
+    ? assignment.internal_structure_ids.filter(Boolean)
+    : [];
+  if (list.length > 0) return [...new Set(list)];
+  return assignment?.internal_structure_id ? [assignment.internal_structure_id] : [];
+}
+
+function getAssignmentUserIds(assignment) {
+  const list = Array.isArray(assignment?.assigned_user_ids)
+    ? assignment.assigned_user_ids.filter(Boolean)
+    : [];
+  if (list.length > 0) return [...new Set(list)];
+  return assignment?.assigned_user_id ? [assignment.assigned_user_id] : [];
+}
+
 function assignmentMatchesScope(assignment, targetSectorIds, currentUser) {
   if (targetSectorIds === null) return true;
   if (assignment.government_structure_id && targetSectorIds.has(assignment.government_structure_id)) {
     return true;
   }
-  if (currentUser?.internal_structure_id && assignment.internal_structure_id === currentUser.internal_structure_id) {
+  const deptIds = getAssignmentDeptIds(assignment);
+  if (currentUser?.internal_structure_id && deptIds.includes(currentUser.internal_structure_id)) {
     return true;
   }
-  if (currentUser?.user_id && assignment.assigned_user_id === currentUser.user_id) {
+  const userIds = getAssignmentUserIds(assignment);
+  if (currentUser?.user_id && userIds.includes(currentUser.user_id)) {
     return true;
   }
   return false;
@@ -100,13 +118,15 @@ function resolveActorViewCapabilities(currentUser, requestedScope = null) {
 
 function assignmentMatchesUserOwn(assignment, currentUser) {
   if (!currentUser) return false;
-  if (assignment.assigned_user_id) {
-    return assignment.assigned_user_id === currentUser.user_id;
+  const userIds = getAssignmentUserIds(assignment);
+  if (userIds.length > 0) {
+    return userIds.includes(currentUser.user_id);
   }
-  if (assignment.internal_structure_id) {
+  const deptIds = getAssignmentDeptIds(assignment);
+  if (deptIds.length > 0) {
     return Boolean(
       currentUser.internal_structure_id &&
-        assignment.internal_structure_id === currentUser.internal_structure_id
+        deptIds.includes(currentUser.internal_structure_id)
     );
   }
   if (assignment.government_structure_id) {
@@ -167,23 +187,25 @@ function resolveAssignmentReportingAccess(assignment, currentUser) {
     }
   }
 
-  if (assignment.assigned_user_id) {
-    if (currentUser.user_id === assignment.assigned_user_id) {
+  const assignedUserIds = getAssignmentUserIds(assignment);
+  if (assignedUserIds.length > 0) {
+    if (assignedUserIds.includes(currentUser.user_id)) {
       return { can_report: true, access_reason: null };
     }
     return {
       can_report: false,
-      access_reason: "Restricted: only the specifically assigned user can report on this KPI.",
+      access_reason: "Restricted: only the specifically assigned user(s) can report on this KPI.",
     };
   }
 
-  if (assignment.internal_structure_id) {
-    if (currentUser.internal_structure_id === assignment.internal_structure_id) {
+  const assignedDeptIds = getAssignmentDeptIds(assignment);
+  if (assignedDeptIds.length > 0) {
+    if (currentUser.internal_structure_id && assignedDeptIds.includes(currentUser.internal_structure_id)) {
       return { can_report: true, access_reason: null };
     }
     return {
       can_report: false,
-      access_reason: "Restricted: only users in the assigned department can report on this KPI.",
+      access_reason: "Restricted: only users in the assigned department(s) can report on this KPI.",
     };
   }
 
@@ -803,16 +825,20 @@ class ShortTermPlanService {
       order_index: data.order_index !== undefined ? Number(data.order_index) : existingCount + 1,
     });
 
-    // Optional cascaded assignment at KPI creation level (Sector -> Dept -> User)
-    const targetSectorId = data.government_structure_id || (data.assigned_user_id || data.internal_structure_id ? plan.government_structure_id : null);
-    if (targetSectorId || data.internal_structure_id || data.assigned_user_id) {
+    // Optional cascaded assignment at KPI creation level (Sector -> Dept(s) -> User(s))
+    const hasDeptInput = Boolean(data.internal_structure_id || (Array.isArray(data.internal_structure_ids) && data.internal_structure_ids.length));
+    const hasUserInput = Boolean(data.assigned_user_id || (Array.isArray(data.assigned_user_ids) && data.assigned_user_ids.length));
+    const targetSectorId = data.government_structure_id || (hasUserInput || hasDeptInput ? plan.government_structure_id : null);
+    if (targetSectorId || hasDeptInput || hasUserInput) {
       try {
         await this.assignKpi(
           kpi.short_term_kpi_id,
           {
             government_structure_id: targetSectorId || plan.government_structure_id,
             internal_structure_id: data.internal_structure_id || null,
+            internal_structure_ids: Array.isArray(data.internal_structure_ids) ? data.internal_structure_ids : undefined,
             assigned_user_id: data.assigned_user_id || null,
+            assigned_user_ids: Array.isArray(data.assigned_user_ids) ? data.assigned_user_ids : undefined,
             planned_target: data.total_target !== undefined && data.total_target !== "" ? Number(data.total_target) : null,
           },
           userId
@@ -863,20 +889,35 @@ class ShortTermPlanService {
       }
     }
 
-    let internalStructureId = payload.internal_structure_id || null;
-    const assignedUserId = payload.assigned_user_id || null;
-    if (!internalStructureId && assignedUserId) {
-      const targetUser = await User.findByPk(assignedUserId, { attributes: ["user_id", "internal_structure_id"] });
-      if (targetUser?.internal_structure_id) {
-        internalStructureId = targetUser.internal_structure_id;
-      }
+    let deptIds = Array.isArray(payload.internal_structure_ids)
+      ? [...new Set(payload.internal_structure_ids.filter(Boolean))]
+      : payload.internal_structure_id
+      ? [payload.internal_structure_id]
+      : [];
+    const userIds = Array.isArray(payload.assigned_user_ids)
+      ? [...new Set(payload.assigned_user_ids.filter(Boolean))]
+      : payload.assigned_user_id
+      ? [payload.assigned_user_id]
+      : [];
+
+    if (deptIds.length === 0 && userIds.length > 0) {
+      const targetUsers = await User.findAll({
+        where: { user_id: userIds },
+        attributes: ["user_id", "internal_structure_id"],
+      });
+      deptIds = [...new Set(targetUsers.map((u) => u.internal_structure_id).filter(Boolean))];
     }
+
+    const internalStructureId = deptIds[0] || null;
+    const assignedUserId = userIds[0] || null;
 
     return ShortTermKpiAssignment.create({
       short_term_kpi_id: kpiId,
       government_structure_id: sectorId,
       internal_structure_id: internalStructureId,
+      internal_structure_ids: deptIds,
       assigned_user_id: assignedUserId,
+      assigned_user_ids: userIds,
       assignee_label: payload.assignee_label || null,
       allocated_target:
         payload.allocated_target !== undefined && payload.allocated_target !== ""
@@ -1116,8 +1157,26 @@ class ShortTermPlanService {
     if (data.government_structure_id !== undefined && data.government_structure_id) {
       assignment.government_structure_id = data.government_structure_id;
     }
-    if (data.internal_structure_id !== undefined) assignment.internal_structure_id = data.internal_structure_id || null;
-    if (data.assigned_user_id !== undefined) assignment.assigned_user_id = data.assigned_user_id || null;
+    if (data.internal_structure_ids !== undefined) {
+      const deptIds = Array.isArray(data.internal_structure_ids)
+        ? [...new Set(data.internal_structure_ids.filter(Boolean))]
+        : [];
+      assignment.internal_structure_ids = deptIds;
+      assignment.internal_structure_id = deptIds[0] || null;
+    } else if (data.internal_structure_id !== undefined) {
+      assignment.internal_structure_id = data.internal_structure_id || null;
+      assignment.internal_structure_ids = data.internal_structure_id ? [data.internal_structure_id] : [];
+    }
+    if (data.assigned_user_ids !== undefined) {
+      const userIds = Array.isArray(data.assigned_user_ids)
+        ? [...new Set(data.assigned_user_ids.filter(Boolean))]
+        : [];
+      assignment.assigned_user_ids = userIds;
+      assignment.assigned_user_id = userIds[0] || null;
+    } else if (data.assigned_user_id !== undefined) {
+      assignment.assigned_user_id = data.assigned_user_id || null;
+      assignment.assigned_user_ids = data.assigned_user_id ? [data.assigned_user_id] : [];
+    }
     if (data.assignee_label !== undefined) assignment.assignee_label = data.assignee_label || null;
     if (data.allocated_target !== undefined) {
       assignment.allocated_target =
