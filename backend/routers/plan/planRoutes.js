@@ -212,6 +212,11 @@ const planReadAccess = checkAnyPermission([
     { resource: "PLAN", action: "VIEW_ASSIGNED_REVIEW" },
 ]);
 
+const planDashboardReadAccess = checkAnyPermission([
+    { resource: "DASHBOARD", action: "VIEW" },
+    { resource: "PLANS", action: "READ" },
+]);
+
 const targetReallocationReadAccess = checkAnyPermission([
     { resource: "PLANS", action: "READ" },
     { resource: "PLAN", action: "REQUEST_TARGET_REALLOCATION" },
@@ -261,25 +266,25 @@ router.post(
 router.get("/versions", checkPermission("PLANS", "READ"), validateGetPlanVersionsQuery, getPlanVersions);
 router.get(
     "/execution-dashboard/summary",
-    checkPermission("PLANS", "READ"),
+    planDashboardReadAccess,
     validateGetPlanExecutionDashboardQuery,
     getExecutionDashboardSummary
 );
 router.get(
     "/execution-dashboard/progress-tree",
-    checkPermission("PLANS", "READ"),
+    planDashboardReadAccess,
     validateGetPlanExecutionDashboardQuery,
     getExecutionDashboardProgressTree
 );
 router.get(
     "/execution-dashboard/department-user",
-    checkPermission("PLANS", "READ"),
+    planDashboardReadAccess,
     validateGetPlanExecutionDashboardQuery,
     getExecutionDashboardDepartmentUser
 );
 router.get(
     "/execution-dashboard",
-    checkPermission("PLANS", "READ"),
+    planDashboardReadAccess,
     validateGetPlanExecutionDashboardQuery,
     getExecutionDashboard
 );

@@ -1,12 +1,13 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { Search, ListTree, X, Check, Loader2, Building, Calendar } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { useGetPlanVersionsQuery } from "@/redux/api/planApi";
+import { usePermissions } from "@/hooks/usePermissions";
 import type { PlanDashboardFiltersState } from "../hooks/usePlanDashboardFilters";
 
 interface PlanSearchSelectorProps {
@@ -16,6 +17,8 @@ interface PlanSearchSelectorProps {
 
 export function PlanSearchSelector({ state, onPrimary = false }: PlanSearchSelectorProps) {
   const { filters, updateFilter, data } = state;
+  const { can } = usePermissions();
+  const canReadPlans = can("PLANS:READ");
   const [searchTerm, setSearchTerm] = useState(filters.planSearch || "");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [isOpen, setIsOpen] = useState(false);
@@ -30,9 +33,9 @@ export function PlanSearchSelector({ state, onPrimary = false }: PlanSearchSelec
     return () => clearTimeout(timer);
   }, [searchTerm, updateFilter]);
 
-  // Query actual plan versions matching search term
+  // Query actual plan versions matching search term when user has PLANS:READ
   const {
-    data: searchResults = [],
+    data: remoteSearchResults = [],
     isLoading: isSearching,
   } = useGetPlanVersionsQuery(
     {
@@ -40,8 +43,35 @@ export function PlanSearchSelector({ state, onPrimary = false }: PlanSearchSelec
       version_kind: "master",
       view: "summary",
     },
-    { skip: !isOpen && !debouncedSearch }
+    { skip: !canReadPlans || (!isOpen && !debouncedSearch) }
   );
+
+  // Fallback for DASHBOARD:VIEW-only users: filter plans already returned by the execution dashboard overview
+  const searchResults = useMemo(() => {
+    if (canReadPlans) return remoteSearchResults;
+    const term = debouncedSearch.trim().toLowerCase();
+    return data.plans
+      .filter((plan) => {
+        if (!term) return true;
+        return (
+          plan.draft_name?.toLowerCase().includes(term) ||
+          plan.government_structure_name?.toLowerCase().includes(term) ||
+          plan.government_structure_code?.toLowerCase().includes(term) ||
+          `${plan.start_year}-${plan.end_year}`.includes(term)
+        );
+      })
+      .map((plan) => ({
+        plan_version_id: plan.plan_version_id,
+        draft_name: plan.draft_name,
+        start_year: plan.start_year,
+        end_year: plan.end_year,
+        status: plan.status,
+        process_started_at: plan.process_started_at,
+        governmentStructure: plan.government_structure_name
+          ? { name: plan.government_structure_name }
+          : undefined,
+      }));
+  }, [canReadPlans, remoteSearchResults, data.plans, debouncedSearch]);
 
   // Close dropdown on outside click
   useEffect(() => {
