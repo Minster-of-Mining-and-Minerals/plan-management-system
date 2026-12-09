@@ -187,11 +187,15 @@ export function ShortTermKpiDetailModal({ kpi, planId, onClose }: ShortTermKpiDe
       }).unwrap()) as { approval?: { status?: string } } | undefined;
       if (result?.approval?.status === "pending_approval") {
         toast.success(`Report for ${selectedDivision.period_label} sent for approval`, {
-          description: "It will count in progress and dashboards once an approver approves it.",
+          description: "It will count in progress and dashboards once approved and validated.",
+        });
+      } else if (result?.approval?.status === "pending_validation") {
+        toast.success(`Report for ${selectedDivision.period_label} sent for validation`, {
+          description: "It will count in progress and dashboards once a validator validates it.",
         });
       } else {
         toast.success(`Report submitted for ${selectedDivision.period_label}`, {
-          description: "No approver in your department hierarchy, so it counts straight away.",
+          description: "No approver or validator in the hierarchy, so it counts straight away.",
         });
       }
       setSelectedDivision(null);
@@ -518,6 +522,12 @@ export function ShortTermKpiDetailModal({ kpi, planId, onClose }: ShortTermKpiDe
                         <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
                           Waiting for approval. It doesn&apos;t count in progress or dashboards yet. Submitting again
                           replaces it and restarts the approval.
+                        </div>
+                      )}
+                      {selectedDivision.report?.review_status === "pending_validation" && (
+                        <div className="rounded-md border border-indigo-200 bg-indigo-50 p-3 text-xs text-indigo-900">
+                          Waiting for final validation. It doesn&apos;t count in progress or dashboards yet. Submitting
+                          again replaces it and restarts the review process.
                         </div>
                       )}
 

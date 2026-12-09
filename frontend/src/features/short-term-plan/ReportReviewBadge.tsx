@@ -4,12 +4,23 @@ import { CheckCircle2, Clock, XCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /** Review state of a short-term report. Legacy "submitted" rows count as approved. */
-export type ShortTermReviewStatus = "pending_approval" | "approved" | "rejected" | "submitted" | string;
+export type ShortTermReviewStatus =
+  | "pending_approval"
+  | "pending_validation"
+  | "approved"
+  | "rejected"
+  | "submitted"
+  | string;
 
 const STYLES: Record<string, { label: string; className: string; Icon: typeof Clock }> = {
   pending_approval: {
     label: "Pending approval",
     className: "border-amber-300 bg-amber-50 text-amber-800",
+    Icon: Clock,
+  },
+  pending_validation: {
+    label: "Pending validation",
+    className: "border-indigo-300 bg-indigo-50 text-indigo-800",
     Icon: Clock,
   },
   approved: {

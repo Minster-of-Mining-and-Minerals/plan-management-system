@@ -13,12 +13,23 @@ const READ_PERMS = [
   { resource: "short_term_plan", action: "assign" },
   { resource: "short_term_plan", action: "report" },
   { resource: "short_term_plan", action: "approve" },
+  { resource: "short_term_plan", action: "validate" },
   { resource: "short_term_plan", action: "manage" },
-  { resource: "short_term_plan", action: "approve" },
 ];
 
 const APPROVE_PERMS = [
   { resource: "short_term_plan", action: "approve" },
+  { resource: "short_term_plan", action: "manage" },
+];
+
+const VALIDATE_PERMS = [
+  { resource: "short_term_plan", action: "validate" },
+  { resource: "short_term_plan", action: "manage" },
+];
+
+const REVIEW_QUEUE_PERMS = [
+  { resource: "short_term_plan", action: "approve" },
+  { resource: "short_term_plan", action: "validate" },
   { resource: "short_term_plan", action: "manage" },
 ];
 
@@ -31,10 +42,11 @@ router.put("/configurations/:configurationId", checkPermission("short_term_plan"
 router.get("/analytics", checkAnyPermission(READ_PERMS), shortTermPlanController.getDashboardAnalytics);
 router.get("/kpis/:kpiId", checkAnyPermission(READ_PERMS), shortTermPlanController.getKpiDetail);
 router.post("/", checkPermission("short_term_plan", "create"), shortTermPlanController.createPlan);
-// Approval gate (must be declared before "/:planId")
-router.get("/approvals", checkAnyPermission(APPROVE_PERMS), shortTermPlanController.listApprovals);
+// Approval & validation gate (must be declared before "/:planId")
+router.get("/approvals", checkAnyPermission(REVIEW_QUEUE_PERMS), shortTermPlanController.listApprovals);
 router.post("/reports/:reportId/approve", checkAnyPermission(APPROVE_PERMS), shortTermPlanController.approveReport);
-router.post("/reports/:reportId/reject", checkAnyPermission(APPROVE_PERMS), shortTermPlanController.rejectReport);
+router.post("/reports/:reportId/validate", checkAnyPermission(VALIDATE_PERMS), shortTermPlanController.validateReport);
+router.post("/reports/:reportId/reject", checkAnyPermission(REVIEW_QUEUE_PERMS), shortTermPlanController.rejectReport);
 router.get("/reports/:reportId/history", checkAnyPermission(READ_PERMS), shortTermPlanController.getReportHistory);
 
 router.get("/:planId", checkAnyPermission(READ_PERMS), shortTermPlanController.getPlanDetail);

@@ -26,6 +26,7 @@ import {
   useApproveShortTermReportMutation,
   useGetShortTermApprovalsQuery,
   useRejectShortTermReportMutation,
+  useValidateShortTermReportMutation,
 } from "@/redux/api/shortTermPlanApi";
 import type { ShortTermApprovalItem } from "@/redux/types/shortTermPlan";
 import Loading01 from "@/features/template/component/Loading/Loading01";
@@ -50,12 +51,13 @@ export function ShortTermApprovalsView() {
   const [tab, setTab] = useState<StatusTab>("pending_approval");
   const { data, isLoading, isFetching, isError, refetch } = useGetShortTermApprovalsQuery({ status: tab });
   const [approve, { isLoading: isApproving }] = useApproveShortTermReportMutation();
+  const [validate, { isLoading: isValidating }] = useValidateShortTermReportMutation();
   const [reject, { isLoading: isRejecting }] = useRejectShortTermReportMutation();
 
-  const [dialog, setDialog] = useState<{ mode: "approve" | "reject"; report: ShortTermApprovalItem } | null>(null);
+  const [dialog, setDialog] = useState<{ mode: "approve" | "validate" | "reject"; report: ShortTermApprovalItem } | null>(null);
   const [comment, setComment] = useState("");
 
-  const openDialog = (mode: "approve" | "reject", report: ShortTermApprovalItem) => {
+  const openDialog = (mode: "approve" | "validate" | "reject", report: ShortTermApprovalItem) => {
     setComment("");
     setDialog({ mode, report });
   };
@@ -70,7 +72,10 @@ export function ShortTermApprovalsView() {
     try {
       if (mode === "approve") {
         await approve({ reportId: report.report_id, comment: comment.trim() || undefined }).unwrap();
-        toast.success("Report approved", { description: "It now counts in progress and dashboards." });
+        toast.success("Report approved", { description: "Moved to the next review/validation stage." });
+      } else if (mode === "validate") {
+        await validate({ reportId: report.report_id, comment: comment.trim() || undefined }).unwrap();
+        toast.success("Report validated", { description: "It now counts in progress and dashboards." });
       } else {
         await reject({ reportId: report.report_id, comment: comment.trim() }).unwrap();
         toast.success("Report returned to the reporter");
@@ -100,22 +105,22 @@ export function ShortTermApprovalsView() {
           </Link>
           <h1 className="flex items-center gap-2 text-2xl font-bold text-foreground">
             <ClipboardCheck className="h-6 w-6 text-primary" aria-hidden="true" />
-            Report approvals
+            Report approvals &amp; validation
           </h1>
           <p className="max-w-2xl text-sm text-muted-foreground">
-            Reports from your department and the departments below it wait here. They count in progress,
-            dashboards and the parent structure only after you approve them.
+            Reports awaiting department approval or final sector validation wait here. They count in progress,
+            dashboards and roll-ups only after final approval and validation.
           </p>
         </div>
       </div>
 
-      {data && !data.can_approve ? (
+      {data && !data.can_approve && !data.can_validate ? (
         <div className="rounded-2xl border border-border/70 bg-card p-10 text-center shadow-2xs">
           <Inbox className="mx-auto h-8 w-8 text-muted-foreground/60" aria-hidden="true" />
-          <p className="mt-3 font-medium text-foreground">You are not an approver</p>
+          <p className="mt-3 font-medium text-foreground">You are not an approver or validator</p>
           <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">
-            Approving short-term reports needs the &ldquo;Short-term plan: approve&rdquo; permission and a department
-            assignment. Ask your administrator if you should have it.
+            Reviewing short-term reports needs &ldquo;Short-term plan: approve&rdquo; (with a department assignment) or
+            &ldquo;Short-term plan: validate&rdquo;. Ask your administrator if you should have it.
           </p>
         </div>
       ) : (
@@ -262,6 +267,8 @@ export function ShortTermApprovalsView() {
                                   ? "Layer Approved"
                                   : rev.action === "approved"
                                   ? "Final Approved"
+                                  : rev.action === "validated"
+                                  ? "Validated"
                                   : rev.action === "rejected"
                                   ? "Rejected"
                                   : rev.action === "auto_approved"
@@ -286,15 +293,22 @@ export function ShortTermApprovalsView() {
                       <span className="text-xs text-muted-foreground">
                         Submitted by <span className="font-medium text-foreground">{r.submittedByUser?.full_name || "—"}</span> on{" "}
                         {formatDate(r.submitted_at)}
-                        {r.reviewedByUser && r.review_status !== "pending_approval" && (
+                        {r.reviewedByUser && r.review_status !== "pending_approval" && r.review_status !== "pending_validation" && (
                           <>
                             {" "}· {r.review_status === "approved" ? "approved" : "returned"} by{" "}
                             <span className="font-medium text-foreground">{r.reviewedByUser.full_name}</span> on{" "}
                             {formatDate(r.reviewed_at)}
                           </>
                         )}
+                        {r.validatedByUser && r.review_status === "approved" && (
+                          <>
+                            {" "}· validated by{" "}
+                            <span className="font-medium text-foreground">{r.validatedByUser.full_name}</span> on{" "}
+                            {formatDate(r.validated_at)}
+                          </>
+                        )}
                       </span>
-                      {r.review_status === "pending_approval" && (
+                      {(r.review_status === "pending_approval" || r.review_status === "pending_validation") && (
                         <div className="flex gap-2">
                           <Button
                             type="button"
@@ -305,14 +319,27 @@ export function ShortTermApprovalsView() {
                             <XCircle className="h-4 w-4" aria-hidden="true" />
                             Return
                           </Button>
-                          <Button
-                            type="button"
-                            className="h-10 gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700"
-                            onClick={() => openDialog("approve", r)}
-                          >
-                            <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                            Approve
-                          </Button>
+                          {r.review_status === "pending_validation" ? (
+                            <Button
+                              type="button"
+                              className="h-10 gap-1.5 bg-indigo-600 text-white hover:bg-indigo-700"
+                              onClick={() => openDialog("validate", r)}
+                            >
+                              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                              {(r.reviews || []).some((rev) => rev.action === "approved_layer")
+                                ? "Validate"
+                                : "Approve & Validate"}
+                            </Button>
+                          ) : (
+                            <Button
+                              type="button"
+                              className="h-10 gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700"
+                              onClick={() => openDialog("approve", r)}
+                            >
+                              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                              Approve
+                            </Button>
+                          )}
                         </div>
                       )}
                     </div>
@@ -327,12 +354,20 @@ export function ShortTermApprovalsView() {
       <Dialog open={Boolean(dialog)} onOpenChange={(open) => !open && setDialog(null)}>
         <DialogContent className="sm:max-w-[480px]">
           <DialogHeader>
-            <DialogTitle>{dialog?.mode === "approve" ? "Approve report" : "Return report"}</DialogTitle>
+            <DialogTitle>
+              {dialog?.mode === "validate"
+                ? "Validate report"
+                : dialog?.mode === "approve"
+                ? "Approve report"
+                : "Return report"}
+            </DialogTitle>
             <DialogDescription>
               {dialog?.report.kpi?.title} · {dialog?.report.period_label}
               <br />
-              {dialog?.mode === "approve"
-                ? "Once approved, it counts in progress, dashboards and the parent structure."
+              {dialog?.mode === "validate"
+                ? "Once validated, it counts in progress, dashboards and roll-ups."
+                : dialog?.mode === "approve"
+                ? "Approves this layer and forwards it to the next approval or validation stage."
                 : "The reporter is notified and can correct and resubmit it."}
             </DialogDescription>
           </DialogHeader>
@@ -355,14 +390,20 @@ export function ShortTermApprovalsView() {
             <Button
               type="button"
               onClick={submitDecision}
-              disabled={isApproving || isRejecting}
+              disabled={isApproving || isValidating || isRejecting}
               className={
-                dialog?.mode === "approve"
+                dialog?.mode === "validate"
+                  ? "bg-indigo-600 text-white hover:bg-indigo-700"
+                  : dialog?.mode === "approve"
                   ? "bg-emerald-600 text-white hover:bg-emerald-700"
                   : "bg-rose-600 text-white hover:bg-rose-700"
               }
             >
-              {dialog?.mode === "approve" ? "Approve" : "Return to reporter"}
+              {dialog?.mode === "validate"
+                ? "Validate"
+                : dialog?.mode === "approve"
+                ? "Approve"
+                : "Return to reporter"}
             </Button>
           </DialogFooter>
         </DialogContent>

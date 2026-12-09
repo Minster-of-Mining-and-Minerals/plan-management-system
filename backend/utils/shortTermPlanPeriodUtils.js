@@ -233,7 +233,9 @@ function summarizeAssignmentProgress(kpi, assignment, divisions, reports = [], w
     const report = reportsByLabel.get(String(div.period_label).trim().toLowerCase()) || null;
     const lockInfo = computeDivisionLockStatus(div, todayGc, windowConfig);
 
-    if (report && report.review_status === "pending_approval") pendingApprovalCount += 1;
+    if (report && (report.review_status === "pending_approval" || report.review_status === "pending_validation")) {
+      pendingApprovalCount += 1;
+    }
     if (report && report.review_status === "rejected") rejectedCount += 1;
 
     if (report && isReportCountable(report)) {

@@ -95,7 +95,8 @@ export function ShortTermPlanView() {
   const canEditKpi = check({ anyPermissions: ["SHORT_TERM_PLAN:EDIT", "SHORT_TERM_PLAN:MANAGE"] });
   const canAssignKpi = check({ anyPermissions: ["SHORT_TERM_PLAN:ASSIGN", "SHORT_TERM_PLAN:MANAGE"] });
   const canDeleteKpi = check({ anyPermissions: ["SHORT_TERM_PLAN:DELETE", "SHORT_TERM_PLAN:MANAGE"] });
-  const canApproveReports = check({ anyPermissions: ["SHORT_TERM_PLAN:APPROVE"] }) || isSuperAdmin;
+  const canApproveReports =
+    check({ anyPermissions: ["SHORT_TERM_PLAN:APPROVE", "SHORT_TERM_PLAN:VALIDATE"] }) || isSuperAdmin;
   const { data: approvalsData } = useGetShortTermApprovalsQuery(
     { status: "pending_approval" },
     { skip: !canApproveReports }
@@ -537,7 +538,7 @@ export function ShortTermPlanView() {
     ...(canApproveReports
       ? [
           {
-            label: pendingApprovals > 0 ? `For Approval (${pendingApprovals})` : "For Approval",
+            label: pendingApprovals > 0 ? `For Approval & Validation (${pendingApprovals})` : "For Approval & Validation",
             icon: <ClipboardCheck className="h-4 w-4" />,
             variant: (kpiViewScope === "approvals" ? "default" : "outline") as "default" | "outline",
             size: "default" as const,
@@ -901,7 +902,7 @@ export function ShortTermPlanView() {
     ...(canApproveReports
       ? [
           {
-            label: pendingApprovals > 0 ? `Approvals (${pendingApprovals})` : "Approvals",
+            label: pendingApprovals > 0 ? `Approvals & Validation (${pendingApprovals})` : "Approvals & Validation",
             icon: <ClipboardCheck className="h-4 w-4" />,
             variant: "outline" as const,
             onClick: () => router.push("/short-term-plan/approvals"),

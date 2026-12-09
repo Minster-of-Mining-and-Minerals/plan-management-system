@@ -136,14 +136,18 @@ export interface ShortTermApprovalItem {
   } | null;
   submittedByUser?: { user_id: string; full_name: string; email: string } | null;
   reviewedByUser?: { user_id: string; full_name: string } | null;
+  validatedByUser?: { user_id: string; full_name: string } | null;
+  validated_by?: string | null;
+  validated_at?: string | null;
   approverDepartment?: { internal_structure_id: string; name: string } | null;
   reviews?: ShortTermReportReview[];
 }
 
 export interface ShortTermApprovalsResponse {
   can_approve: boolean;
+  can_validate?: boolean;
   reports: ShortTermApprovalItem[];
-  counts: { pending_approval: number };
+  counts: { pending_approval: number; pending_validation?: number };
 }
 
 export interface ShortTermMonthlyGroup {

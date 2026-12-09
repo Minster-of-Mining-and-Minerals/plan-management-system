@@ -102,6 +102,7 @@ export const ROUTE_PERMISSION_RULES: RoutePermissionRule[] = [
       "SHORT_TERM_PLAN:VIEW_OWN",
       "SHORT_TERM_PLAN:REPORT",
       "SHORT_TERM_PLAN:APPROVE",
+      "SHORT_TERM_PLAN:VALIDATE",
       "SHORT_TERM_PLAN:CREATE",
       "SHORT_TERM_PLAN:EDIT",
       "SHORT_TERM_PLAN:ASSIGN",
@@ -112,6 +113,7 @@ export const ROUTE_PERMISSION_RULES: RoutePermissionRule[] = [
     pattern: "/short-term-plan/approvals",
     anyPermissions: [
       "SHORT_TERM_PLAN:APPROVE",
+      "SHORT_TERM_PLAN:VALIDATE",
       "SHORT_TERM_PLAN:MANAGE",
     ],
   },
@@ -125,6 +127,7 @@ export const ROUTE_PERMISSION_RULES: RoutePermissionRule[] = [
       "SHORT_TERM_PLAN:ASSIGN",
       "SHORT_TERM_PLAN:REPORT",
       "SHORT_TERM_PLAN:APPROVE",
+      "SHORT_TERM_PLAN:VALIDATE",
       "SHORT_TERM_PLAN:MANAGE",
     ],
   },

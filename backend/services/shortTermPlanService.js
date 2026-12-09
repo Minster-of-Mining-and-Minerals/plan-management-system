@@ -99,15 +99,17 @@ function resolveActorViewCapabilities(currentUser, requestedScope = null) {
     perms.has("short_term_plan:view_own") ||
     perms.has("short_term_plan:view");
   const hasApprove = hasManage || perms.has("short_term_plan:approve");
+  const hasValidate = hasManage || perms.has("short_term_plan:validate");
+  const hasReviewAccess = hasApprove || hasValidate;
   const canReportPerm = hasManage || perms.has("short_term_plan:report");
 
   const normalizedReq = String(requestedScope || "").trim().toLowerCase();
-  let effectiveViewScope = hasViewAll ? "all" : hasViewOwn ? "mine" : hasApprove ? "approvals" : "mine";
+  let effectiveViewScope = hasViewAll ? "all" : hasViewOwn ? "mine" : hasReviewAccess ? "approvals" : "mine";
   if (normalizedReq === "mine" && hasViewOwn) {
     effectiveViewScope = "mine";
   } else if (normalizedReq === "all" && hasViewAll) {
     effectiveViewScope = "all";
-  } else if (normalizedReq === "approvals" && hasApprove) {
+  } else if (normalizedReq === "approvals" && hasReviewAccess) {
     effectiveViewScope = "approvals";
   }
 
@@ -116,16 +118,23 @@ function resolveActorViewCapabilities(currentUser, requestedScope = null) {
     hasViewAll,
     hasViewOwn,
     hasApprove,
+    hasValidate,
     canReportPerm,
     effectiveViewScope,
   };
 }
 
-function assignmentMatchesApprovalScope(assignment, subtreeDeptIds, currentUser, isSuperAdmin) {
+function assignmentMatchesApprovalScope(assignment, subtreeDeptIds, currentUser, isSuperAdmin, viewCaps = {}) {
   if (isSuperAdmin) return true;
+  if (viewCaps?.hasValidate) {
+    const hasPendingValidation = (assignment.reports || []).some(
+      (r) => r.review_status === "pending_validation" || r.validated_by === currentUser?.user_id
+    );
+    if (hasPendingValidation) return true;
+  }
   if (!currentUser?.internal_structure_id) return false;
   const deptIds = getAssignmentDeptIds(assignment);
-  if (deptIds.some((dId) => subtreeDeptIds.has(dId))) {
+  if (deptIds.some((dId) => subtreeDeptIds?.has(dId))) {
     return true;
   }
   const hasGateReport = (assignment.reports || []).some(
@@ -284,7 +293,7 @@ class ShortTermPlanService {
             .map((k) => ({
               ...k,
               assignments: (k.assignments || []).filter((a) =>
-                assignmentMatchesApprovalScope(a, approvalSubtreeIds, currentUser, scope.isSuperAdmin)
+                assignmentMatchesApprovalScope(a, approvalSubtreeIds, currentUser, scope.isSuperAdmin, viewCaps)
               ),
             }))
             .filter((k) => k.assignments.length > 0);
@@ -650,7 +659,7 @@ class ShortTermPlanService {
         const assignments = (kpi.assignments || [])
           .filter((a) => {
             if (viewCaps.effectiveViewScope === "approvals") {
-              if (!assignmentMatchesApprovalScope(a, approvalSubtreeIds, currentUser, scope.isSuperAdmin)) {
+              if (!assignmentMatchesApprovalScope(a, approvalSubtreeIds, currentUser, scope.isSuperAdmin, viewCaps)) {
                 return false;
               }
             } else if (viewCaps.effectiveViewScope === "mine") {
@@ -685,7 +694,7 @@ class ShortTermPlanService {
           : isOwnerSector || kpi.assignments.length > 0
       );
 
-    if (!isOwnerSector && !viewCaps.hasViewAll && !viewCaps.hasApprove && item.kpis.length === 0) {
+    if (!isOwnerSector && !viewCaps.hasViewAll && !viewCaps.hasApprove && !viewCaps.hasValidate && item.kpis.length === 0) {
       throw Object.assign(
         new Error("Access denied: this short-term plan has no KPIs assigned to your sector."),
         { status: 403 }
@@ -734,7 +743,7 @@ class ShortTermPlanService {
     const scope = await resolveActorShortTermScope(currentUser);
     const viewCaps = resolveActorViewCapabilities(currentUser);
     const approvalSubtreeIds =
-      !viewCaps.hasViewAll && viewCaps.hasApprove && !scope.isSuperAdmin
+      !viewCaps.hasViewAll && (viewCaps.hasApprove || viewCaps.hasValidate) && !scope.isSuperAdmin
         ? await collectDepartmentSubtreeIds(currentUser?.internal_structure_id)
         : null;
     const item = kpi.toJSON();
@@ -749,7 +758,7 @@ class ShortTermPlanService {
     item.assignments = (item.assignments || [])
       .filter((a) => {
         if (!viewCaps.hasViewAll) {
-          if (viewCaps.hasApprove && assignmentMatchesApprovalScope(a, approvalSubtreeIds, currentUser, scope.isSuperAdmin)) {
+          if ((viewCaps.hasApprove || viewCaps.hasValidate) && assignmentMatchesApprovalScope(a, approvalSubtreeIds, currentUser, scope.isSuperAdmin, viewCaps)) {
             return true;
           }
           if (viewCaps.hasViewOwn) {

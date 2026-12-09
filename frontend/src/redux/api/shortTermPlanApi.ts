@@ -300,6 +300,14 @@ export const shortTermPlanApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: ["ShortTermPlan"],
     }),
+    validateShortTermReport: builder.mutation<unknown, { reportId: string; comment?: string }>({
+      query: ({ reportId, comment }) => ({
+        url: `/short-term-plans/reports/${reportId}/validate`,
+        method: "POST",
+        body: { comment },
+      }),
+      invalidatesTags: ["ShortTermPlan"],
+    }),
     rejectShortTermReport: builder.mutation<unknown, { reportId: string; comment: string }>({
       query: ({ reportId, comment }) => ({
         url: `/short-term-plans/reports/${reportId}/reject`,
@@ -369,5 +377,6 @@ export const {
   useSubmitShortTermReportMutation,
   useGetShortTermApprovalsQuery,
   useApproveShortTermReportMutation,
+  useValidateShortTermReportMutation,
   useRejectShortTermReportMutation,
 } = shortTermPlanApi;

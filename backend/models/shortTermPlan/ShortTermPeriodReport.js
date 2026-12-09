@@ -22,6 +22,10 @@ module.exports = (sequelize, DataTypes) => {
         foreignKey: "reviewed_by",
         as: "reviewedByUser",
       });
+      ShortTermPeriodReport.belongsTo(models.User, {
+        foreignKey: "validated_by",
+        as: "validatedByUser",
+      });
       // The department whose approvers must approve this report (null = no approver in the chain).
       ShortTermPeriodReport.belongsTo(models.InternalStructure, {
         foreignKey: "approver_structure_id",
@@ -59,10 +63,12 @@ module.exports = (sequelize, DataTypes) => {
       evidence_attachments: { type: DataTypes.JSONB, allowNull: false, defaultValue: [] },
       submitted_by: { type: DataTypes.UUID, allowNull: true },
       submitted_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
-      // pending_approval | approved | rejected — only approved reports count in progress and dashboards.
+      // pending_approval | pending_validation | approved | rejected — only approved reports count in progress and dashboards.
       review_status: { type: DataTypes.STRING(30), allowNull: false, defaultValue: "pending_approval" },
       reviewed_by: { type: DataTypes.UUID, allowNull: true },
       reviewed_at: { type: DataTypes.DATE, allowNull: true },
+      validated_by: { type: DataTypes.UUID, allowNull: true },
+      validated_at: { type: DataTypes.DATE, allowNull: true },
       review_comment: { type: DataTypes.TEXT, allowNull: true },
       approver_structure_id: { type: DataTypes.UUID, allowNull: true },
     },

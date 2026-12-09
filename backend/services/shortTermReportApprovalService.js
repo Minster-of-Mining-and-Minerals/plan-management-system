@@ -32,9 +32,11 @@ const { isSuperAdminActor } = require("../utils/structureScopeUtils");
 const { sendNotification } = require("../utils/notification");
 
 const APPROVE_KEY = "short_term_plan:approve";
+const VALIDATE_KEY = "short_term_plan:validate";
 
 const REVIEW_STATUS = Object.freeze({
   PENDING: "pending_approval",
+  PENDING_VALIDATION: "pending_validation",
   APPROVED: "approved",
   REJECTED: "rejected",
 });
@@ -43,6 +45,10 @@ const { isReportCountable } = require("../utils/shortTermPlanPeriodUtils");
 
 function userCanApprovePermission(user) {
   return userHasPermission(user, APPROVE_KEY);
+}
+
+function userCanValidatePermission(user) {
+  return userHasPermission(user, VALIDATE_KEY);
 }
 
 /**
@@ -81,6 +87,69 @@ async function loadDepartmentApprovers(departmentId, transaction = null) {
     transaction
   );
   return enriched.filter(userCanApprovePermission);
+}
+
+/**
+ * Resolve the sector (government_structure_id) a report belongs to.
+ */
+async function resolveSectorIdForReport(assignment, submitter, kpi = null, transaction = null) {
+  if (assignment?.government_structure_id) return assignment.government_structure_id;
+  if (assignment?.internal_structure_id) {
+    const dept = await InternalStructure.findByPk(assignment.internal_structure_id, {
+      attributes: ["government_structure_id"],
+      transaction,
+    });
+    if (dept?.government_structure_id) return dept.government_structure_id;
+  }
+  if (kpi?.plan?.government_structure_id) return kpi.plan.government_structure_id;
+  if (kpi?.short_term_plan_id) {
+    const plan = await ShortTermPlan.findByPk(kpi.short_term_plan_id, {
+      attributes: ["government_structure_id"],
+      transaction,
+    });
+    if (plan?.government_structure_id) return plan.government_structure_id;
+  }
+  if (submitter?.government_structure_id) return submitter.government_structure_id;
+  if (submitter?.internal_structure_id) {
+    const dept = await InternalStructure.findByPk(submitter.internal_structure_id, {
+      attributes: ["government_structure_id"],
+      transaction,
+    });
+    if (dept?.government_structure_id) return dept.government_structure_id;
+  }
+  return null;
+}
+
+/**
+ * Active users in a sector (at any department depth or branch, or sector-level)
+ * who hold the `short_term_plan:validate` permission.
+ */
+async function loadSectorValidators(sectorId, transaction = null) {
+  if (!sectorId) return [];
+  const sectorDepts = await InternalStructure.findAll({
+    where: { government_structure_id: sectorId },
+    attributes: ["internal_structure_id"],
+    transaction,
+  });
+  const deptIds = sectorDepts.map((d) => d.internal_structure_id).filter(Boolean);
+  const orConditions = [{ government_structure_id: sectorId }];
+  if (deptIds.length > 0) {
+    orConditions.push({ internal_structure_id: { [Op.in]: deptIds } });
+  }
+  const members = await User.findAll({
+    where: {
+      is_active: true,
+      [Op.or]: orConditions,
+    },
+    attributes: ["user_id"],
+    transaction,
+  });
+  if (!members.length) return [];
+  const enriched = await loadUsersWithEffectivePermissions(
+    members.map((m) => m.user_id),
+    transaction
+  );
+  return enriched.filter(userCanValidatePermission);
 }
 
 async function collectDepartmentSubtreeIds(rootDeptId, transaction = null) {
@@ -131,13 +200,14 @@ async function resolveApprovalGate(departmentId, transaction = null) {
   return null;
 }
 
-async function recordReview(report, action, actorId, comment = null, transaction = null) {
+async function recordReview(report, action, actorId, comment = null, transaction = null, structureIdOverride = undefined) {
   return ShortTermReportReview.create(
     {
       report_id: report.report_id,
       action,
       actor_id: actorId || null,
-      approver_structure_id: report.approver_structure_id || null,
+      approver_structure_id:
+        structureIdOverride !== undefined ? structureIdOverride : report.approver_structure_id || null,
       comment: comment || null,
       created_at: new Date(),
     },
@@ -151,7 +221,9 @@ function approvalsLink() {
 
 /**
  * Called after a report is created or updated. Routes it through the gate:
- * pending for the gate's approvers, or approved automatically when there is none.
+ * pending for the gate's approvers, pending validation if no approver exists
+ * in the hierarchy but a sector validator exists, or approved automatically
+ * when neither exists.
  */
 async function applyGateOnSubmit({ report, assignment, kpi, submitter, io = null, transaction = null }) {
   const reporterDeptId = await resolveReporterDepartmentId(assignment, submitter, transaction);
@@ -159,17 +231,61 @@ async function applyGateOnSubmit({ report, assignment, kpi, submitter, io = null
   const actorId = submitter?.user_id || null;
 
   if (!gate) {
+    const sectorId = await resolveSectorIdForReport(assignment, submitter, kpi, transaction);
+    const validators = sectorId ? await loadSectorValidators(sectorId, transaction) : [];
+
+    if (validators.length > 0) {
+      await report.update(
+        {
+          review_status: REVIEW_STATUS.PENDING_VALIDATION,
+          approver_structure_id: null,
+          reviewed_by: null,
+          reviewed_at: null,
+          validated_by: null,
+          validated_at: null,
+          review_comment: null,
+        },
+        { transaction }
+      );
+      await recordReview(report, "submitted", actorId, null, transaction, null);
+
+      try {
+        await sendNotification(
+          validators.map((u) => ({ user_id: u.user_id })),
+          {
+            category: "plans",
+            notification_type: "short_term_report_submitted",
+            title: "Short-term report awaiting validation",
+            message: `${submitter?.full_name || "A reporter"} submitted "${kpi?.title || "a KPI"}" for ${report.period_label}. Review, approve and validate or return.`,
+            related_entity_type: "short_term_period_report",
+            related_entity_id: report.report_id,
+            link_path: approvalsLink(),
+            icon_variant: "clipboard-check",
+            priority: "normal",
+            metadata: { report_id: report.report_id, short_term_kpi_id: report.short_term_kpi_id },
+          },
+          io
+        );
+      } catch (err) {
+        console.error("Short-term validation notification failed:", err.message);
+      }
+
+      return { status: REVIEW_STATUS.PENDING_VALIDATION, gate: null, validator_count: validators.length };
+    }
+
     await report.update(
       {
         review_status: REVIEW_STATUS.APPROVED,
         approver_structure_id: null,
         reviewed_by: null,
         reviewed_at: new Date(),
+        validated_by: null,
+        validated_at: null,
         review_comment: null,
       },
       { transaction }
     );
-    await recordReview(report, "auto_approved", actorId, "No approver in the department hierarchy.", transaction);
+    await recordReview(report, "auto_approved", actorId, "No approver or validator in the hierarchy.", transaction);
     return { status: REVIEW_STATUS.APPROVED, gate: null };
   }
 
@@ -179,6 +295,8 @@ async function applyGateOnSubmit({ report, assignment, kpi, submitter, io = null
       approver_structure_id: gate.departmentId,
       reviewed_by: null,
       reviewed_at: null,
+      validated_by: null,
+      validated_at: null,
       review_comment: null,
     },
     { transaction }
@@ -216,11 +334,38 @@ function canUserReviewReport(user, report, req = null) {
   return Boolean(report.approver_structure_id) && user.internal_structure_id === report.approver_structure_id;
 }
 
+/** Super Admin, or a validator in the report's sector (at any department depth/branch). */
+async function canUserValidateReport(user, report, req = null) {
+  if (req ? isSuperAdminActor(req) : isSuperAdminActor({ user })) return true;
+  if (!userCanValidatePermission(user)) return false;
+  const reportSectorId = await resolveSectorIdForReport(report.assignment, report.submittedByUser, report.kpi);
+  if (!reportSectorId) return true;
+  const userSectorId = user.government_structure_id || null;
+  if (userSectorId && userSectorId === reportSectorId) return true;
+  if (user.internal_structure_id) {
+    const dept = await InternalStructure.findByPk(user.internal_structure_id, {
+      attributes: ["government_structure_id"],
+    });
+    if (dept?.government_structure_id === reportSectorId) return true;
+  }
+  return false;
+}
+
 async function loadReportForReview(reportId) {
   const report = await ShortTermPeriodReport.findByPk(reportId, {
     include: [
-      { model: ShortTermKpi, as: "kpi", attributes: ["short_term_kpi_id", "title", "code", "unit"] },
-      { model: User, as: "submittedByUser", attributes: ["user_id", "full_name", "email"] },
+      {
+        model: ShortTermKpi,
+        as: "kpi",
+        attributes: ["short_term_kpi_id", "title", "code", "unit", "short_term_plan_id"],
+        include: [{ model: ShortTermPlan, as: "plan", attributes: ["short_term_plan_id", "government_structure_id"] }],
+      },
+      {
+        model: ShortTermKpiAssignment,
+        as: "assignment",
+        attributes: ["assignment_id", "government_structure_id", "internal_structure_id"],
+      },
+      { model: User, as: "submittedByUser", attributes: ["user_id", "full_name", "email", "government_structure_id", "internal_structure_id"] },
     ],
   });
   if (!report) throw Object.assign(new Error("Report not found"), { status: 404 });
@@ -229,6 +374,52 @@ async function loadReportForReview(reportId) {
 
 async function reviewReport(reportId, decision, { user, req = null, comment = null, io = null }) {
   const report = await loadReportForReview(reportId);
+  const trimmed = comment ? String(comment).trim() : "";
+
+  if (report.review_status === REVIEW_STATUS.PENDING_VALIDATION) {
+    if (decision !== REVIEW_STATUS.REJECTED) {
+      throw Object.assign(new Error("This report is awaiting validation."), { status: 409 });
+    }
+    if (!(await canUserValidateReport(user, report, req))) {
+      throw Object.assign(new Error("You are not authorized to validate or return this report."), { status: 403 });
+    }
+    if (!trimmed) {
+      throw Object.assign(new Error("A comment is required when rejecting a report."), { status: 400 });
+    }
+    await recordReview(report, "rejected", user.user_id, trimmed, null, user.internal_structure_id || null);
+    await report.update({
+      review_status: REVIEW_STATUS.REJECTED,
+      reviewed_by: user.user_id,
+      reviewed_at: new Date(),
+      validated_by: null,
+      validated_at: null,
+      review_comment: trimmed,
+    });
+
+    if (report.submitted_by) {
+      try {
+        await sendNotification(
+          [{ user_id: report.submitted_by }],
+          {
+            category: "plans",
+            notification_type: "short_term_report_rejected",
+            title: "Short-term report returned",
+            message: `Your report on "${report.kpi?.title || "a KPI"}" for ${report.period_label} was returned during validation: ${trimmed}`,
+            related_entity_type: "short_term_period_report",
+            related_entity_id: report.report_id,
+            link_path: `/short-term-plan/kpis/${report.short_term_kpi_id}`,
+            icon_variant: "alert-circle",
+            priority: "high",
+            metadata: { report_id: report.report_id, short_term_kpi_id: report.short_term_kpi_id },
+          },
+          io
+        );
+      } catch (err) {
+        console.error("Short-term validation rejection notification failed:", err.message);
+      }
+    }
+    return report;
+  }
 
   if (report.review_status !== REVIEW_STATUS.PENDING) {
     throw Object.assign(new Error("Only reports awaiting approval can be reviewed."), { status: 409 });
@@ -237,7 +428,6 @@ async function reviewReport(reportId, decision, { user, req = null, comment = nu
     throw Object.assign(new Error("You are not an approver for this report's department."), { status: 403 });
   }
   const currentGateId = report.approver_structure_id || null;
-  const trimmed = comment ? String(comment).trim() : "";
   if (decision === REVIEW_STATUS.REJECTED && !trimmed) {
     throw Object.assign(new Error("A comment is required when rejecting a report."), { status: 400 });
   }
@@ -270,7 +460,7 @@ async function reviewReport(reportId, decision, { user, req = null, comment = nu
             category: "plans",
             notification_type: "short_term_report_submitted",
             title: "Short-term report awaiting next-level approval",
-            message: `${user.full_name || "A department approver"} (${currentGateDept?.name || "Lower layer"}) approved "${report.kpi?.title || "a KPI"}" for ${report.period_label}. Please review for final approval.`,
+            message: `${user.full_name || "A department approver"} (${currentGateDept?.name || "Lower layer"}) approved "${report.kpi?.title || "a KPI"}" for ${report.period_label}. Please review for next-level approval.`,
             related_entity_type: "short_term_period_report",
             related_entity_id: report.report_id,
             link_path: approvalsLink(),
@@ -282,6 +472,43 @@ async function reviewReport(reportId, decision, { user, req = null, comment = nu
         );
       } catch (err) {
         console.error("Short-term next-layer notification failed:", err.message);
+      }
+
+      return report;
+    }
+
+    // Top approval layer approved — check if sector validators exist for final validation
+    const sectorId = await resolveSectorIdForReport(report.assignment, report.submittedByUser, report.kpi);
+    const validators = sectorId ? await loadSectorValidators(sectorId) : [];
+    if (validators.length > 0) {
+      await recordReview(report, "approved_layer", user.user_id, trimmed || null);
+      await report.update({
+        review_status: REVIEW_STATUS.PENDING_VALIDATION,
+        approver_structure_id: null,
+        reviewed_by: user.user_id,
+        reviewed_at: new Date(),
+        review_comment: trimmed || null,
+      });
+
+      try {
+        await sendNotification(
+          validators.map((u) => ({ user_id: u.user_id })),
+          {
+            category: "plans",
+            notification_type: "short_term_report_submitted",
+            title: "Short-term report awaiting final validation",
+            message: `${user.full_name || "A department approver"} approved "${report.kpi?.title || "a KPI"}" for ${report.period_label}. Please validate to finalize.`,
+            related_entity_type: "short_term_period_report",
+            related_entity_id: report.report_id,
+            link_path: approvalsLink(),
+            icon_variant: "clipboard-check",
+            priority: "normal",
+            metadata: { report_id: report.report_id, short_term_kpi_id: report.short_term_kpi_id },
+          },
+          io
+        );
+      } catch (err) {
+        console.error("Short-term validation notification failed:", err.message);
       }
 
       return report;
@@ -331,23 +558,140 @@ async function reviewReport(reportId, decision, { user, req = null, comment = nu
 }
 
 /**
- * Reports for the current user to review (or already reviewed by their gate).
- * status: pending_approval (default) | approved | rejected | all
+ * Validate a report currently in `pending_validation`.
+ * Sets review_status to `approved` (countable), records `validated_by` and `validated_at`,
+ * and logs a `validated` review entry.
+ */
+async function validateReport(reportId, { user, req = null, comment = null, io = null }) {
+  const report = await loadReportForReview(reportId);
+
+  if (report.review_status !== REVIEW_STATUS.PENDING_VALIDATION) {
+    throw Object.assign(new Error("Only reports awaiting validation can be validated."), { status: 409 });
+  }
+  if (!(await canUserValidateReport(user, report, req))) {
+    throw Object.assign(new Error("You are not authorized to validate this report."), { status: 403 });
+  }
+
+  const trimmed = comment ? String(comment).trim() : "";
+  const now = new Date();
+
+  await recordReview(report, "validated", user.user_id, trimmed || null, null, user.internal_structure_id || null);
+  await report.update({
+    review_status: REVIEW_STATUS.APPROVED,
+    validated_by: user.user_id,
+    validated_at: now,
+    reviewed_by: report.reviewed_by || user.user_id,
+    reviewed_at: report.reviewed_at || now,
+    review_comment: trimmed || report.review_comment || null,
+  });
+
+  if (report.submitted_by) {
+    try {
+      await sendNotification(
+        [{ user_id: report.submitted_by }],
+        {
+          category: "plans",
+          notification_type: "short_term_report_approved",
+          title: "Short-term report validated",
+          message: `Your report on "${report.kpi?.title || "a KPI"}" for ${report.period_label} was validated and now counts in dashboards.`,
+          related_entity_type: "short_term_period_report",
+          related_entity_id: report.report_id,
+          link_path: `/short-term-plan/kpis/${report.short_term_kpi_id}`,
+          icon_variant: "check-circle",
+          priority: "normal",
+          metadata: { report_id: report.report_id, short_term_kpi_id: report.short_term_kpi_id },
+        },
+        io
+      );
+    } catch (err) {
+      console.error("Short-term validation notification failed:", err.message);
+    }
+  }
+
+  return report;
+}
+
+/**
+ * Reports for the current user to review/validate (or already reviewed/validated).
+ * status: pending_approval (default, includes pending_validation for validators) | approved | rejected | all
  */
 async function listApprovals(user, req, filters = {}) {
   const superAdmin = isSuperAdminActor(req);
   const isApprover = userCanApprovePermission(user);
-  if (!superAdmin && (!isApprover || !user.internal_structure_id)) {
-    return { can_approve: false, reports: [], counts: { pending_approval: 0 } };
+  const isValidator = userCanValidatePermission(user);
+  if (!superAdmin && !isApprover && !isValidator) {
+    return {
+      can_approve: false,
+      can_validate: false,
+      reports: [],
+      counts: { pending_approval: 0, pending_validation: 0 },
+    };
+  }
+
+  let userSectorId = user?.government_structure_id || null;
+  if (!superAdmin && !userSectorId && user?.internal_structure_id) {
+    const dept = await InternalStructure.findByPk(user.internal_structure_id, {
+      attributes: ["government_structure_id"],
+    });
+    userSectorId = dept?.government_structure_id || null;
   }
 
   const status = filters.status || REVIEW_STATUS.PENDING;
   const where = {};
-  if (status !== "all") where.review_status = status;
-  if (!superAdmin) where.approver_structure_id = user.internal_structure_id;
-  else where.approver_structure_id = { [Op.ne]: null };
 
-  const reports = await ShortTermPeriodReport.findAll({
+  if (status === REVIEW_STATUS.PENDING || status === REVIEW_STATUS.PENDING_VALIDATION) {
+    const orClauses = [];
+    if (status === REVIEW_STATUS.PENDING) {
+      if (superAdmin) {
+        orClauses.push({ review_status: REVIEW_STATUS.PENDING, approver_structure_id: { [Op.ne]: null } });
+      } else if (isApprover && user?.internal_structure_id) {
+        orClauses.push({ review_status: REVIEW_STATUS.PENDING, approver_structure_id: user.internal_structure_id });
+      }
+    }
+    if (superAdmin || isValidator) {
+      orClauses.push({ review_status: REVIEW_STATUS.PENDING_VALIDATION });
+    }
+    if (orClauses.length === 0) {
+      return {
+        can_approve: superAdmin || (isApprover && Boolean(user?.internal_structure_id)),
+        can_validate: superAdmin || isValidator,
+        reports: [],
+        counts: { pending_approval: 0, pending_validation: 0 },
+      };
+    }
+    where[Op.or] = orClauses;
+  } else {
+    if (status !== "all") where.review_status = status;
+    if (!superAdmin) {
+      const scopeClauses = [];
+      if (isApprover && user?.internal_structure_id) {
+        scopeClauses.push({ approver_structure_id: user.internal_structure_id });
+      }
+      if (isValidator && userSectorId) {
+        scopeClauses.push({ validated_by: user.user_id });
+        scopeClauses.push({ reviewed_by: user.user_id });
+        scopeClauses.push({ "$kpi.plan.government_structure_id$": userSectorId });
+        scopeClauses.push({ "$assignment.government_structure_id$": userSectorId });
+      }
+      if (scopeClauses.length === 0) {
+        return {
+          can_approve: false,
+          can_validate: isValidator,
+          reports: [],
+          counts: { pending_approval: 0, pending_validation: 0 },
+        };
+      }
+      where[Op.or] = scopeClauses;
+    } else {
+      where[Op.or] = [
+        { approver_structure_id: { [Op.ne]: null } },
+        { validated_by: { [Op.ne]: null } },
+        { review_status: REVIEW_STATUS.PENDING_VALIDATION },
+      ];
+    }
+  }
+
+  const rawReports = await ShortTermPeriodReport.findAll({
     where,
     order: [["submitted_at", "ASC"]],
     limit: 500,
@@ -356,19 +700,20 @@ async function listApprovals(user, req, filters = {}) {
         model: ShortTermKpi,
         as: "kpi",
         attributes: ["short_term_kpi_id", "title", "code", "unit", "short_term_plan_id"],
-        include: [{ model: ShortTermPlan, as: "plan", attributes: ["short_term_plan_id", "title"] }],
+        include: [{ model: ShortTermPlan, as: "plan", attributes: ["short_term_plan_id", "title", "government_structure_id"] }],
       },
       {
         model: ShortTermKpiAssignment,
         as: "assignment",
         attributes: ["assignment_id", "assignee_label", "internal_structure_id", "government_structure_id"],
         include: [
-          { model: InternalStructure, as: "department", attributes: ["internal_structure_id", "name"] },
+          { model: InternalStructure, as: "department", attributes: ["internal_structure_id", "name", "government_structure_id"] },
           { model: GovernmentStructure, as: "sector", attributes: ["government_structure_id", "name"] },
         ],
       },
-      { model: User, as: "submittedByUser", attributes: ["user_id", "full_name", "email"] },
+      { model: User, as: "submittedByUser", attributes: ["user_id", "full_name", "email", "government_structure_id"] },
       { model: User, as: "reviewedByUser", attributes: ["user_id", "full_name"] },
+      { model: User, as: "validatedByUser", attributes: ["user_id", "full_name"] },
       { model: InternalStructure, as: "approverDepartment", attributes: ["internal_structure_id", "name"] },
       {
         model: ShortTermReportReview,
@@ -383,12 +728,72 @@ async function listApprovals(user, req, filters = {}) {
     ],
   });
 
-  const pendingWhere = { review_status: REVIEW_STATUS.PENDING };
-  if (!superAdmin) pendingWhere.approver_structure_id = user.internal_structure_id;
-  else pendingWhere.approver_structure_id = { [Op.ne]: null };
-  const pendingCount = await ShortTermPeriodReport.count({ where: pendingWhere });
+  // For non-super-admin validators, scope pending_validation rows to their own sector
+  const reports = rawReports.filter((r) => {
+    if (superAdmin) return true;
+    if (r.review_status !== REVIEW_STATUS.PENDING_VALIDATION) return true;
+    const reportSectorId =
+      r.assignment?.government_structure_id ||
+      r.assignment?.department?.government_structure_id ||
+      r.kpi?.plan?.government_structure_id ||
+      r.submittedByUser?.government_structure_id ||
+      null;
+    return !userSectorId || !reportSectorId || reportSectorId === userSectorId;
+  });
 
-  return { can_approve: true, reports, counts: { pending_approval: pendingCount } };
+  let pendingApprovalCount = 0;
+  if (superAdmin) {
+    pendingApprovalCount = await ShortTermPeriodReport.count({
+      where: { review_status: REVIEW_STATUS.PENDING, approver_structure_id: { [Op.ne]: null } },
+    });
+  } else if (isApprover && user?.internal_structure_id) {
+    pendingApprovalCount = await ShortTermPeriodReport.count({
+      where: { review_status: REVIEW_STATUS.PENDING, approver_structure_id: user.internal_structure_id },
+    });
+  }
+
+  let pendingValidationCount = 0;
+  if (superAdmin || isValidator) {
+    const pvRows = await ShortTermPeriodReport.findAll({
+      where: { review_status: REVIEW_STATUS.PENDING_VALIDATION },
+      attributes: ["report_id"],
+      include: [
+        {
+          model: ShortTermKpi,
+          as: "kpi",
+          attributes: ["short_term_kpi_id"],
+          include: [{ model: ShortTermPlan, as: "plan", attributes: ["government_structure_id"] }],
+        },
+        {
+          model: ShortTermKpiAssignment,
+          as: "assignment",
+          attributes: ["assignment_id", "government_structure_id"],
+          include: [{ model: InternalStructure, as: "department", attributes: ["government_structure_id"] }],
+        },
+        { model: User, as: "submittedByUser", attributes: ["user_id", "government_structure_id"] },
+      ],
+    });
+    pendingValidationCount = pvRows.filter((r) => {
+      if (superAdmin) return true;
+      const reportSectorId =
+        r.assignment?.government_structure_id ||
+        r.assignment?.department?.government_structure_id ||
+        r.kpi?.plan?.government_structure_id ||
+        r.submittedByUser?.government_structure_id ||
+        null;
+      return !userSectorId || !reportSectorId || reportSectorId === userSectorId;
+    }).length;
+  }
+
+  return {
+    can_approve: superAdmin || (isApprover && Boolean(user?.internal_structure_id)),
+    can_validate: superAdmin || isValidator,
+    reports,
+    counts: {
+      pending_approval: pendingApprovalCount + pendingValidationCount,
+      pending_validation: pendingValidationCount,
+    },
+  };
 }
 
 async function getReportHistory(reportId) {
@@ -404,14 +809,19 @@ async function getReportHistory(reportId) {
 
 module.exports = {
   APPROVE_KEY,
+  VALIDATE_KEY,
   REVIEW_STATUS,
   isReportCountable,
   collectDepartmentSubtreeIds,
   resolveApprovalGate,
   resolveReporterDepartmentId,
+  resolveSectorIdForReport,
+  loadSectorValidators,
   applyGateOnSubmit,
   reviewReport,
+  validateReport,
   listApprovals,
   getReportHistory,
   canUserReviewReport,
+  canUserValidateReport,
 };

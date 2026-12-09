@@ -85,6 +85,18 @@ async function approveReport(req, res) {
   }
 }
 
+async function validateReport(req, res) {
+  try {
+    const data = await shortTermReportApproval.validateReport(
+      req.params.reportId,
+      { user: req.user, req, comment: req.body?.comment, io: getIo(req) }
+    );
+    return res.status(200).json({ success: true, data });
+  } catch (err) {
+    return res.status(err.status || 500).json({ success: false, message: err.message });
+  }
+}
+
 async function rejectReport(req, res) {
   try {
     const data = await shortTermReportApproval.reviewReport(
@@ -222,6 +234,7 @@ module.exports = {
   submitPeriodReport,
   listApprovals,
   approveReport,
+  validateReport,
   rejectReport,
   getReportHistory,
   getDashboardAnalytics,
