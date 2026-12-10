@@ -128,7 +128,7 @@ export function FederalReportMonitoringView() {
         <div className="text-right">
           <Button asChild variant="ghost" size="sm" className="h-8 px-2.5 text-xs">
             <Link
-              href={`/purchasing-centers/${row.original.purchasing_center_id}/reports/daily?date=${businessDate}`}
+              href={`/admin/gold-operations/reports/${row.original.purchasing_center_id}?date=${businessDate}`}
             >
               View Report <ChevronRight className="h-3.5 w-3.5 ml-1" />
             </Link>

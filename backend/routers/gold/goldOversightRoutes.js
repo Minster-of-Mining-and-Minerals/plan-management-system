@@ -32,6 +32,19 @@ router.get(
   oversightController.getFederalOversightDashboard
 );
 
+// Private federal oversight: center daily report + company production variance analytics
+router.get(
+  "/oversight/center-report-analytics",
+  checkAnyPermission([
+    { resource: "gold_oversight", action: "read" },
+    { resource: "gold_oversight", action: "manage" },
+    { resource: "gold_reports", action: "read" },
+    { resource: "gold_reports", action: "manage" },
+    { resource: "purchasing_centers", action: "read" },
+  ]),
+  oversightController.getCenterReportAnalytics
+);
+
 // Live International Gold Market Benchmarks & Central Bank Premiums
 router.get(
   "/market-benchmarks",

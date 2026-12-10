@@ -168,6 +168,10 @@ export const ROUTE_PERMISSION_RULES: RoutePermissionRule[] = [
     anyPermissions: ["GOLD_PURCHASES:READ", "GOLD_PURCHASES:MANAGE", "GOLD_OVERSIGHT:READ", "GOLD_OVERSIGHT:MANAGE"],
   },
   {
+    pattern: "/admin/gold-operations/reports/[centerId]",
+    anyPermissions: ["GOLD_REPORTS:READ", "GOLD_REPORTS:MANAGE", "GOLD_OVERSIGHT:READ", "GOLD_OVERSIGHT:MANAGE"],
+  },
+  {
     pattern: "/admin/gold-operations/reports",
     anyPermissions: ["GOLD_REPORTS:READ", "GOLD_REPORTS:MANAGE", "GOLD_OVERSIGHT:READ", "GOLD_OVERSIGHT:MANAGE"],
   },

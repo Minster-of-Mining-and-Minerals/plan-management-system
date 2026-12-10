@@ -10,6 +10,11 @@ const {
   GoldPriceConfiguration,
   Company,
   AsmMiner,
+  CompanyProductionReport,
+  CompanyProductionTarget,
+  CompanyLicense,
+  ProductionItem,
+  User,
 } = require("../models");
 const { getTodayBusinessDate } = require("./goldPurchaseService");
 
@@ -801,8 +806,319 @@ async function getGoldMarketBenchmarks(query = {}) {
   };
 }
 
+/**
+ * Federal oversight analytics for a specific purchasing center & business date (or date range),
+ * including Company Production Variance (Company Reported Production vs. Gold Sold at Center)
+ * and detailed Company Production Reporting.
+ */
+async function getCenterReportAnalytics(centerId, query = {}, actor = null) {
+  if (actor?.is_purchasing_center && centerId !== actor.purchasing_center_id) {
+    const error = new Error("Access denied: cannot view analytics for a different purchasing center.");
+    error.status = 403;
+    throw error;
+  }
+
+  const center = await PurchasingCenter.findByPk(centerId, {
+    attributes: ["purchasing_center_id", "name", "code", "description", "is_active"],
+  });
+  if (!center) {
+    const error = new Error("Purchasing center not found.");
+    error.status = 404;
+    throw error;
+  }
+
+  const today = getTodayBusinessDate();
+  const businessDate = query.business_date || today;
+  const dateFrom = query.date_from || businessDate;
+  const dateTo = query.date_to || businessDate;
+
+  const purchaseWhere = {
+    purchasing_center_id: centerId,
+    business_date: dateFrom === dateTo ? dateFrom : { [Op.between]: [dateFrom, dateTo] },
+  };
+
+  const [purchases, dailyReports] = await Promise.all([
+    GoldPurchase.findAll({
+      where: purchaseWhere,
+      include: [
+        {
+          model: GoldMeasurementUnit,
+          as: "measurementUnit",
+          attributes: ["unit_id", "name", "code", "symbol"],
+        },
+        {
+          model: Company,
+          as: "companySeller",
+          attributes: ["company_id", "name", "code"],
+        },
+        {
+          model: AsmMiner,
+          as: "asmSeller",
+          attributes: ["asm_id", "full_name", "national_id_number", "mining_license_number"],
+        },
+        {
+          model: User,
+          as: "createdBy",
+          attributes: ["user_id", "full_name", "email"],
+        },
+      ],
+      order: [["created_at", "ASC"]],
+    }),
+    GoldDailyReport.findAll({
+      where: {
+        purchasing_center_id: centerId,
+        business_date: dateFrom === dateTo ? dateFrom : { [Op.between]: [dateFrom, dateTo] },
+      },
+      include: [
+        {
+          model: User,
+          as: "submittedBy",
+          attributes: ["user_id", "full_name", "email"],
+        },
+      ],
+      order: [["business_date", "DESC"]],
+    }),
+  ]);
+
+  const completedPurchases = purchases.filter((p) => p.status === "completed");
+  const companyMap = new Map();
+  let totalCanonicalQuantity = 0;
+  let totalAmount = 0;
+  let companyPurchasedQty = 0;
+  let companyPurchaseCount = 0;
+  let asmPurchasedQty = 0;
+  let asmPurchaseCount = 0;
+
+  for (const p of completedPurchases) {
+    const canonical = parseFloat(p.quantity_in_canonical_unit) || 0;
+    const amt = parseFloat(p.total_amount) || 0;
+    totalCanonicalQuantity += canonical;
+    totalAmount += amt;
+
+    if (p.seller_type === "company") {
+      companyPurchasedQty += canonical;
+      companyPurchaseCount += 1;
+      const cid = p.company_id || p.seller_name_snapshot || "unknown";
+      if (!companyMap.has(cid)) {
+        companyMap.set(cid, {
+          company_id: p.company_id || null,
+          company_name: p.companySeller?.name || p.seller_name_snapshot || "Corporate Seller",
+          company_code: p.companySeller?.code || "COMP",
+          sold_to_center_qty: 0,
+          purchase_count: 0,
+          total_amount: 0,
+        });
+      }
+      const entry = companyMap.get(cid);
+      entry.sold_to_center_qty = parseFloat((entry.sold_to_center_qty + canonical).toFixed(4));
+      entry.purchase_count += 1;
+      entry.total_amount = parseFloat((entry.total_amount + amt).toFixed(2));
+    } else {
+      asmPurchasedQty += canonical;
+      asmPurchaseCount += 1;
+    }
+  }
+
+  const companyIds = [...companyMap.values()].map((c) => c.company_id).filter(Boolean);
+
+  // Fetch Company Production Reports for involved companies in the date window
+  // (or if no company purchases exist yet on that date, still check reports on that date)
+  const prodReportWhere = {
+    report_date: dateFrom === dateTo ? dateFrom : { [Op.between]: [dateFrom, dateTo] },
+    status: { [Op.ne]: "draft" },
+  };
+  if (companyIds.length > 0) {
+    prodReportWhere.company_id = { [Op.in]: companyIds };
+  }
+
+  const productionReports = await CompanyProductionReport.findAll({
+    where: prodReportWhere,
+    include: [
+      { model: Company, as: "company", attributes: ["company_id", "name", "code"] },
+      { model: CompanyLicense, as: "license", attributes: ["license_id", "license_number", "license_name"] },
+      { model: ProductionItem, as: "productionItem", attributes: ["production_item_id", "name", "code"] },
+      { model: GoldMeasurementUnit, as: "reportedUnit", attributes: ["unit_id", "name", "code", "symbol"] },
+      {
+        model: CompanyProductionTarget,
+        as: "targetPeriod",
+        attributes: ["target_id", "target_quantity", "target_quantity_base", "period_label"],
+      },
+      { model: User, as: "submittedByUser", attributes: ["user_id", "full_name"] },
+      { model: User, as: "reviewedByUser", attributes: ["user_id", "full_name"] },
+    ],
+    order: [["report_date", "DESC"], ["created_at", "DESC"]],
+  });
+
+  // Aggregate production reports per company
+  const prodAggByCompany = new Map();
+  for (const r of productionReports) {
+    const cid = r.company_id;
+    if (!prodAggByCompany.has(cid)) {
+      prodAggByCompany.set(cid, {
+        company_id: cid,
+        company_name: r.company?.name || "Company",
+        company_code: r.company?.code || "",
+        reported_production_qty: 0,
+        target_quantity: 0,
+        report_count: 0,
+        approved_count: 0,
+        latest_status: r.status,
+      });
+    }
+    const agg = prodAggByCompany.get(cid);
+    const normQty = parseFloat(r.normalized_quantity) || 0;
+    const targetQty = parseFloat(r.targetPeriod?.target_quantity_base ?? r.targetPeriod?.target_quantity ?? 0) || 0;
+    agg.reported_production_qty = parseFloat((agg.reported_production_qty + normQty).toFixed(4));
+    if (targetQty > 0 && agg.target_quantity === 0) {
+      agg.target_quantity = parseFloat(targetQty.toFixed(4));
+    }
+    agg.report_count += 1;
+    if (r.status === "approved") agg.approved_count += 1;
+  }
+
+  // Merge company sales & company production reports into Company Variance Summary
+  const allCompanyKeys = new Set([...companyMap.keys(), ...prodAggByCompany.keys()]);
+  const companyVarianceSummary = [];
+  let totalReportedProduction = 0;
+
+  for (const key of allCompanyKeys) {
+    const sale = companyMap.get(key);
+    const prod = prodAggByCompany.get(key);
+    const soldQty = sale?.sold_to_center_qty || 0;
+    const reportedQty = prod?.reported_production_qty || 0;
+    const targetQty = prod?.target_quantity || 0;
+    const varianceQty = parseFloat((reportedQty - soldQty).toFixed(4));
+    const variancePercent =
+      reportedQty > 0
+        ? parseFloat(((varianceQty / reportedQty) * 100).toFixed(1))
+        : soldQty > 0
+        ? -100
+        : 0;
+
+    let varianceStatus = "matched";
+    if (!prod || prod.report_count === 0) {
+      varianceStatus = "no_production_report";
+    } else if (!sale || sale.purchase_count === 0) {
+      varianceStatus = "no_center_sale";
+    } else if (Math.abs(varianceQty) <= 0.01) {
+      varianceStatus = "matched";
+    } else if (varianceQty > 0) {
+      varianceStatus = "surplus_reported";
+    } else {
+      varianceStatus = "oversold_vs_reported";
+    }
+
+    totalReportedProduction = parseFloat((totalReportedProduction + reportedQty).toFixed(4));
+
+    companyVarianceSummary.push({
+      company_id: sale?.company_id || prod?.company_id || null,
+      company_name: sale?.company_name || prod?.company_name || "Unknown Company",
+      company_code: sale?.company_code || prod?.company_code || "",
+      target_quantity: targetQty,
+      reported_production_qty: reportedQty,
+      sold_to_center_qty: soldQty,
+      purchase_count: sale?.purchase_count || 0,
+      total_amount: sale?.total_amount || 0,
+      report_count: prod?.report_count || 0,
+      approved_report_count: prod?.approved_count || 0,
+      production_variance_qty: varianceQty,
+      production_variance_percent: variancePercent,
+      variance_status: varianceStatus,
+    });
+  }
+
+  companyVarianceSummary.sort(
+    (a, b) => Math.abs(b.production_variance_qty) - Math.abs(a.production_variance_qty)
+  );
+
+  const netVarianceQty = parseFloat((totalReportedProduction - companyPurchasedQty).toFixed(4));
+  const netVariancePercent =
+    totalReportedProduction > 0
+      ? parseFloat(((netVarianceQty / totalReportedProduction) * 100).toFixed(1))
+      : companyPurchasedQty > 0
+      ? -100
+      : 0;
+
+  const primaryReport = dailyReports[0] || null;
+  let reportStatus = "no_activity";
+  if (primaryReport && (primaryReport.status === "submitted" || primaryReport.status === "reviewed")) {
+    reportStatus = primaryReport.status;
+  } else if (completedPurchases.length > 0) {
+    reportStatus = "unsubmitted";
+  }
+
+  return {
+    center: center.toJSON(),
+    business_date: businessDate,
+    date_from: dateFrom,
+    date_to: dateTo,
+    report_status: reportStatus,
+    submitted_at: primaryReport?.submitted_at || null,
+    submitted_by: primaryReport?.submittedBy || null,
+    submission_notes: primaryReport?.submission_notes || null,
+    summary: {
+      total_purchases: completedPurchases.length,
+      total_canonical_quantity: parseFloat(totalCanonicalQuantity.toFixed(4)),
+      total_amount: parseFloat(totalAmount.toFixed(2)),
+      company_purchases_count: companyPurchaseCount,
+      company_purchased_qty: parseFloat(companyPurchasedQty.toFixed(4)),
+      asm_purchases_count: asmPurchaseCount,
+      asm_purchased_qty: parseFloat(asmPurchasedQty.toFixed(4)),
+      companies_count: companyVarianceSummary.length,
+      total_reported_production_qty: totalReportedProduction,
+      net_production_variance_qty: netVarianceQty,
+      net_production_variance_percent: netVariancePercent,
+    },
+    company_variance_summary: companyVarianceSummary,
+    company_production_reports: productionReports.map((r) => ({
+      report_id: r.report_id,
+      company_id: r.company_id,
+      company_name: r.company?.name || "Company",
+      company_code: r.company?.code || "",
+      license_number: r.license?.license_number || "—",
+      license_name: r.license?.license_name || "",
+      production_item_name: r.productionItem?.name || "Gold",
+      production_item_code: r.productionItem?.code || "",
+      report_date: r.report_date,
+      period_label: r.period_label || r.reporting_period_key || r.report_date,
+      reporting_frequency: r.reporting_frequency || "daily",
+      quantity_reported: parseFloat(r.quantity_reported) || 0,
+      reported_unit_symbol: r.reportedUnit?.symbol || r.reportedUnit?.code || "g",
+      normalized_quantity: parseFloat(r.normalized_quantity) || 0,
+      target_quantity: r.targetPeriod
+        ? parseFloat(r.targetPeriod.target_quantity_base ?? r.targetPeriod.target_quantity ?? 0)
+        : null,
+      status: r.status,
+      submitted_by_name: r.submittedByUser?.full_name || "—",
+      reviewed_by_name: r.reviewedByUser?.full_name || null,
+      notes: r.notes || null,
+    })),
+    transactions: purchases.map((p) => ({
+      purchase_id: p.purchase_id,
+      business_date: p.business_date,
+      seller_type: p.seller_type,
+      seller_name:
+        p.seller_type === "company"
+          ? p.companySeller?.name || p.seller_name_snapshot
+          : p.asmSeller?.full_name || p.seller_name_snapshot,
+      seller_identifier: p.seller_identifier_snapshot || p.companySeller?.code || p.asmSeller?.mining_license_number || "—",
+      quantity: parseFloat(p.quantity) || 0,
+      unit_code: p.unit_code_snapshot || p.measurementUnit?.symbol || p.measurementUnit?.code || "g",
+      quantity_in_canonical_unit: parseFloat(p.quantity_in_canonical_unit) || 0,
+      unit_price: parseFloat(p.unit_price) || 0,
+      total_amount: parseFloat(p.total_amount) || 0,
+      gold_type: p.gold_type || null,
+      karat: p.karat || null,
+      status: p.status,
+      recorded_by: p.createdBy?.full_name || "—",
+      created_at: p.created_at,
+    })),
+  };
+}
+
 module.exports = {
   getPurchasingCenterDashboard,
   getFederalOversightDashboard,
   getGoldMarketBenchmarks,
+  getCenterReportAnalytics,
 };

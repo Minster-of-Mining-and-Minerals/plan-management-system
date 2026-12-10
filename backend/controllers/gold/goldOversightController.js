@@ -68,8 +68,32 @@ async function getGoldMarketBenchmarks(req, res) {
   }
 }
 
+async function getCenterReportAnalytics(req, res) {
+  try {
+    const centerId = req.query.purchasing_center_id;
+    if (!centerId) {
+      return res.status(400).json({
+        success: false,
+        message: "purchasing_center_id is required.",
+      });
+    }
+    const data = await goldDashboardService.getCenterReportAnalytics(centerId, req.query, req.user);
+    return res.status(200).json({
+      success: true,
+      data,
+    });
+  } catch (error) {
+    console.error("Error loading center report analytics:", error);
+    return res.status(error.status || 500).json({
+      success: false,
+      message: error.message || "Failed to load center report analytics.",
+    });
+  }
+}
+
 module.exports = {
   getPurchasingCenterDashboard,
   getFederalOversightDashboard,
   getGoldMarketBenchmarks,
+  getCenterReportAnalytics,
 };

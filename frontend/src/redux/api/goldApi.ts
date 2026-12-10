@@ -18,6 +18,100 @@ import type {
   CreateGoldPricePayload,
 } from "../types/gold";
 
+export interface CompanyVarianceSummaryItem {
+  company_id: string | null;
+  company_name: string;
+  company_code: string;
+  target_quantity: number;
+  reported_production_qty: number;
+  sold_to_center_qty: number;
+  purchase_count: number;
+  total_amount: number;
+  report_count: number;
+  approved_report_count: number;
+  production_variance_qty: number;
+  production_variance_percent: number;
+  variance_status:
+    | "matched"
+    | "surplus_reported"
+    | "oversold_vs_reported"
+    | "no_production_report"
+    | "no_center_sale";
+}
+
+export interface CompanyProductionReportDetailItem {
+  report_id: string;
+  company_id: string;
+  company_name: string;
+  company_code: string;
+  license_number: string;
+  license_name: string;
+  production_item_name: string;
+  production_item_code: string;
+  report_date: string;
+  period_label: string;
+  reporting_frequency: string;
+  quantity_reported: number;
+  reported_unit_symbol: string;
+  normalized_quantity: number;
+  target_quantity: number | null;
+  status: string;
+  submitted_by_name: string;
+  reviewed_by_name: string | null;
+  notes: string | null;
+}
+
+export interface FederalCenterTransactionItem {
+  purchase_id: string;
+  business_date: string;
+  seller_type: "company" | "asm" | string;
+  seller_name: string;
+  seller_identifier: string;
+  quantity: number;
+  unit_code: string;
+  quantity_in_canonical_unit: number;
+  unit_price: number;
+  total_amount: number;
+  gold_type: string | null;
+  karat: string | null;
+  status: string;
+  recorded_by: string;
+  created_at: string;
+}
+
+export interface FederalCenterReportAnalytics {
+  center: {
+    purchasing_center_id: string;
+    name: string;
+    code: string;
+    description?: string | null;
+    is_active: boolean;
+  };
+  business_date: string;
+  date_from: string;
+  date_to: string;
+  report_status: string;
+  submitted_at: string | null;
+  submitted_by: { user_id: string; full_name: string; email?: string } | null;
+  submission_notes: string | null;
+  summary: {
+    total_purchases: number;
+    total_canonical_quantity: number;
+    total_amount: number;
+    company_purchases_count: number;
+    company_purchased_qty: number;
+    asm_purchases_count: number;
+    asm_purchased_qty: number;
+    companies_count: number;
+    total_reported_production_qty: number;
+    net_production_variance_qty: number;
+    net_production_variance_percent: number;
+  };
+  company_variance_summary: CompanyVarianceSummaryItem[];
+  company_production_reports: CompanyProductionReportDetailItem[];
+  transactions: FederalCenterTransactionItem[];
+}
+
 export const goldApi = baseApi.injectEndpoints({
   overrideExisting: true,
   endpoints: (builder) => ({
@@ -397,6 +491,20 @@ export const goldApi = baseApi.injectEndpoints({
           : [{ type: "GoldReports", id: "LIST" }],
     }),
 
+    getFederalCenterReportAnalytics: builder.query<
+      FederalCenterReportAnalytics,
+      { purchasing_center_id: string; business_date?: string; date_from?: string; date_to?: string }
+    >({
+      query: (params) => ({
+        url: "/gold/oversight/center-report-analytics",
+        params,
+      }),
+      transformResponse: (res: { data: FederalCenterReportAnalytics }) => res.data,
+      providesTags: (_res, _err, arg) => [
+        { type: "GoldOversight", id: `CENTER_${arg.purchasing_center_id}` },
+      ],
+    }),
+
     // ----------------------------------------------------
     // Dashboards & Oversight
     // ----------------------------------------------------
@@ -479,6 +587,7 @@ export const {
   useGetGoldHistoricalReportsQuery,
   useGetGoldCenterDashboardQuery,
   useGetFederalGoldOversightQuery,
+  useGetFederalCenterReportAnalyticsQuery,
   useGetGoldMarketBenchmarksQuery,
   useGetGoldParameterSettingsQuery,
   useUpdateGoldParameterSettingsMutation,
