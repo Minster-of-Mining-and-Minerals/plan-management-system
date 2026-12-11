@@ -14,44 +14,9 @@ const {
 
 router.use(authenticateToken);
 
+// Any authenticated (logged-in) user can upload file attachments
 router.post(
   "/",
-  checkAnyPermission([
-    { resource: "issues", action: "create" },
-    { resource: "issues", action: "read_all" },
-    { resource: "regions", action: "create" },
-    { resource: "regions", action: "update" },
-    { resource: "regions", action: "manage" },
-    { resource: "regional_branding", action: "update" },
-    { resource: "regional_branding", action: "read" },
-    { resource: "regional_branding", action: "manage" },
-    { resource: "company_branding", action: "update" },
-    { resource: "company_branding", action: "read" },
-    { resource: "company_branding", action: "manage" },
-    { resource: "companies", action: "create" },
-    { resource: "companies", action: "update" },
-    { resource: "companies", action: "manage" },
-    { resource: "purchasing_center_branding", action: "update" },
-    { resource: "purchasing_center_branding", action: "read" },
-    { resource: "purchasing_center_branding", action: "manage" },
-    { resource: "purchasing_centers", action: "create" },
-    { resource: "purchasing_centers", action: "update" },
-    { resource: "purchasing_centers", action: "manage" },
-    { resource: "government_structures", action: "create" },
-    { resource: "government_structures", action: "update" },
-    { resource: "branding_settings", action: "read" },
-    { resource: "branding_settings", action: "update" },
-    { resource: "branding_settings", action: "manage" },
-    { resource: "users", action: "update" },
-    { resource: "users", action: "manage" },
-    { resource: "documents", action: "create" },
-    { resource: "documents", action: "update" },
-    { resource: "documents", action: "manage" },
-    { resource: "regional_issues", action: "create" },
-    { resource: "regional_issues", action: "edit" },
-    { resource: "regional_issues", action: "comment" },
-    { resource: "regional_issues", action: "manage" },
-  ]),
   upload.array("files", 10),
   uploadFiles
 );
