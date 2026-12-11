@@ -205,10 +205,26 @@ function isReportCountable(report) {
   return status === "approved" || status === "submitted" || !status;
 }
 
+function resolveReportReviewFlags(report, actorContext = null) {
+  if (!report || !actorContext) {
+    return { can_approve: false, can_validate: false };
+  }
+  const { currentUser, isSuperAdmin, hasApprove, hasValidate } = actorContext;
+  const can_approve =
+    report.review_status === "pending_approval" &&
+    Boolean(hasApprove) &&
+    (Boolean(isSuperAdmin) ||
+      (Boolean(report.approver_structure_id) &&
+        currentUser?.internal_structure_id === report.approver_structure_id));
+  const can_validate =
+    report.review_status === "pending_validation" && Boolean(hasValidate);
+  return { can_approve, can_validate };
+}
+
 /**
  * Compute aggregate achievement and report stats for an assignment across its divisions & submitted reports.
  */
-function summarizeAssignmentProgress(kpi, assignment, divisions, reports = [], windowConfig = null) {
+function summarizeAssignmentProgress(kpi, assignment, divisions, reports = [], windowConfig = null, actorContext = null) {
   const periodTargets = assignment.period_targets || {};
   const reportsByLabel = new Map();
   reports.forEach((r) => {
@@ -263,21 +279,27 @@ function summarizeAssignmentProgress(kpi, assignment, divisions, reports = [], w
       is_locked: lockInfo.is_locked,
       lock_reason: lockInfo.lock_reason,
       report: report
-        ? {
-            report_id: report.report_id,
-            submission_type: report.submission_type,
-            planned_target: report.planned_target,
-            reported_actual: report.reported_actual,
-            achievement_percent: report.achievement_percent,
-            narrative: report.narrative,
-            submitted_at: report.submitted_at,
-            review_status: report.review_status,
-            review_comment: report.review_comment || null,
-            reviewed_at: report.reviewed_at || null,
-            approver_structure_id: report.approver_structure_id || null,
-            counts_in_progress: isReportCountable(report),
-            submittedByUser: report.submittedByUser || null,
-          }
+        ? (() => {
+            const flags = resolveReportReviewFlags(report, actorContext);
+            return {
+              report_id: report.report_id,
+              submission_type: report.submission_type,
+              planned_target: report.planned_target,
+              reported_actual: report.reported_actual,
+              achievement_percent: report.achievement_percent,
+              narrative: report.narrative,
+              evidence_attachments: report.evidence_attachments || [],
+              submitted_at: report.submitted_at,
+              review_status: report.review_status,
+              review_comment: report.review_comment || null,
+              reviewed_at: report.reviewed_at || null,
+              approver_structure_id: report.approver_structure_id || null,
+              counts_in_progress: isReportCountable(report),
+              can_approve: flags.can_approve,
+              can_validate: flags.can_validate,
+              submittedByUser: report.submittedByUser || null,
+            };
+          })()
         : null,
     };
   });
@@ -320,6 +342,7 @@ function summarizeAssignmentProgress(kpi, assignment, divisions, reports = [], w
 
 module.exports = {
   isReportCountable,
+  resolveReportReviewFlags,
   VALID_FREQUENCIES,
   VALID_EVALUATION_MODES,
   normalizeFrequency,

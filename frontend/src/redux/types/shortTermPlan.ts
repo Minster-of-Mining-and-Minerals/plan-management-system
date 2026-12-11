@@ -89,6 +89,8 @@ export interface ShortTermDivision {
     approver_structure_id?: string | null;
     /** Only approved reports count toward progress and dashboards. */
     counts_in_progress?: boolean;
+    can_approve?: boolean;
+    can_validate?: boolean;
     submittedByUser?: { user_id: string; full_name: string; email: string } | null;
   } | null;
 }

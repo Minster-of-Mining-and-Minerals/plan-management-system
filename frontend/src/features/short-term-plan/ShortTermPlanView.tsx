@@ -12,6 +12,9 @@ import {
   useUpdateShortTermKpiMutation,
   useDeleteShortTermKpiMutation,
   useGetShortTermApprovalsQuery,
+  useApproveShortTermReportMutation,
+  useValidateShortTermReportMutation,
+  useRejectShortTermReportMutation,
 } from "@/redux/api/shortTermPlanApi";
 import { useGetGovernmentStructuresQuery } from "@/redux/api/governmentStructureApi";
 import { useGetInternalStructuresQuery } from "@/redux/api/internalStructureApi";
@@ -78,7 +81,14 @@ import {
   Search,
   AlertTriangle,
   ClipboardCheck,
+  Paperclip,
+  XCircle,
 } from "lucide-react";
+import { ReportReviewBadge } from "./ReportReviewBadge";
+import {
+  AttachmentPreviewModal,
+  type PreviewableAttachment,
+} from "@/components/common/AttachmentPreviewModal";
 import { toast } from "sonner";
 
 export function ShortTermPlanView() {
@@ -102,6 +112,17 @@ export function ShortTermPlanView() {
     { skip: !canApproveReports }
   );
   const pendingApprovals = approvalsData?.counts?.pending_approval ?? 0;
+  const [approveReport, { isLoading: isApproving }] = useApproveShortTermReportMutation();
+  const [validateReport, { isLoading: isValidating }] = useValidateShortTermReportMutation();
+  const [rejectReport, { isLoading: isRejecting }] = useRejectShortTermReportMutation();
+  const [quickReview, setQuickReview] = useState<{
+    kpi: ShortTermKpi;
+    mode: "approve" | "validate" | "reject";
+    reportId: string;
+  } | null>(null);
+  const [quickComment, setQuickComment] = useState("");
+  const [previewFile, setPreviewFile] = useState<PreviewableAttachment | null>(null);
+
   const canReadGov = isSuperAdmin || check({ anyPermissions: ["GOVERNMENT_STRUCTURES:READ"] });
   const canReadInternal = isSuperAdmin || check({ anyPermissions: ["INTERNAL_STRUCTURES:READ"] });
   const canReadUsers = isSuperAdmin || check({ anyPermissions: ["USERS:READ"] });
@@ -652,14 +673,63 @@ export function ShortTermPlanView() {
       cell: ({ row }) => {
         const kpi = row.original;
         const hasAssignment = Boolean(kpi.assignments && kpi.assignments.length > 0);
+        const reviewableReports = (kpi.assignments || []).flatMap((a: any) =>
+          (a.reports || []).filter((r: any) => r.can_approve || r.can_validate)
+        );
+        const firstReviewable = reviewableReports[0];
+        const isValidationMode = Boolean(firstReviewable?.can_validate);
         return (
           <div className="flex items-center justify-end gap-1">
+            {firstReviewable && (
+              <>
+                <Button
+                  type="button"
+                  size="sm"
+                  className="h-7 px-2 text-[11px] bg-emerald-600 text-white hover:bg-emerald-700 gap-1"
+                  title={isValidationMode ? "Validate Report" : "Approve Report"}
+                  onClick={() => {
+                    setQuickComment("");
+                    setQuickReview({
+                      kpi,
+                      mode: isValidationMode ? "validate" : "approve",
+                      reportId: firstReviewable.report_id,
+                    });
+                  }}
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  {isValidationMode ? "Validate" : "Approve"}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  className="h-7 px-2 text-[11px] bg-rose-600 text-white hover:bg-rose-700 gap-1"
+                  title="Reject Report"
+                  onClick={() => {
+                    setQuickComment("");
+                    setQuickReview({
+                      kpi,
+                      mode: "reject",
+                      reportId: firstReviewable.report_id,
+                    });
+                  }}
+                >
+                  <XCircle className="h-3.5 w-3.5" />
+                  Reject
+                </Button>
+              </>
+            )}
             <Button
               size="icon"
               variant="ghost"
               className="h-8 w-8"
               title="View Detail & Report"
-              onClick={() => router.push(`/short-term-plan/kpis/${kpi.short_term_kpi_id}`)}
+              onClick={() =>
+                router.push(
+                  kpiViewScope === "approvals"
+                    ? `/short-term-plan/kpis/${kpi.short_term_kpi_id}?tab=report`
+                    : `/short-term-plan/kpis/${kpi.short_term_kpi_id}`
+                )
+              }
             >
               <Eye className="h-4 w-4 text-slate-600 dark:text-slate-300" />
             </Button>
@@ -1565,6 +1635,184 @@ export function ShortTermPlanView() {
           }}
         />
       )}
+
+      {/* Quick Approve / Validate / Reject Modal from KPI List */}
+      <Dialog open={Boolean(quickReview)} onOpenChange={(open) => !open && setQuickReview(null)}>
+        <DialogContent className="sm:max-w-lg max-h-[85vh] overflow-y-auto">
+          {quickReview && (() => {
+            const pendingReports = (quickReview.kpi.assignments || []).flatMap((a: any) =>
+              (a.reports || [])
+                .filter((r: any) => r.can_approve || r.can_validate)
+                .map((r: any) => ({ ...r, assignee_label: a.assignee_label }))
+            );
+            const activeRep =
+              pendingReports.find((r: any) => r.report_id === quickReview.reportId) || pendingReports[0];
+            if (!activeRep) return null;
+            const isValidate = Boolean(activeRep.can_validate);
+            const submitQuickDecision = async () => {
+              const trimmed = quickComment.trim();
+              if (quickReview.mode === "reject" && !trimmed) {
+                toast.error("Please enter a rejection reason so the reporter knows what to fix.");
+                return;
+              }
+              try {
+                if (quickReview.mode === "reject") {
+                  await rejectReport({ reportId: activeRep.report_id, comment: trimmed }).unwrap();
+                  toast.success(`Rejected ${activeRep.period_label}`);
+                } else if (isValidate) {
+                  await validateReport({ reportId: activeRep.report_id, comment: trimmed || undefined }).unwrap();
+                  toast.success(`Validated ${activeRep.period_label}`);
+                } else {
+                  await approveReport({ reportId: activeRep.report_id, comment: trimmed || undefined }).unwrap();
+                  toast.success(`Approved ${activeRep.period_label}`);
+                }
+                setQuickReview(null);
+                setQuickComment("");
+              } catch (err: any) {
+                toast.error(err?.data?.message || "Failed to save review decision");
+              }
+            };
+            return (
+              <>
+                <DialogHeader>
+                  <DialogTitle>
+                    {quickReview.mode === "reject"
+                      ? "Reject Period Report"
+                      : isValidate
+                      ? "Validate Period Report"
+                      : "Approve Period Report"}
+                  </DialogTitle>
+                </DialogHeader>
+                <div className="space-y-3 text-xs">
+                  <div className="font-semibold text-foreground">{quickReview.kpi.title}</div>
+                  {pendingReports.length > 1 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {pendingReports.map((r: any) => (
+                        <Button
+                          key={r.report_id}
+                          type="button"
+                          size="sm"
+                          variant={r.report_id === activeRep.report_id ? "default" : "outline"}
+                          className="h-7 px-2 text-[11px]"
+                          onClick={() =>
+                            setQuickReview({ ...quickReview, reportId: r.report_id })
+                          }
+                        >
+                          {r.period_label}
+                        </Button>
+                      ))}
+                    </div>
+                  )}
+                  <div className="rounded-lg border bg-muted/30 p-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-foreground">{activeRep.period_label}</span>
+                      <ReportReviewBadge status={activeRep.review_status} compact />
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      <div>
+                        <span className="text-muted-foreground block text-[10px]">Target</span>
+                        <span className="font-mono font-semibold">{activeRep.planned_target ?? "—"}</span>
+                      </div>
+                      <div>
+                        <span className="text-muted-foreground block text-[10px]">Reported Actual</span>
+                        <span className="font-mono font-semibold">
+                          {activeRep.reported_actual ?? "Narrative Only"}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-muted-foreground block text-[10px]">Submitted By</span>
+                        <span>{activeRep.submittedByUser?.full_name || activeRep.assignee_label || "—"}</span>
+                      </div>
+                    </div>
+                    {activeRep.narrative && (
+                      <div className="rounded border bg-background p-2 text-foreground whitespace-pre-line">
+                        {activeRep.narrative}
+                      </div>
+                    )}
+                    {Array.isArray(activeRep.evidence_attachments) && activeRep.evidence_attachments.length > 0 && (
+                      <div className="space-y-1">
+                        <span className="text-[10px] font-semibold text-muted-foreground flex items-center gap-1">
+                          <Paperclip className="h-3 w-3" />
+                          Attached Files ({activeRep.evidence_attachments.length})
+                        </span>
+                        {activeRep.evidence_attachments.map((att: any, idx: number) => (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() =>
+                              setPreviewFile({
+                                name: att.file_name,
+                                url: att.file_path,
+                                label: att.label,
+                                description: att.description,
+                                mimeType: att.mime_type,
+                              })
+                            }
+                            className="w-full text-left rounded border bg-background hover:bg-muted px-2.5 py-1.5 flex items-center justify-between gap-2"
+                          >
+                            <div className="min-w-0">
+                              <div className="font-semibold text-primary truncate">{att.label || att.file_name}</div>
+                              {att.description && (
+                                <div className="text-[10px] text-muted-foreground truncate">{att.description}</div>
+                              )}
+                            </div>
+                            <span className="text-[10px] font-medium text-primary shrink-0">Preview</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="kpi-list-review-comment" className="text-xs font-medium">
+                      Comment {quickReview.mode === "reject" ? <span className="text-rose-600">(required)</span> : "(optional)"}
+                    </Label>
+                    <Textarea
+                      id="kpi-list-review-comment"
+                      rows={3}
+                      value={quickComment}
+                      onChange={(e) => setQuickComment(e.target.value)}
+                      placeholder={
+                        quickReview.mode === "reject"
+                          ? "Explain what needs to be corrected..."
+                          : "Optional review note..."
+                      }
+                    />
+                  </div>
+                </div>
+                <DialogFooter className="gap-2">
+                  <Button type="button" variant="outline" onClick={() => setQuickReview(null)}>
+                    Cancel
+                  </Button>
+                  <Button
+                    type="button"
+                    disabled={isApproving || isValidating || isRejecting}
+                    onClick={submitQuickDecision}
+                    className={
+                      quickReview.mode === "reject"
+                        ? "bg-rose-600 text-white hover:bg-rose-700"
+                        : "bg-emerald-600 text-white hover:bg-emerald-700"
+                    }
+                  >
+                    {quickReview.mode === "reject"
+                      ? "Reject Report"
+                      : isValidate
+                      ? "Validate"
+                      : "Approve"}
+                  </Button>
+                </DialogFooter>
+              </>
+            );
+          })()}
+        </DialogContent>
+      </Dialog>
+
+      <AttachmentPreviewModal
+        file={previewFile}
+        open={Boolean(previewFile)}
+        onOpenChange={(open) => {
+          if (!open) setPreviewFile(null);
+        }}
+      />
     </div>
   );
 }

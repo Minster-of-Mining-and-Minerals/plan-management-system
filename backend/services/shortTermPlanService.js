@@ -24,6 +24,7 @@ const {
   generateShortTermDivisions,
   summarizeAssignmentProgress,
   isReportCountable,
+  resolveReportReviewFlags,
 } = require("../utils/shortTermPlanPeriodUtils");
 const shortTermReportApproval = require("./shortTermReportApprovalService");
 const {
@@ -146,15 +147,12 @@ function assignmentMatchesApprovalScope(assignment, subtreeDeptIds, currentUser,
 function assignmentMatchesUserOwn(assignment, currentUser) {
   if (!currentUser) return false;
   const userIds = getAssignmentUserIds(assignment);
-  if (userIds.length > 0) {
-    return userIds.includes(currentUser.user_id);
+  if (userIds.includes(currentUser.user_id)) {
+    return true;
   }
   const deptIds = getAssignmentDeptIds(assignment);
-  if (deptIds.length > 0) {
-    return Boolean(
-      currentUser.internal_structure_id &&
-        deptIds.includes(currentUser.internal_structure_id)
-    );
+  if (currentUser.internal_structure_id && deptIds.includes(currentUser.internal_structure_id)) {
+    return true;
   }
   return false;
 }
@@ -335,6 +333,23 @@ class ShortTermPlanService {
         if (requestedSectorSet && !matchesRequestedOwner && kpis.length === 0) {
           return null;
         }
+
+        const actorContext = {
+          currentUser,
+          isSuperAdmin: scope.isSuperAdmin,
+          hasApprove: viewCaps.hasApprove,
+          hasValidate: viewCaps.hasValidate,
+        };
+        kpis = kpis.map((k) => ({
+          ...k,
+          assignments: (k.assignments || []).map((a) => ({
+            ...a,
+            reports: (a.reports || []).map((r) => ({
+              ...r,
+              ...resolveReportReviewFlags(r, actorContext),
+            })),
+          })),
+        }));
 
         item.kpis = kpis;
         item.is_owner_sector = isOwnerInActorScope;
@@ -674,7 +689,13 @@ class ShortTermPlanService {
           .map((a) => {
             const effFreq = normalizeFrequency(a.reporting_frequency_override || kpiFreq);
             const divisions = generateShortTermDivisions(item.start_date, item.end_date, effFreq, item.calendar_system);
-            const progress = summarizeAssignmentProgress(kpi, a, divisions, a.reports || [], windowConfig);
+            const actorContext = {
+              currentUser,
+              isSuperAdmin: scope.isSuperAdmin,
+              hasApprove: viewCaps.hasApprove,
+              hasValidate: viewCaps.hasValidate,
+            };
+            const progress = summarizeAssignmentProgress(kpi, a, divisions, a.reports || [], windowConfig, actorContext);
             const access = resolveAssignmentReportingAccess(a, currentUser);
             return {
               ...a,
@@ -771,7 +792,13 @@ class ShortTermPlanService {
       .map((a) => {
       const effFreq = normalizeFrequency(a.reporting_frequency_override || kpiFreq);
       const divisions = generateShortTermDivisions(plan.start_date, plan.end_date, effFreq, plan.calendar_system);
-      const progress = summarizeAssignmentProgress(item, a, divisions, a.reports || [], windowConfig);
+      const actorContext = {
+        currentUser,
+        isSuperAdmin: scope.isSuperAdmin,
+        hasApprove: viewCaps.hasApprove,
+        hasValidate: viewCaps.hasValidate,
+      };
+      const progress = summarizeAssignmentProgress(item, a, divisions, a.reports || [], windowConfig, actorContext);
       const access = resolveAssignmentReportingAccess(a, currentUser);
 
       // Build Month -> Week/Day cascaded classification groups
@@ -835,6 +862,10 @@ class ShortTermPlanService {
 
       return {
         ...a,
+        reports: (a.reports || []).map((r) => ({
+          ...r,
+          ...resolveReportReviewFlags(r, actorContext),
+        })),
         effective_frequency: effFreq,
         can_report: access.can_report,
         access_reason: access.access_reason,

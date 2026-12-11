@@ -725,13 +725,15 @@ export function ShortTermKpiDetailModal({ kpi, planId, onClose }: ShortTermKpiDe
                         const rep = selectedDivision.report;
                         if (!rep?.report_id) return null;
                         const canApproveThis =
-                          rep.review_status === "pending_approval" &&
-                          hasApprovePerm &&
-                          (isSuperAdmin ||
-                            (Boolean(rep.approver_structure_id) &&
-                              userInternalStructureId === rep.approver_structure_id));
+                          Boolean(rep.can_approve) ||
+                          (rep.review_status === "pending_approval" &&
+                            hasApprovePerm &&
+                            (isSuperAdmin ||
+                              (Boolean(rep.approver_structure_id) &&
+                                userInternalStructureId === rep.approver_structure_id)));
                         const canValidateThis =
-                          rep.review_status === "pending_validation" && hasValidatePerm;
+                          Boolean(rep.can_validate) ||
+                          (rep.review_status === "pending_validation" && hasValidatePerm);
                         if (!canApproveThis && !canValidateThis) return null;
                         return (
                           <div className="grid grid-cols-2 gap-2 pt-2 border-t border-border/60">

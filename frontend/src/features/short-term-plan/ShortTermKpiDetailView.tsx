@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
-import { useSession } from "next-auth/react";
+import React, { useMemo, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useSession, getSession } from "next-auth/react";
 import {
   useGetShortTermKpiDetailQuery,
   useSubmitShortTermReportMutation,
@@ -75,12 +75,16 @@ import {
   CheckCircle2,
   ChevronRight,
   Clock,
+  Eye,
   FileText,
   GitBranch,
   Layers,
   Lock,
   MessageSquareText,
+  Paperclip,
+  RefreshCw,
   Target,
+  Trash2,
   TrendingUp,
   Unlock,
   UserCheck,
@@ -121,6 +125,8 @@ function getLockBadge(lockStatus?: "open" | "upcoming" | "closed") {
 
 export function ShortTermKpiDetailView({ kpiId }: ShortTermKpiDetailViewProps) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const initialTabParam = searchParams.get("tab");
   const { data: session } = useSession();
   const { check } = usePermissions();
   const thresholds = usePerformanceColorThresholds();
@@ -155,7 +161,9 @@ export function ShortTermKpiDetailView({ kpiId }: ShortTermKpiDetailViewProps) {
     { skip: !canReadUsers && !canAssign }
   );
 
-  const [activeTab, setActiveTab] = useState<"status" | "report" | "assignments">("status");
+  const [activeTab, setActiveTab] = useState<"status" | "report" | "assignments">(
+    initialTabParam === "report" || initialTabParam === "assignments" ? initialTabParam : "status"
+  );
   const [selectedAssignmentIdx, setSelectedAssignmentIdx] = useState(0);
   const [selectedMonthLabel, setSelectedMonthLabel] = useState<string | null>(null);
   const [reportingDivision, setReportingDivision] = useState<ShortTermDivision | null>(null);
@@ -170,6 +178,104 @@ export function ShortTermKpiDetailView({ kpiId }: ShortTermKpiDetailViewProps) {
   } | null>(null);
   const [reviewComment, setReviewComment] = useState("");
   const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
+  const cardReplaceInputRef = useRef<HTMLInputElement | null>(null);
+  const [cardReplaceTarget, setCardReplaceTarget] = useState<{
+    division: ShortTermDivision;
+    idx: number;
+  } | null>(null);
+  const [isUpdatingCardAttachment, setIsUpdatingCardAttachment] = useState(false);
+
+  const handleDeleteCardAttachment = async (division: ShortTermDivision, idx: number) => {
+    if (!activeAssignment || !division.report) return;
+    const currentAtts = division.report.evidence_attachments || [];
+    const nextAtts = currentAtts.filter((_, i) => i !== idx);
+    setIsUpdatingCardAttachment(true);
+    try {
+      await submitReport({
+        assignmentId: activeAssignment.assignment_id,
+        planId: kpi!.short_term_plan_id,
+        period_label: division.period_label,
+        period_index: division.period_index,
+        submission_type: division.report.submission_type,
+        reported_actual:
+          division.report.submission_type === "narrative_only"
+            ? null
+            : division.report.reported_actual,
+        narrative: division.report.narrative || "",
+        evidence_attachments: nextAtts,
+      }).unwrap();
+      toast.success("Attachment deleted");
+      refetch();
+    } catch (err: any) {
+      toast.error(err?.data?.message || "Failed to delete attachment");
+    } finally {
+      setIsUpdatingCardAttachment(false);
+    }
+  };
+
+  const handleReplaceCardAttachment = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !cardReplaceTarget || !activeAssignment) return;
+    const { division, idx } = cardReplaceTarget;
+    if (!division.report) return;
+    setIsUpdatingCardAttachment(true);
+    try {
+      const sess = await getSession();
+      const token = (sess as unknown as { accessToken?: string })?.accessToken;
+      const formData = new FormData();
+      formData.append("files", file);
+
+      const baseUrl = (process.env.NEXT_PUBLIC_API_URL || "/api").replace(/\/$/, "");
+      const res = await fetch(`${baseUrl}/attachments`, {
+        method: "POST",
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        body: formData,
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.attachments?.[0]) {
+        throw new Error(data?.message || "Failed to upload replacement file");
+      }
+      const uploaded = data.attachments[0] as {
+        attachment_id: string;
+        file_name: string;
+        file_path: string;
+      };
+      const currentAtts = division.report.evidence_attachments || [];
+      const nextAtts = currentAtts.map((att, i) =>
+        i === idx
+          ? {
+              ...att,
+              attachment_id: uploaded.attachment_id,
+              file_name: uploaded.file_name || file.name,
+              file_path: uploaded.file_path,
+              mime_type: file.type || null,
+              size: file.size ?? null,
+            }
+          : att
+      );
+      await submitReport({
+        assignmentId: activeAssignment.assignment_id,
+        planId: kpi!.short_term_plan_id,
+        period_label: division.period_label,
+        period_index: division.period_index,
+        submission_type: division.report.submission_type,
+        reported_actual:
+          division.report.submission_type === "narrative_only"
+            ? null
+            : division.report.reported_actual,
+        narrative: division.report.narrative || "",
+        evidence_attachments: nextAtts,
+      }).unwrap();
+      toast.success("Attachment replaced");
+      refetch();
+    } catch (err: any) {
+      toast.error(err?.message || err?.data?.message || "Failed to replace attachment");
+    } finally {
+      setIsUpdatingCardAttachment(false);
+      setCardReplaceTarget(null);
+      if (cardReplaceInputRef.current) cardReplaceInputRef.current.value = "";
+    }
+  };
 
   const handleSubmitReview = async () => {
     if (!reviewDialog?.division.report?.report_id) return;
@@ -657,13 +763,24 @@ export function ShortTermKpiDetailView({ kpiId }: ShortTermKpiDetailViewProps) {
                       <th className="px-4 py-3">Achievement</th>
                       <th className="px-4 py-3">Submitted By</th>
                       <th className="px-4 py-3">Submitted At</th>
-                      <th className="px-4 py-3">Narrative</th>
+                      <th className="px-4 py-3">Narrative &amp; Attachments</th>
+                      <th className="px-4 py-3 text-right">Approval Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y">
                     {submittedDivisions.map((div) => {
                       const rep = div.report!;
                       const app = getColorAppearance(rep.achievement_percent, true, false);
+                      const canApproveRow =
+                        Boolean(rep.can_approve) ||
+                        (rep.review_status === "pending_approval" &&
+                          hasApprovePerm &&
+                          (isSuperAdmin ||
+                            (Boolean(rep.approver_structure_id) &&
+                              userInternalStructureId === rep.approver_structure_id)));
+                      const canValidateRow =
+                        Boolean(rep.can_validate) ||
+                        (rep.review_status === "pending_validation" && hasValidatePerm);
                       return (
                         <tr key={div.period_label} className="hover:bg-slate-50/60">
                           <td className="px-4 py-3 font-semibold text-slate-900">
@@ -671,6 +788,9 @@ export function ShortTermKpiDetailView({ kpiId }: ShortTermKpiDetailViewProps) {
                             <span className="block text-[10px] font-normal text-slate-400">
                               {div.display_start_date} → {div.display_end_date}
                             </span>
+                            <div className="mt-1">
+                              <ReportReviewBadge status={rep.review_status} compact />
+                            </div>
                           </td>
                           <td className="px-4 py-3 font-mono">{div.planned_target ?? "—"}</td>
                           <td className="px-4 py-3 font-mono font-bold" style={{ color: app.color }}>
@@ -718,17 +838,55 @@ export function ShortTermKpiDetailView({ kpiId }: ShortTermKpiDetailViewProps) {
                                         mimeType: att.mime_type,
                                       })
                                     }
-                                    className="w-full text-left text-[10px] bg-slate-50 hover:bg-slate-100 border rounded px-2 py-1 transition-colors"
+                                    className="w-full text-left text-[10px] bg-slate-50 hover:bg-slate-100 border rounded px-2 py-1 transition-colors flex items-start gap-1.5"
                                   >
-                                    <span className="font-semibold text-blue-700 block">
-                                      {att.label || att.file_name}
-                                    </span>
-                                    {att.description && (
-                                      <span className="text-slate-500 block truncate">{att.description}</span>
-                                    )}
+                                    <Paperclip className="h-3 w-3 text-blue-600 shrink-0 mt-0.5" />
+                                    <div className="min-w-0">
+                                      <span className="font-semibold text-blue-700 block truncate">
+                                        {att.label || att.file_name}
+                                      </span>
+                                      {att.description && (
+                                        <span className="text-slate-500 block truncate">{att.description}</span>
+                                      )}
+                                    </div>
                                   </button>
                                 ))}
                               </div>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            {(canApproveRow || canValidateRow) ? (
+                              <div className="inline-flex items-center gap-1.5">
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  className="h-7 px-2.5 text-[11px] bg-emerald-600 text-white hover:bg-emerald-700 gap-1"
+                                  onClick={() => {
+                                    setReviewComment("");
+                                    setReviewDialog({
+                                      mode: canValidateRow ? "validate" : "approve",
+                                      division: div,
+                                    });
+                                  }}
+                                >
+                                  <CheckCircle2 className="h-3 w-3" />
+                                  {canValidateRow ? "Validate" : "Approve"}
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  className="h-7 px-2.5 text-[11px] bg-rose-600 text-white hover:bg-rose-700 gap-1"
+                                  onClick={() => {
+                                    setReviewComment("");
+                                    setReviewDialog({ mode: "reject", division: div });
+                                  }}
+                                >
+                                  <XCircle className="h-3 w-3" />
+                                  Reject
+                                </Button>
+                              </div>
+                            ) : (
+                              <span className="text-[11px] text-slate-400">—</span>
                             )}
                           </td>
                         </tr>
@@ -1033,6 +1191,83 @@ export function ShortTermKpiDetailView({ kpiId }: ShortTermKpiDetailViewProps) {
                               </div>
                             )}
 
+                            {div.report?.evidence_attachments && div.report.evidence_attachments.length > 0 && (
+                              <div className="text-xs bg-white rounded-md border p-2 space-y-1.5">
+                                <span className="font-medium text-slate-500 flex items-center gap-1 text-[10px]">
+                                  <Paperclip className="h-3 w-3 text-emerald-600" />
+                                  Attached Files ({div.report.evidence_attachments.length})
+                                </span>
+                                <div className="space-y-1.5">
+                                  {div.report.evidence_attachments.map((att, aIdx) => (
+                                    <div
+                                      key={aIdx}
+                                      className="rounded border bg-slate-50 px-2 py-1.5 space-y-1"
+                                    >
+                                      <div className="min-w-0">
+                                        <span className="font-semibold text-blue-700 block truncate text-[11px]">
+                                          {att.label || att.file_name}
+                                        </span>
+                                        {att.description && (
+                                          <span className="text-[10px] text-slate-500 block truncate">
+                                            {att.description}
+                                          </span>
+                                        )}
+                                      </div>
+                                      <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                                        <Button
+                                          type="button"
+                                          size="sm"
+                                          variant="outline"
+                                          className="h-6 px-2 text-[10px] gap-1"
+                                          onClick={() =>
+                                            setPreviewFile({
+                                              name: att.file_name,
+                                              url: att.file_path,
+                                              label: att.label,
+                                              description: att.description,
+                                              mimeType: att.mime_type,
+                                            })
+                                          }
+                                        >
+                                          <Eye className="h-3 w-3" />
+                                          View
+                                        </Button>
+                                        {canUserSubmit && (
+                                          <>
+                                            <Button
+                                              type="button"
+                                              size="sm"
+                                              variant="outline"
+                                              disabled={isUpdatingCardAttachment || isSubmitting}
+                                              className="h-6 px-2 text-[10px] gap-1 text-blue-700 border-blue-200 hover:bg-blue-50"
+                                              onClick={() => {
+                                                setCardReplaceTarget({ division: div, idx: aIdx });
+                                                cardReplaceInputRef.current?.click();
+                                              }}
+                                            >
+                                              <RefreshCw className="h-3 w-3" />
+                                              Replace
+                                            </Button>
+                                            <Button
+                                              type="button"
+                                              size="sm"
+                                              variant="outline"
+                                              disabled={isUpdatingCardAttachment || isSubmitting}
+                                              className="h-6 px-2 text-[10px] gap-1 text-rose-700 border-rose-200 hover:bg-rose-50"
+                                              onClick={() => handleDeleteCardAttachment(div, aIdx)}
+                                            >
+                                              <Trash2 className="h-3 w-3" />
+                                              Delete
+                                            </Button>
+                                          </>
+                                        )}
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
                             {div.is_locked && div.lock_reason && (
                               <div className="text-[11px] text-slate-500 flex items-center gap-1.5">
                                 <Lock className="h-3 w-3 shrink-0" />
@@ -1066,13 +1301,15 @@ export function ShortTermKpiDetailView({ kpiId }: ShortTermKpiDetailViewProps) {
                               const rep = div.report;
                               if (!rep?.report_id) return null;
                               const canApproveThis =
-                                rep.review_status === "pending_approval" &&
-                                hasApprovePerm &&
-                                (isSuperAdmin ||
-                                  (Boolean(rep.approver_structure_id) &&
-                                    userInternalStructureId === rep.approver_structure_id));
+                                Boolean(rep.can_approve) ||
+                                (rep.review_status === "pending_approval" &&
+                                  hasApprovePerm &&
+                                  (isSuperAdmin ||
+                                    (Boolean(rep.approver_structure_id) &&
+                                      userInternalStructureId === rep.approver_structure_id)));
                               const canValidateThis =
-                                rep.review_status === "pending_validation" && hasValidatePerm;
+                                Boolean(rep.can_validate) ||
+                                (rep.review_status === "pending_validation" && hasValidatePerm);
                               if (!canApproveThis && !canValidateThis) return null;
                               return (
                                 <div className="grid grid-cols-2 gap-2 pt-1">
@@ -1403,6 +1640,13 @@ export function ShortTermKpiDetailView({ kpiId }: ShortTermKpiDetailViewProps) {
           }}
         />
       )}
+
+      <input
+        ref={cardReplaceInputRef}
+        type="file"
+        className="hidden"
+        onChange={handleReplaceCardAttachment}
+      />
 
       <AttachmentPreviewModal
         file={previewFile}

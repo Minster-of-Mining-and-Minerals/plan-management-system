@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Eye, FileText, Paperclip, Trash2, Upload } from "lucide-react";
+import { Eye, FileText, Paperclip, RefreshCw, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import {
@@ -39,8 +39,55 @@ export function LabeledAttachmentInput({
 }: LabeledAttachmentInputProps) {
   const displayTitle = title || (required ? "Supporting Evidence (Required) *" : "Supporting Attachments (Optional)");
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const replaceInputRef = useRef<HTMLInputElement | null>(null);
+  const [replaceIdx, setReplaceIdx] = useState<number | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [previewFile, setPreviewFile] = useState<PreviewableAttachment | null>(null);
+
+  const handleReplaceSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || replaceIdx === null) return;
+    setIsUploading(true);
+    try {
+      const session = await getSession();
+      const token = (session as unknown as { accessToken?: string })?.accessToken;
+      const formData = new FormData();
+      formData.append("files", file);
+
+      const baseUrl = (process.env.NEXT_PUBLIC_API_URL || "/api").replace(/\/$/, "");
+      const res = await fetch(`${baseUrl}/attachments`, {
+        method: "POST",
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        body: formData,
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data?.attachments?.[0]) {
+        throw new Error(data?.message || "Failed to upload replacement file");
+      }
+
+      const uploaded = data.attachments[0] as {
+        attachment_id: string;
+        file_name: string;
+        file_path: string;
+      };
+      updateItem(replaceIdx, {
+        attachment_id: uploaded.attachment_id,
+        file_name: uploaded.file_name || file.name,
+        file_path: uploaded.file_path,
+        mime_type: file.type || null,
+        size: file.size ?? null,
+      });
+      toast.success("File replaced. Save or submit the report to persist.");
+    } catch (err: unknown) {
+      const msg = (err as { message?: string })?.message || "File replacement failed";
+      toast.error(msg);
+    } finally {
+      setIsUploading(false);
+      setReplaceIdx(null);
+      if (replaceInputRef.current) replaceInputRef.current.value = "";
+    }
+  };
 
   const handleFilesSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
@@ -116,6 +163,12 @@ export function LabeledAttachmentInput({
           className="hidden"
           onChange={handleFilesSelected}
         />
+        <input
+          ref={replaceInputRef}
+          type="file"
+          className="hidden"
+          onChange={handleReplaceSelected}
+        />
         <Button
           type="button"
           size="sm"
@@ -178,6 +231,20 @@ export function LabeledAttachmentInput({
                     title="Preview attachment"
                   >
                     <Eye className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    disabled={isUploading}
+                    className="h-6 w-6 text-blue-600 hover:text-blue-700"
+                    onClick={() => {
+                      setReplaceIdx(idx);
+                      replaceInputRef.current?.click();
+                    }}
+                    title="Replace attachment"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
                   </Button>
                   <Button
                     type="button"
