@@ -1636,9 +1636,9 @@ class RegionalNationalReportingService {
       reportingPeriodLabel,
       reportingYear,
       numActual,
-      numTarget,
+      numTarget: effectivePeriodTarget,
       expectedUnit,
-      achievementPercent,
+      achievementPercent: monthlyAchievementPercent,
       publicationReference,
       userId,
     });
