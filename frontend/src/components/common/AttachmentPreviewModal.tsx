@@ -39,6 +39,19 @@ function resolveFileKind(
   return "other";
 }
 
+function resolveAttachmentUrl(url?: string | null): string {
+  if (!url) return "";
+  const normalized = url.replace(/\\/g, "/").trim();
+  if (/^(https?:|blob:|data:)/i.test(normalized)) return normalized;
+  const withSlash = normalized.startsWith("/") ? normalized : `/${normalized}`;
+  const apiBase = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "");
+  if (/^https?:\/\//i.test(apiBase)) {
+    const origin = apiBase.replace(/\/api(\/v1)?$/i, "");
+    return `${origin}${withSlash}`;
+  }
+  return withSlash;
+}
+
 export function AttachmentPreviewModal({
   file,
   open,
@@ -48,10 +61,12 @@ export function AttachmentPreviewModal({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const resolvedUrl = useMemo(() => resolveAttachmentUrl(file?.url), [file?.url]);
+
   const fileKind = useMemo(() => {
     if (!file) return "other";
-    return resolveFileKind(file.name, file.url, file.mimeType);
-  }, [file]);
+    return resolveFileKind(file.name, resolvedUrl, file.mimeType);
+  }, [file, resolvedUrl]);
 
   if (!file) return null;
 
@@ -80,13 +95,13 @@ export function AttachmentPreviewModal({
           {fileKind === "image" ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
-              src={file.url}
+              src={resolvedUrl}
               alt={file.label || file.name}
               className="max-h-[60vh] max-w-full object-contain rounded"
             />
           ) : fileKind === "pdf" ? (
             <iframe
-              src={file.url}
+              src={resolvedUrl}
               title={file.label || file.name}
               className="w-full h-[60vh] rounded border-0 bg-white"
             />
@@ -107,13 +122,13 @@ export function AttachmentPreviewModal({
 
         <DialogFooter className="gap-2 sm:gap-2">
           <Button variant="outline" size="sm" asChild>
-            <a href={file.url} target="_blank" rel="noopener noreferrer">
+            <a href={resolvedUrl} target="_blank" rel="noopener noreferrer">
               <ExternalLink className="h-3.5 w-3.5 mr-1.5" />
               Open in New Tab
             </a>
           </Button>
           <Button size="sm" asChild>
-            <a href={file.url} download={file.name}>
+            <a href={resolvedUrl} download={file.name}>
               <Download className="h-3.5 w-3.5 mr-1.5" />
               Download
             </a>
