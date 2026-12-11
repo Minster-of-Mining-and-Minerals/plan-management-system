@@ -1,11 +1,16 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { useSession } from "next-auth/react";
 import {
   useUpdateShortTermKpiMutation,
   useUpdateShortTermAssignmentMutation,
   useSubmitShortTermReportMutation,
+  useApproveShortTermReportMutation,
+  useValidateShortTermReportMutation,
+  useRejectShortTermReportMutation,
 } from "@/redux/api/shortTermPlanApi";
+import { usePermissions } from "@/hooks/usePermissions";
 import type {
   ShortTermKpi,
   ShortTermKpiAssignment,
@@ -17,6 +22,8 @@ import type {
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -45,6 +52,7 @@ import {
   Calendar,
   Eye,
   Paperclip,
+  XCircle,
 } from "lucide-react";
 import { toast } from "sonner";
 import { ReportReviewBadge } from "./ReportReviewBadge";
@@ -64,9 +72,20 @@ interface ShortTermKpiDetailModalProps {
 }
 
 export function ShortTermKpiDetailModal({ kpi, planId, onClose }: ShortTermKpiDetailModalProps) {
+  const { data: session } = useSession();
+  const { check } = usePermissions();
+  const sessionUser = session?.user as { internal_structure_id?: string | null; roles?: string[] } | undefined;
+  const isSuperAdmin = (sessionUser?.roles || []).some((r) => /super\s*admin/i.test(r));
+  const userInternalStructureId = sessionUser?.internal_structure_id || null;
+  const hasApprovePerm = isSuperAdmin || check({ anyPermissions: ["SHORT_TERM_PLAN:APPROVE", "SHORT_TERM_PLAN:MANAGE"] });
+  const hasValidatePerm = isSuperAdmin || check({ anyPermissions: ["SHORT_TERM_PLAN:VALIDATE", "SHORT_TERM_PLAN:MANAGE"] });
+
   const [updateKpi, { isLoading: isSavingKpi }] = useUpdateShortTermKpiMutation();
   const [updateAssignment, { isLoading: isSavingAssignment }] = useUpdateShortTermAssignmentMutation();
   const [submitReport, { isLoading: isSubmitting }] = useSubmitShortTermReportMutation();
+  const [approveReport, { isLoading: isApproving }] = useApproveShortTermReportMutation();
+  const [validateReport, { isLoading: isValidating }] = useValidateShortTermReportMutation();
+  const [rejectReport, { isLoading: isRejecting }] = useRejectShortTermReportMutation();
 
   const [selectedAssignmentId, setSelectedAssignmentId] = useState<string>("");
   const [selectedDivision, setSelectedDivision] = useState<ShortTermDivision | null>(null);
@@ -93,6 +112,44 @@ export function ShortTermKpiDetailModal({ kpi, planId, onClose }: ShortTermKpiDe
   });
   const [evidenceAttachments, setEvidenceAttachments] = useState<LabeledAttachmentItem[]>([]);
   const [previewFile, setPreviewFile] = useState<PreviewableAttachment | null>(null);
+  const [reviewDialog, setReviewDialog] = useState<{
+    mode: "approve" | "validate" | "reject";
+    reportId: string;
+    periodLabel: string;
+  } | null>(null);
+  const [reviewComment, setReviewComment] = useState("");
+
+  const handleSubmitReview = async () => {
+    if (!reviewDialog) return;
+    const { mode, reportId, periodLabel } = reviewDialog;
+    const trimmed = reviewComment.trim();
+    if (mode === "reject" && !trimmed) {
+      toast.error("Please provide a rejection reason so the reporter knows what to fix.");
+      return;
+    }
+    try {
+      if (mode === "approve") {
+        await approveReport({ reportId, comment: trimmed || undefined }).unwrap();
+        toast.success(`Approved ${periodLabel}`, {
+          description: "Report cascaded to the next stage or added to analytics.",
+        });
+      } else if (mode === "validate") {
+        await validateReport({ reportId, comment: trimmed || undefined }).unwrap();
+        toast.success(`Validated ${periodLabel}`, {
+          description: "Report is now counted in progress and analytics.",
+        });
+      } else {
+        await rejectReport({ reportId, comment: trimmed }).unwrap();
+        toast.success(`Rejected ${periodLabel}`, {
+          description: "Returned to the reporter for revision.",
+        });
+      }
+      setReviewDialog(null);
+      setReviewComment("");
+    } catch (err: any) {
+      toast.error(err?.data?.message || "Failed to save review decision");
+    }
+  };
 
   const assignments = kpi?.assignments || [];
   const activeAssignment: ShortTermKpiAssignment | undefined =
@@ -664,6 +721,55 @@ export function ShortTermKpiDetailModal({ kpi, planId, onClose }: ShortTermKpiDe
                       </div>
                         </>
                       )}
+                      {(() => {
+                        const rep = selectedDivision.report;
+                        if (!rep?.report_id) return null;
+                        const canApproveThis =
+                          rep.review_status === "pending_approval" &&
+                          hasApprovePerm &&
+                          (isSuperAdmin ||
+                            (Boolean(rep.approver_structure_id) &&
+                              userInternalStructureId === rep.approver_structure_id));
+                        const canValidateThis =
+                          rep.review_status === "pending_validation" && hasValidatePerm;
+                        if (!canApproveThis && !canValidateThis) return null;
+                        return (
+                          <div className="grid grid-cols-2 gap-2 pt-2 border-t border-border/60">
+                            <Button
+                              type="button"
+                              size="sm"
+                              className="w-full bg-emerald-600 text-white hover:bg-emerald-700 gap-1"
+                              onClick={() => {
+                                setReviewComment("");
+                                setReviewDialog({
+                                  mode: canValidateThis ? "validate" : "approve",
+                                  reportId: rep.report_id,
+                                  periodLabel: selectedDivision.period_label,
+                                });
+                              }}
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                              {canValidateThis ? "Validate" : "Approve"}
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              className="w-full bg-rose-600 text-white hover:bg-rose-700 gap-1"
+                              onClick={() => {
+                                setReviewComment("");
+                                setReviewDialog({
+                                  mode: "reject",
+                                  reportId: rep.report_id,
+                                  periodLabel: selectedDivision.period_label,
+                                });
+                              }}
+                            >
+                              <XCircle className="h-3.5 w-3.5" />
+                              Reject
+                            </Button>
+                          </div>
+                        );
+                      })()}
                     </form>
                   )}
                 </div>
@@ -680,6 +786,60 @@ export function ShortTermKpiDetailModal({ kpi, planId, onClose }: ShortTermKpiDe
           if (!open) setPreviewFile(null);
         }}
       />
+
+      <Dialog open={Boolean(reviewDialog)} onOpenChange={(open) => !open && setReviewDialog(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {reviewDialog?.mode === "validate"
+                ? "Validate Period Report"
+                : reviewDialog?.mode === "approve"
+                ? "Approve Period Report"
+                : "Reject Period Report"}
+            </DialogTitle>
+            <DialogDescription>
+              {kpi?.title} · {reviewDialog?.periodLabel}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1.5">
+            <Label htmlFor="modal-review-comment" className="text-xs font-medium">
+              Comment {reviewDialog?.mode === "reject" ? <span className="text-rose-600">(required)</span> : "(optional)"}
+            </Label>
+            <Textarea
+              id="modal-review-comment"
+              rows={3}
+              value={reviewComment}
+              onChange={(e) => setReviewComment(e.target.value)}
+              placeholder={
+                reviewDialog?.mode === "reject"
+                  ? "Explain what needs to be corrected..."
+                  : "Optional review note..."
+              }
+            />
+          </div>
+          <DialogFooter className="gap-2">
+            <Button type="button" variant="outline" onClick={() => setReviewDialog(null)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={handleSubmitReview}
+              disabled={isApproving || isValidating || isRejecting}
+              className={
+                reviewDialog?.mode === "reject"
+                  ? "bg-rose-600 text-white hover:bg-rose-700"
+                  : "bg-emerald-600 text-white hover:bg-emerald-700"
+              }
+            >
+              {reviewDialog?.mode === "validate"
+                ? "Validate"
+                : reviewDialog?.mode === "approve"
+                ? "Approve"
+                : "Reject Report"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Dialog>
   );
 }
