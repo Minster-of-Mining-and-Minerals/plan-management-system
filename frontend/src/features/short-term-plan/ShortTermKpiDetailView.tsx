@@ -24,6 +24,10 @@ import type {
 } from "@/redux/types/shortTermPlan";
 import { AssignShortTermKpiModal } from "./AssignShortTermKpiModal";
 import {
+  AttachmentPreviewModal,
+  type PreviewableAttachment,
+} from "@/components/common/AttachmentPreviewModal";
+import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -144,6 +148,7 @@ export function ShortTermKpiDetailView({ kpiId }: ShortTermKpiDetailViewProps) {
   const [reportedActual, setReportedActual] = useState<string>("");
   const [narrative, setNarrative] = useState<string>("");
   const [evidenceAttachments, setEvidenceAttachments] = useState<LabeledAttachmentItem[]>([]);
+  const [previewFile, setPreviewFile] = useState<PreviewableAttachment | null>(null);
   const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
 
   const assignments = kpi?.assignments || [];
@@ -647,13 +652,27 @@ export function ShortTermKpiDetailView({ kpiId }: ShortTermKpiDetailViewProps) {
                             {rep.evidence_attachments && rep.evidence_attachments.length > 0 && (
                               <div className="mt-1.5 space-y-1">
                                 {rep.evidence_attachments.map((att, aIdx) => (
-                                  <div
+                                  <button
                                     key={aIdx}
-                                    className="text-[10px] bg-slate-50 border rounded px-2 py-1"
+                                    type="button"
+                                    onClick={() =>
+                                      setPreviewFile({
+                                        name: att.file_name,
+                                        url: att.file_path,
+                                        label: att.label,
+                                        description: att.description,
+                                        mimeType: att.mime_type,
+                                      })
+                                    }
+                                    className="w-full text-left text-[10px] bg-slate-50 hover:bg-slate-100 border rounded px-2 py-1 transition-colors"
                                   >
-                                    <span className="font-semibold text-blue-700">{att.label}</span>
-                                    <span className="text-slate-500 block">{att.description}</span>
-                                  </div>
+                                    <span className="font-semibold text-blue-700 block">
+                                      {att.label || att.file_name}
+                                    </span>
+                                    {att.description && (
+                                      <span className="text-slate-500 block truncate">{att.description}</span>
+                                    )}
+                                  </button>
                                 ))}
                               </div>
                             )}
@@ -1273,6 +1292,14 @@ export function ShortTermKpiDetailView({ kpiId }: ShortTermKpiDetailViewProps) {
           }}
         />
       )}
+
+      <AttachmentPreviewModal
+        file={previewFile}
+        open={Boolean(previewFile)}
+        onOpenChange={(open) => {
+          if (!open) setPreviewFile(null);
+        }}
+      />
     </div>
   );
 }

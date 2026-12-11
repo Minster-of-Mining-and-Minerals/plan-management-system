@@ -43,9 +43,19 @@ import {
   Unlock,
   ShieldAlert,
   Calendar,
+  Eye,
+  Paperclip,
 } from "lucide-react";
 import { toast } from "sonner";
 import { ReportReviewBadge } from "./ReportReviewBadge";
+import {
+  LabeledAttachmentInput,
+  type LabeledAttachmentItem,
+} from "@/components/ui/labeled-attachment-input";
+import {
+  AttachmentPreviewModal,
+  type PreviewableAttachment,
+} from "@/components/common/AttachmentPreviewModal";
 
 interface ShortTermKpiDetailModalProps {
   kpi: ShortTermKpi | null;
@@ -81,6 +91,8 @@ export function ShortTermKpiDetailModal({ kpi, planId, onClose }: ShortTermKpiDe
     reported_actual: "",
     narrative: "",
   });
+  const [evidenceAttachments, setEvidenceAttachments] = useState<LabeledAttachmentItem[]>([]);
+  const [previewFile, setPreviewFile] = useState<PreviewableAttachment | null>(null);
 
   const assignments = kpi?.assignments || [];
   const activeAssignment: ShortTermKpiAssignment | undefined =
@@ -165,11 +177,16 @@ export function ShortTermKpiDetailModal({ kpi, planId, onClose }: ShortTermKpiDe
           : "",
       narrative: div.report?.narrative || "",
     });
+    setEvidenceAttachments(div.report?.evidence_attachments || []);
   };
 
   const handleSubmitReport = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeAssignment || !selectedDivision) return;
+    if (evidenceAttachments.some((a) => !a.label.trim() || !a.description.trim())) {
+      toast.error("Each attachment must include a display label and a description of its relation to the KPI.");
+      return;
+    }
     try {
       const result = (await submitReport({
         assignmentId: activeAssignment.assignment_id,
@@ -184,6 +201,7 @@ export function ShortTermKpiDetailModal({ kpi, planId, onClose }: ShortTermKpiDe
             ? Number(reportForm.reported_actual)
             : null,
         narrative: reportForm.narrative,
+        evidence_attachments: evidenceAttachments,
       }).unwrap()) as { approval?: { status?: string } } | undefined;
       if (result?.approval?.status === "pending_approval") {
         toast.success(`Report for ${selectedDivision.period_label} sent for approval`, {
@@ -532,10 +550,54 @@ export function ShortTermKpiDetailModal({ kpi, planId, onClose }: ShortTermKpiDe
                       )}
 
                       {selectedDivision.is_locked || activeAssignment.can_report === false ? (
-                        <div className="rounded-md border border-slate-200 bg-white/80 p-3 text-xs text-slate-600">
-                          {activeAssignment.can_report === false
-                            ? activeAssignment.access_reason
-                            : selectedDivision.lock_reason || "This reporting period is locked based on the Ethiopian Calendar date."}
+                        <div className="space-y-3">
+                          <div className="rounded-md border border-slate-200 bg-white/80 p-3 text-xs text-slate-600">
+                            {activeAssignment.can_report === false
+                              ? activeAssignment.access_reason
+                              : selectedDivision.lock_reason || "This reporting period is locked based on the Ethiopian Calendar date."}
+                          </div>
+                          {selectedDivision.report?.evidence_attachments &&
+                            selectedDivision.report.evidence_attachments.length > 0 && (
+                              <div className="rounded-md border border-slate-200 bg-white p-3 space-y-2">
+                                <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
+                                  <Paperclip className="h-3.5 w-3.5 text-emerald-600" />
+                                  Attached Files ({selectedDivision.report.evidence_attachments.length})
+                                </div>
+                                <div className="space-y-1.5">
+                                  {selectedDivision.report.evidence_attachments.map((att, idx) => (
+                                    <div
+                                      key={`${att.file_path}-${idx}`}
+                                      className="flex items-center justify-between gap-2 rounded border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs"
+                                    >
+                                      <div className="min-w-0">
+                                        <div className="font-semibold text-slate-900 truncate">{att.label || att.file_name}</div>
+                                        {att.description && (
+                                          <div className="text-[11px] text-slate-500 truncate">{att.description}</div>
+                                        )}
+                                      </div>
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        className="h-7 px-2 text-[11px] gap-1 shrink-0"
+                                        onClick={() =>
+                                          setPreviewFile({
+                                            name: att.file_name,
+                                            url: att.file_path,
+                                            label: att.label,
+                                            description: att.description,
+                                            mimeType: att.mime_type,
+                                          })
+                                        }
+                                      >
+                                        <Eye className="h-3 w-3" />
+                                        Preview
+                                      </Button>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
                         </div>
                       ) : (
                         <>
@@ -586,6 +648,12 @@ export function ShortTermKpiDetailModal({ kpi, planId, onClose }: ShortTermKpiDe
                         />
                       </div>
 
+                      <LabeledAttachmentInput
+                        attachments={evidenceAttachments}
+                        onChange={setEvidenceAttachments}
+                        title="Supporting Attachments & Verification Documents (Optional)"
+                      />
+
                       <div className="flex justify-end gap-2">
                         <Button type="button" size="sm" variant="ghost" onClick={() => setSelectedDivision(null)}>
                           Cancel
@@ -604,6 +672,14 @@ export function ShortTermKpiDetailModal({ kpi, planId, onClose }: ShortTermKpiDe
           )}
         </div>
       </DialogContent>
+
+      <AttachmentPreviewModal
+        file={previewFile}
+        open={Boolean(previewFile)}
+        onOpenChange={(open) => {
+          if (!open) setPreviewFile(null);
+        }}
+      />
     </Dialog>
   );
 }

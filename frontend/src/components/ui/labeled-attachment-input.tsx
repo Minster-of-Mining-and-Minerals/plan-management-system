@@ -6,9 +6,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { FileText, Paperclip, Trash2, Upload } from "lucide-react";
+import { Eye, FileText, Paperclip, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import {
+  AttachmentPreviewModal,
+  type PreviewableAttachment,
+} from "@/components/common/AttachmentPreviewModal";
 
 export interface LabeledAttachmentItem {
   attachment_id?: string | null;
@@ -36,6 +40,7 @@ export function LabeledAttachmentInput({
   const displayTitle = title || (required ? "Supporting Evidence (Required) *" : "Supporting Attachments (Optional)");
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [isUploading, setIsUploading] = useState(false);
+  const [previewFile, setPreviewFile] = useState<PreviewableAttachment | null>(null);
 
   const handleFilesSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
@@ -136,22 +141,55 @@ export function LabeledAttachmentInput({
               className="rounded-md border bg-white dark:bg-slate-950 p-2.5 space-y-2"
             >
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 min-w-0">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPreviewFile({
+                      name: att.file_name,
+                      url: att.file_path,
+                      label: att.label,
+                      description: att.description,
+                      mimeType: att.mime_type,
+                    })
+                  }
+                  className="flex items-center gap-1.5 min-w-0 text-left hover:underline"
+                  title="Preview attachment"
+                >
                   <FileText className="h-3.5 w-3.5 text-blue-600 shrink-0" />
                   <span className="text-xs font-mono truncate text-slate-700 dark:text-slate-300">
                     {att.file_name}
                   </span>
+                </button>
+                <div className="flex items-center gap-1 shrink-0">
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    className="h-6 w-6 text-slate-600 hover:text-primary"
+                    onClick={() =>
+                      setPreviewFile({
+                        name: att.file_name,
+                        url: att.file_path,
+                        label: att.label,
+                        description: att.description,
+                        mimeType: att.mime_type,
+                      })
+                    }
+                    title="Preview attachment"
+                  >
+                    <Eye className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    className="h-6 w-6 text-red-600 hover:text-red-700"
+                    onClick={() => removeItem(idx)}
+                    title="Remove attachment"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
                 </div>
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="ghost"
-                  className="h-6 w-6 text-red-600 hover:text-red-700"
-                  onClick={() => removeItem(idx)}
-                  title="Remove attachment"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </Button>
               </div>
 
               <div className="space-y-2.5">
@@ -185,6 +223,14 @@ export function LabeledAttachmentInput({
           ))}
         </div>
       )}
+
+      <AttachmentPreviewModal
+        file={previewFile}
+        open={Boolean(previewFile)}
+        onOpenChange={(open) => {
+          if (!open) setPreviewFile(null);
+        }}
+      />
     </div>
   );
 }

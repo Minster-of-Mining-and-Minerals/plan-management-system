@@ -32,6 +32,10 @@ import type { ShortTermApprovalItem } from "@/redux/types/shortTermPlan";
 import Loading01 from "@/features/template/component/Loading/Loading01";
 import { cn } from "@/lib/utils";
 import { ReportReviewBadge } from "./ReportReviewBadge";
+import {
+  AttachmentPreviewModal,
+  type PreviewableAttachment,
+} from "@/components/common/AttachmentPreviewModal";
 
 type StatusTab = "pending_approval" | "approved" | "rejected";
 
@@ -56,6 +60,7 @@ export function ShortTermApprovalsView() {
 
   const [dialog, setDialog] = useState<{ mode: "approve" | "validate" | "reject"; report: ShortTermApprovalItem } | null>(null);
   const [comment, setComment] = useState("");
+  const [previewFile, setPreviewFile] = useState<PreviewableAttachment | null>(null);
 
   const openDialog = (mode: "approve" | "validate" | "reject", report: ShortTermApprovalItem) => {
     setComment("");
@@ -233,16 +238,22 @@ export function ShortTermApprovalsView() {
                       <ul className="mt-2 flex flex-wrap gap-2">
                         {r.evidence_attachments.map((a, i) => (
                           <li key={`${a.file_path}-${i}`}>
-                            <a
-                              href={a.file_path}
-                              target="_blank"
-                              rel="noreferrer"
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPreviewFile({
+                                  name: a.file_name,
+                                  url: a.file_path,
+                                  label: a.label,
+                                  description: a.description,
+                                })
+                              }
                               title={a.description}
                               className="inline-flex items-center gap-1 rounded-lg border border-border/70 px-2 py-1 text-xs text-primary hover:bg-primary/5"
                             >
                               <Paperclip className="h-3.5 w-3.5" aria-hidden="true" />
                               {a.label || a.file_name}
-                            </a>
+                            </button>
                           </li>
                         ))}
                       </ul>
@@ -408,6 +419,14 @@ export function ShortTermApprovalsView() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <AttachmentPreviewModal
+        file={previewFile}
+        open={Boolean(previewFile)}
+        onOpenChange={(open) => {
+          if (!open) setPreviewFile(null);
+        }}
+      />
     </div>
   );
 }
