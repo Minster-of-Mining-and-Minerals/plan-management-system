@@ -126,6 +126,9 @@ app.use(
       res.set("Access-Control-Allow-Origin", "*");
       res.set("Access-Control-Allow-Methods", "GET,HEAD,OPTIONS");
       res.set("Access-Control-Allow-Headers", "Content-Type");
+      if (/\.(pdf|txt|csv|md|json|xml|log|png|jpe?g|gif|webp|svg)$/i.test(filePath)) {
+        res.set("Content-Disposition", "inline");
+      }
     },
   })
 );

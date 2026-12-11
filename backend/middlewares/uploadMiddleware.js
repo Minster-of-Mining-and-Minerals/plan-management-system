@@ -9,7 +9,14 @@ const allowedTypes = [
   "application/pdf",
   "application/vnd.ms-excel",
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.ms-powerpoint",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
   "text/csv",
+  "text/plain",
+  "text/markdown",
+  "text/xml",
+  "application/xml",
+  "application/json",
   "application/msword",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   "image/jpeg",
@@ -18,6 +25,31 @@ const allowedTypes = [
   "image/svg+xml",
   "image/gif",
 ];
+
+const allowedExtensions = new Set([
+  ".mp3",
+  ".wav",
+  ".ogg",
+  ".pdf",
+  ".xls",
+  ".xlsx",
+  ".ppt",
+  ".pptx",
+  ".csv",
+  ".txt",
+  ".log",
+  ".md",
+  ".xml",
+  ".json",
+  ".doc",
+  ".docx",
+  ".jpg",
+  ".jpeg",
+  ".png",
+  ".webp",
+  ".svg",
+  ".gif",
+]);
 
 const tempUploadDir = path.join(__dirname, "../public/uploads/temp");
 if (!fs.existsSync(tempUploadDir))
@@ -37,8 +69,12 @@ const storage = multer.diskStorage({
 });
 
 const fileFilter = (req, file, cb) => {
-  if (allowedTypes.includes(file.mimetype)) cb(null, true);
-  else cb(new Error(`Unsupported file format: ${file.originalname}`), false);
+  const ext = path.extname(file.originalname || "").toLowerCase();
+  if (allowedTypes.includes(file.mimetype) || allowedExtensions.has(ext)) {
+    cb(null, true);
+  } else {
+    cb(new Error(`Unsupported file format: ${file.originalname}`), false);
+  }
 };
 
 const upload = multer({
