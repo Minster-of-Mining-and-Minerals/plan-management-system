@@ -206,6 +206,28 @@ export function PurchaseRegisterView({
       ),
     },
     {
+      id: "recorded_by",
+      header: "Recorded By",
+      cell: ({ row }) => {
+        const recorder = row.original.createdBy;
+        if (!recorder) {
+          return <span className="text-xs text-muted-foreground">—</span>;
+        }
+        return (
+          <div className="space-y-0.5">
+            <p className="font-medium text-foreground text-xs whitespace-nowrap">
+              {recorder.full_name || recorder.email}
+            </p>
+            {recorder.full_name && recorder.email && (
+              <p className="text-[11px] text-muted-foreground whitespace-nowrap">
+                {recorder.email}
+              </p>
+            )}
+          </div>
+        );
+      },
+    },
+    {
       accessorKey: "status",
       header: "Status",
       cell: ({ row }) => {
