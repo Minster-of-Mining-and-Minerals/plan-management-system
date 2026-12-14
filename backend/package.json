@@ -85,6 +85,7 @@
     "kenat": "^4.0.2",
     "knex": "^3.1.0",
     "libphonenumber-js": "^1.12.25",
+    "mammoth": "^1.13.1",
     "multer": "^2.0.2",
     "mysql2": "^3.15.3",
     "node-cron": "^4.2.1",
@@ -98,6 +99,7 @@
     "swagger-jsdoc": "^6.2.8",
     "swagger-ui-express": "^5.0.1",
     "twilio": "^5.10.4",
+    "word-extractor": "^1.0.4",
     "xlsx": "^0.18.5"
   },
   "devDependencies": {

@@ -10,9 +10,13 @@ const {
   uploadFiles,
   getAllAttachments,
   deleteAttachment,
+  previewAttachment,
 } = require("../../controllers/attachment-controller/attachmentController");
 
 router.use(authenticateToken);
+
+// Any authenticated (logged-in) user can preview an attachment
+router.get("/preview", previewAttachment);
 
 // Any authenticated (logged-in) user can upload file attachments
 router.post(
