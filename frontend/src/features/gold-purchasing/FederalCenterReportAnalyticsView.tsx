@@ -41,6 +41,12 @@ function getTodayDateString() {
   }).format(new Date());
 }
 
+function shiftDateString(dateStr: string, deltaDays: number) {
+  const base = new Date(`${dateStr}T00:00:00Z`);
+  base.setUTCDate(base.getUTCDate() + deltaDays);
+  return base.toISOString().slice(0, 10);
+}
+
 function renderVarianceStatusBadge(status: CompanyVarianceSummaryItem["variance_status"]) {
   switch (status) {
     case "matched":
@@ -82,14 +88,18 @@ export function FederalCenterReportAnalyticsView() {
   const params = useParams<{ centerId: string }>();
   const searchParams = useSearchParams();
   const centerId = params?.centerId || "";
-  const initialDate = searchParams.get("date") || getTodayDateString();
+  const todayStr = getTodayDateString();
+  const initialFrom = searchParams.get("date_from") || searchParams.get("date") || todayStr;
+  const initialTo = searchParams.get("date_to") || searchParams.get("date") || todayStr;
 
-  const [businessDate, setBusinessDate] = useState(initialDate);
+  const [dateFrom, setDateFrom] = useState(initialFrom);
+  const [dateTo, setDateTo] = useState(initialTo);
 
   const { data, isLoading, isError, isFetching, refetch } = useGetFederalCenterReportAnalyticsQuery(
     {
       purchasing_center_id: centerId,
-      business_date: businessDate || undefined,
+      date_from: dateFrom || undefined,
+      date_to: dateTo || undefined,
     },
     { skip: !centerId }
   );
@@ -396,7 +406,11 @@ export function FederalCenterReportAnalyticsView() {
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <span className="font-mono">{center.code}</span>
             <span>·</span>
-            <span>Business Date: {data.business_date}</span>
+            <span>
+              {dateFrom && dateTo && dateFrom !== dateTo
+                ? `Period: ${dateFrom} to ${dateTo}`
+                : `Business Date: ${data.business_date}`}
+            </span>
             <span>·</span>
             {data.report_status === "submitted" || data.report_status === "reviewed" ? (
               <Badge className="bg-emerald-600 text-white text-[11px] gap-1">
@@ -414,14 +428,71 @@ export function FederalCenterReportAnalyticsView() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5">
-          <div className="flex items-center gap-2 bg-card border border-border rounded-xl p-1 shadow-xs">
-            <Calendar className="h-4 w-4 text-muted-foreground ml-2" />
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1 bg-card border border-border rounded-xl p-1 shadow-xs">
+            <Button
+              type="button"
+              variant={dateFrom === todayStr && dateTo === todayStr ? "secondary" : "ghost"}
+              size="sm"
+              className="h-7 px-2 text-[11px]"
+              onClick={() => {
+                setDateFrom(todayStr);
+                setDateTo(todayStr);
+              }}
+            >
+              Today
+            </Button>
+            <Button
+              type="button"
+              variant={dateFrom === shiftDateString(todayStr, -6) && dateTo === todayStr ? "secondary" : "ghost"}
+              size="sm"
+              className="h-7 px-2 text-[11px]"
+              onClick={() => {
+                setDateFrom(shiftDateString(todayStr, -6));
+                setDateTo(todayStr);
+              }}
+            >
+              7D
+            </Button>
+            <Button
+              type="button"
+              variant={dateFrom === shiftDateString(todayStr, -29) && dateTo === todayStr ? "secondary" : "ghost"}
+              size="sm"
+              className="h-7 px-2 text-[11px]"
+              onClick={() => {
+                setDateFrom(shiftDateString(todayStr, -29));
+                setDateTo(todayStr);
+              }}
+            >
+              30D
+            </Button>
+          </div>
+          <div className="flex items-center gap-1.5 bg-card border border-border rounded-xl p-1 shadow-xs">
+            <Calendar className="h-4 w-4 text-muted-foreground ml-2 shrink-0" />
             <Input
               type="date"
-              value={businessDate}
-              onChange={(e) => setBusinessDate(e.target.value)}
-              className="border-none h-8 text-xs font-medium w-[140px] focus-visible:ring-0"
+              aria-label="Start date"
+              value={dateFrom}
+              max={dateTo || undefined}
+              onChange={(e) => {
+                const val = e.target.value;
+                setDateFrom(val);
+                if (dateTo && val && val > dateTo) setDateTo(val);
+              }}
+              className="border-none h-8 text-xs font-medium w-[132px] focus-visible:ring-0"
+            />
+            <span className="text-xs text-muted-foreground">to</span>
+            <Input
+              type="date"
+              aria-label="End date"
+              value={dateTo}
+              min={dateFrom || undefined}
+              onChange={(e) => {
+                const val = e.target.value;
+                setDateTo(val);
+                if (dateFrom && val && val < dateFrom) setDateFrom(val);
+              }}
+              className="border-none h-8 text-xs font-medium w-[132px] focus-visible:ring-0"
             />
           </div>
           <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching} className="h-10 gap-1.5">

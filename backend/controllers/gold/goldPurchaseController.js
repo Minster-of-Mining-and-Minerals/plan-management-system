@@ -77,9 +77,28 @@ async function cancelPurchase(req, res) {
   }
 }
 
+async function deletePurchase(req, res) {
+  try {
+    const { id } = req.params;
+    const deleted = await goldPurchaseService.deletePurchase(id, req.user);
+    return res.status(200).json({
+      success: true,
+      message: "Gold purchase deleted permanently.",
+      data: deleted,
+    });
+  } catch (error) {
+    console.error("Error deleting gold purchase:", error);
+    return res.status(error.status || 500).json({
+      success: false,
+      message: error.message || "Failed to delete gold purchase.",
+    });
+  }
+}
+
 module.exports = {
   recordPurchase,
   listPurchases,
   getPurchaseById,
   cancelPurchase,
+  deletePurchase,
 };

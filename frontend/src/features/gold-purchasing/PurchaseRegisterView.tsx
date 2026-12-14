@@ -9,15 +9,29 @@ import {
   Eye,
   Building2,
   HardHat,
+  Trash2,
 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { TableLayout } from "@/features/template/component/tableList/TableLayout";
 import { DataTable } from "@/features/template/component/tableList/DataTable";
 import { ColumnDef } from "@tanstack/react-table";
 import type { ActionButton, FilterField } from "@/types/tableLayout";
 import { usePermissions } from "@/hooks/usePermissions";
-import { useGetGoldPurchasesQuery } from "@/redux/api/goldApi";
+import {
+  useGetGoldPurchasesQuery,
+  useDeleteGoldPurchaseMutation,
+} from "@/redux/api/goldApi";
+import { useGetPurchasingCentersQuery } from "@/redux/api/purchasingCenterApi";
 import type { GoldPurchase } from "@/redux/types/gold";
 
 interface PurchaseRegisterViewProps {
@@ -40,20 +54,46 @@ export function PurchaseRegisterView({
     : "/admin/gold-operations";
 
   const { can } = usePermissions();
+  const canDeletePurchase = can("GOLD_PURCHASES:DELETE");
 
+  const [selectedCenterId, setSelectedCenterId] = useState<string>("all");
   const [sellerType, setSellerType] = useState<string>("all");
   const [status, setStatus] = useState<string>("all");
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(15);
+  const [deleteTarget, setDeleteTarget] = useState<GoldPurchase | null>(null);
+
+  const { data: purchasingCenters = [] } = useGetPurchasingCentersQuery(
+    { is_active: true },
+    { skip: !isFederalOversight }
+  );
+
+  const [deleteGoldPurchase, { isLoading: isDeleting }] =
+    useDeleteGoldPurchaseMutation();
 
   const { data, isLoading, isError, refetch } = useGetGoldPurchasesQuery({
-    purchasing_center_id: isFederalOversight ? undefined : activeCenterId,
+    purchasing_center_id: isFederalOversight
+      ? selectedCenterId !== "all"
+        ? selectedCenterId
+        : undefined
+      : activeCenterId,
     seller_type: sellerType !== "all" ? sellerType : undefined,
     status: status !== "all" ? status : undefined,
     search: searchQuery.trim() || undefined,
     page,
     limit,
   });
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    try {
+      await deleteGoldPurchase(deleteTarget.purchase_id).unwrap();
+      toast.success(`Deleted gold purchase ${deleteTarget.purchase_reference}`);
+      setDeleteTarget(null);
+    } catch (err: any) {
+      toast.error(err?.data?.message || "Failed to delete gold purchase record.");
+    }
+  };
 
   const purchases = data?.items || [];
   const pagination = data?.pagination;
@@ -192,13 +232,25 @@ export function PurchaseRegisterView({
           ? `/admin/gold-operations/purchases/${row.original.purchase_id}`
           : `${basePath}/purchases/${row.original.purchase_id}`;
         return (
-          <div className="text-right">
+          <div className="flex items-center justify-end gap-1">
             <Button asChild variant="ghost" size="sm" className="h-8 px-2.5 text-xs gap-1">
               <Link href={detailsUrl}>
                 <Eye className="h-3.5 w-3.5" />
                 Details
               </Link>
             </Button>
+            {canDeletePurchase && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-8 px-2 text-xs text-destructive hover:text-destructive hover:bg-destructive/10 gap-1"
+                onClick={() => setDeleteTarget(row.original)}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Delete
+              </Button>
+            )}
           </div>
         );
       },
@@ -206,6 +258,28 @@ export function PurchaseRegisterView({
   ];
 
   const filters: FilterField[] = [
+    ...(isFederalOversight
+      ? [
+          {
+            key: "purchasing_center_id",
+            label: "Purchasing Center",
+            type: "select" as const,
+            placeholder: "All Purchasing Centers",
+            value: selectedCenterId,
+            onChange: (val: string) => {
+              setSelectedCenterId(val);
+              setPage(1);
+            },
+            options: [
+              { label: "All Purchasing Centers", value: "all" },
+              ...purchasingCenters.map((c) => ({
+                label: c.name,
+                value: c.purchasing_center_id,
+              })),
+            ],
+          },
+        ]
+      : []),
     {
       key: "seller_type",
       label: "Seller Type",
@@ -263,7 +337,7 @@ export function PurchaseRegisterView({
         }
         actions={actions}
         filters={filters}
-        filterColumnsPerRow={2}
+        filterColumnsPerRow={isFederalOversight ? 3 : 2}
       >
         <DataTable
           columns={columns}
@@ -282,9 +356,42 @@ export function PurchaseRegisterView({
               setLimit(newPageSize);
             }
           }}
-          resetKey={`${searchQuery}-${sellerType}-${status}`}
+          resetKey={`${searchQuery}-${selectedCenterId}-${sellerType}-${status}`}
         />
       </TableLayout>
+
+      <Dialog open={Boolean(deleteTarget)} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete Gold Purchase Record</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to permanently delete purchase{" "}
+              <span className="font-mono font-semibold text-foreground">
+                {deleteTarget?.purchase_reference}
+              </span>
+              ? This action cannot be undone and will remove the record from the register and analytics.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setDeleteTarget(null)}
+              disabled={isDeleting}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={handleConfirmDelete}
+              disabled={isDeleting}
+            >
+              {isDeleting ? "Deleting..." : "Delete Permanently"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

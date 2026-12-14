@@ -51,4 +51,11 @@ router.post(
   goldPurchaseController.cancelPurchase
 );
 
+// Permanently delete a gold purchase (strictly gated by special permission gold_purchases:delete)
+router.delete(
+  "/:id",
+  checkPermission("gold_purchases", "delete"),
+  goldPurchaseController.deletePurchase
+);
+
 module.exports = router;

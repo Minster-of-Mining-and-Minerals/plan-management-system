@@ -478,10 +478,41 @@ async function cancelPurchase(purchaseId, reason, actor) {
   return await getPurchaseById(purchaseId, actor);
 }
 
+/**
+ * Permanently delete a gold purchase record (requires special `gold_purchases:delete` permission).
+ * Captures an audit log snapshot before destroying the record.
+ *
+ * @param {string} purchaseId
+ * @param {Object} actor
+ */
+async function deletePurchase(purchaseId, actor) {
+  const purchase = await getPurchaseById(purchaseId, actor);
+  const previousValues = purchase.toJSON();
+  const ref = purchase.purchase_reference;
+
+  await purchase.destroy({ force: true });
+
+  if (actor?.user_id) {
+    await SystemAuditLog.create({
+      module: "GOLD_PURCHASES",
+      action: "DELETE",
+      entity_id: purchaseId,
+      entity_label: ref,
+      summary: `Permanently deleted gold purchase ${ref}`,
+      previous_values: previousValues,
+      new_values: null,
+      changed_by: actor.user_id,
+    }).catch((err) => console.error("Audit log error:", err.message));
+  }
+
+  return { purchase_id: purchaseId, purchase_reference: ref };
+}
+
 module.exports = {
   recordPurchase,
   listPurchases,
   getPurchaseById,
   cancelPurchase,
+  deletePurchase,
   getTodayBusinessDate,
 };

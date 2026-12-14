@@ -424,6 +424,25 @@ export const goldApi = baseApi.injectEndpoints({
       ],
     }),
 
+    deleteGoldPurchase: builder.mutation<
+      { purchase_id: string; purchase_reference: string },
+      string
+    >({
+      query: (id) => ({
+        url: `/gold/purchases/${id}`,
+        method: "DELETE",
+      }),
+      transformResponse: (res: { data: { purchase_id: string; purchase_reference: string } }) => res.data,
+      invalidatesTags: (_res, _err, id) => [
+        { type: "GoldPurchases", id },
+        { type: "GoldPurchases", id: "LIST" },
+        { type: "GoldReports", id: "DAILY" },
+        { type: "GoldReports", id: "LIST" },
+        { type: "GoldOversight", id: "DASHBOARD" },
+        { type: "PurchasingCenterDashboard", id: "CURRENT" },
+      ],
+    }),
+
     // ----------------------------------------------------
     // Daily Reports
     // ----------------------------------------------------
@@ -582,6 +601,7 @@ export const {
   useGetGoldPurchaseByIdQuery,
   useRecordGoldPurchaseMutation,
   useCancelGoldPurchaseMutation,
+  useDeleteGoldPurchaseMutation,
   useGetGoldDailyReportQuery,
   useSubmitGoldDailyReportMutation,
   useGetGoldHistoricalReportsQuery,
