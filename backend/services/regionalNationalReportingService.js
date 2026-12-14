@@ -169,26 +169,50 @@ function resolveMonthlyTarget(periodTargets, periodLabel, periodIndex, periodSta
 }
 
 /**
- * Check if Form-Based National Reporting is currently effective for a Region.
+ * Evaluate whether Form-Based National Reporting is currently effective for a Region,
+ * returning both the boolean result and a specific reason/message when inactive.
  * Form-based reporting is the default method unless explicitly switched to node_mapping.
  */
-function isRegionFormReportingEffective(region) {
-  if (!region) return true;
+function getRegionFormReportingStatus(region) {
+  if (!region) return { effective: true, reason: "ok", message: null };
   const method =
     region.national_reporting_method ||
     (region.form_reporting_active ? "form_based" : "node_mapping") ||
     "form_based";
 
-  if (method === "node_mapping") return false;
+  if (method === "node_mapping") {
+    return {
+      effective: false,
+      reason: "node_mapping",
+      message:
+        "Form-based National Reporting is currently deactivated for this region (Regional Plan-Node Mapping is active). Please use the plan-node mapping workflow or contact the national administrator.",
+    };
+  }
 
   const todayStr = new Date().toISOString().slice(0, 10);
   if (region.form_reporting_start_date && String(region.form_reporting_start_date) > todayStr) {
-    return false;
+    return {
+      effective: false,
+      reason: "not_started",
+      message: `Form-based National Reporting for this region is scheduled to start on ${region.form_reporting_start_date}. Please contact the national administrator if early access is needed.`,
+    };
   }
   if (region.form_reporting_end_date && String(region.form_reporting_end_date) < todayStr) {
-    return false;
+    return {
+      effective: false,
+      reason: "expired",
+      message: `Form-based National Reporting activation window for this region expired on ${region.form_reporting_end_date}. Contact the national administrator to extend or clear the region's Form Activation Validity Window.`,
+    };
   }
-  return true;
+  return { effective: true, reason: "ok", message: null };
+}
+
+/**
+ * Check if Form-Based National Reporting is currently effective for a Region.
+ * Form-based reporting is the default method unless explicitly switched to node_mapping.
+ */
+function isRegionFormReportingEffective(region) {
+  return getRegionFormReportingStatus(region).effective;
 }
 
 /**
@@ -407,6 +431,7 @@ class RegionalNationalReportingService {
     const regionObj = await Region.findByPk(regionId, {
       attributes: [
         "region_id",
+        "national_reporting_method",
         "form_reporting_active",
         "form_reporting_start_date",
         "form_reporting_end_date",
@@ -1279,10 +1304,11 @@ class RegionalNationalReportingService {
     const isFederalOverride = Boolean(options?.isFederalOverride || payload?.isFederalOverride);
 
     // 1. Verify that Form-based Reporting is currently active and effective for this region (federal override permitted)
-    const isEffective = isRegionFormReportingEffective(region);
-    if (!isEffective && !isFederalOverride) {
+    const formStatus = getRegionFormReportingStatus(region);
+    if (!formStatus.effective && !isFederalOverride) {
       const err = new Error(
-        "Form-based National Reporting is currently deactivated or expired for this region. Please use the plan-node mapping workflow or contact the national administrator."
+        formStatus.message ||
+          "Form-based National Reporting is currently deactivated or expired for this region. Please use the plan-node mapping workflow or contact the national administrator."
       );
       err.status = 403;
       throw err;

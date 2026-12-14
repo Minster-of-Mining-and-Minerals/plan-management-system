@@ -275,8 +275,13 @@ export function RegionalReportingMethodConfigModal({
                   </div>
                 </div>
                 <p className="text-[10px] text-slate-400 pt-0.5">
-                  Leave dates empty for continuous, open-ended form reporting.
+                  Leave dates empty to keep Form-Based Reporting active continuously (per-period &amp; grace deadlines still apply).
                 </p>
+                {endDate && endDate < new Date().toISOString().slice(0, 10) && (
+                  <p className="text-[11px] font-medium text-amber-600 dark:text-amber-400 pt-1">
+                    Warning: This expiration date ({endDate}) is in the past and will block regional form submissions until cleared or extended.
+                  </p>
+                )}
               </div>
             )}
 

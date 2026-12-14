@@ -80,6 +80,15 @@ export function RegionalAssignedRequirementsTab({
   const isFormReportingActive = regionConfig
     ? Boolean(regionConfig.is_form_reporting_effective)
     : true;
+  const isNodeMappingConfigured = regionConfig
+    ? regionConfig.national_reporting_method === "node_mapping" ||
+      regionConfig.form_reporting_active === false
+    : false;
+  const isFormWindowBlocked = Boolean(
+    regionConfig &&
+      !isNodeMappingConfigured &&
+      !regionConfig.is_form_reporting_effective
+  );
 
   // Selected assignment for detailed view
   const [selectedAssignment, setSelectedAssignment] =
@@ -637,13 +646,21 @@ export function RegionalAssignedRequirementsTab({
           className={`p-4 rounded-xl border space-y-1 transition-all ${
             isFormReportingActive
               ? "border-emerald-300 dark:border-emerald-700 bg-emerald-500/10 shadow-sm"
+              : isFormWindowBlocked
+              ? "border-amber-300 dark:border-amber-700 bg-amber-500/10 shadow-sm"
               : "border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/40 opacity-70"
           }`}
         >
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <FileText
-                className={`h-4 w-4 ${isFormReportingActive ? "text-emerald-600" : "text-slate-400"}`}
+                className={`h-4 w-4 ${
+                  isFormReportingActive
+                    ? "text-emerald-600"
+                    : isFormWindowBlocked
+                    ? "text-amber-600"
+                    : "text-slate-400"
+                }`}
               />
               <h3 className="font-bold text-xs uppercase tracking-wider text-slate-900 dark:text-slate-100">
                 Form-Based National Reporting
@@ -652,6 +669,10 @@ export function RegionalAssignedRequirementsTab({
             {isFormReportingActive ? (
               <Badge className="bg-emerald-600 text-white text-[10px] font-semibold">
                 Default / Active
+              </Badge>
+            ) : isFormWindowBlocked ? (
+              <Badge className="bg-amber-600 text-white text-[10px] font-semibold">
+                Activation Window Expired
               </Badge>
             ) : (
               <Badge variant="secondary" className="text-[10px]">
@@ -662,6 +683,14 @@ export function RegionalAssignedRequirementsTab({
           <p className="text-xs text-slate-600 dark:text-slate-400">
             {isFormReportingActive
               ? "Direct KPI form reporting is active. Submissions are entered per scheduled period with automated versioning and Amharic validation."
+              : isFormWindowBlocked
+              ? `Form-based reporting is enabled for this region, but its activation validity window is inactive${
+                  regionConfig?.form_reporting_end_date
+                    ? ` (expired on ${regionConfig.form_reporting_end_date})`
+                    : regionConfig?.form_reporting_start_date
+                    ? ` (starts on ${regionConfig.form_reporting_start_date})`
+                    : ""
+                }. Contact the national administrator to extend or clear the activation window.`
               : "Direct KPI form reporting is inactive for this region. Mode switchable from Federal administration."}
           </p>
           {isFormReportingActive && regionConfig?.form_reporting_end_date && (
@@ -675,7 +704,7 @@ export function RegionalAssignedRequirementsTab({
         {/* Node Mapping Banner */}
         <div
           className={`p-4 rounded-xl border space-y-1 transition-all ${
-            !isFormReportingActive
+            isNodeMappingConfigured
               ? "border-blue-300 dark:border-blue-700 bg-blue-500/10 shadow-sm"
               : "border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/40 opacity-70"
           }`}
@@ -683,13 +712,13 @@ export function RegionalAssignedRequirementsTab({
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Layers
-                className={`h-4 w-4 ${!isFormReportingActive ? "text-blue-600" : "text-slate-400"}`}
+                className={`h-4 w-4 ${isNodeMappingConfigured ? "text-blue-600" : "text-slate-400"}`}
               />
               <h3 className="font-bold text-xs uppercase tracking-wider text-slate-900 dark:text-slate-100">
                 Regional Plan-Node Mapping
               </h3>
             </div>
-            {!isFormReportingActive ? (
+            {isNodeMappingConfigured ? (
               <Badge className="bg-blue-600 text-white text-[10px] font-semibold">
                 Active Method
               </Badge>
@@ -700,7 +729,7 @@ export function RegionalAssignedRequirementsTab({
             )}
           </div>
           <p className="text-xs text-slate-600 dark:text-slate-400">
-            {!isFormReportingActive
+            {isNodeMappingConfigured
               ? "Regional plan hierarchy mapping is active. Link regional KPIs, record periodic execution, and validate reports through the regional gateway."
               : "Node mapping is inactive while Form-Based Reporting is active. One reporting method operates at a time."}
           </p>
