@@ -1,9 +1,8 @@
 const { Attachment } = require("../../models");
 const path = require("path");
 const fs = require("fs");
-const mammoth = require("mammoth");
-const WordExtractor = require("word-extractor");
-const XLSX = require("xlsx");
+const crypto = require("crypto");
+const jwt = require("jsonwebtoken");
 
 // ================================
 // UPLOAD FILES (no issue linked)
@@ -168,6 +167,19 @@ const resolveSafeAttachmentFile = (rawPath) => {
   return null;
 };
 
+const OFFICE_DOCUMENT_TYPES = {
+  doc: "word",
+  docx: "word",
+  odt: "word",
+  rtf: "word",
+  xls: "cell",
+  xlsx: "cell",
+  ods: "cell",
+  ppt: "slide",
+  pptx: "slide",
+  odp: "slide",
+};
+
 const previewAttachment = async (req, res) => {
   try {
     const rawPath = req.query.path;
@@ -176,51 +188,83 @@ const previewAttachment = async (req, res) => {
       return res.status(404).json({ success: false, message: "Attachment file not found." });
     }
 
-    const ext = path.extname(fullPath).toLowerCase();
-
-    if (ext === ".docx") {
-      const result = await mammoth.convertToHtml({ path: fullPath });
-      return res.status(200).json({ success: true, kind: "html", html: result.value || "" });
+    const ext = path.extname(fullPath).toLowerCase().replace(/^\./, "");
+    const documentType = OFFICE_DOCUMENT_TYPES[ext];
+    if (!documentType) {
+      return res.status(200).json({ success: true, kind: "native" });
     }
 
-    if (ext === ".doc") {
-      const extractor = new WordExtractor();
-      const extracted = await extractor.extract(fullPath);
-      return res.status(200).json({ success: true, kind: "text", text: extracted.getBody() || "" });
+    const backendRoot = path.resolve(__dirname, "../..");
+    const uploadsRoot = path.join(backendRoot, "uploads");
+    const publicUploadsRoot = path.join(backendRoot, "public", "uploads");
+    let urlPath = "";
+    if (fullPath.startsWith(uploadsRoot + path.sep)) {
+      urlPath = `/uploads/${fullPath.slice(uploadsRoot.length + 1).replace(/\\/g, "/")}`;
+    } else if (fullPath.startsWith(publicUploadsRoot + path.sep)) {
+      urlPath = `/uploads/${fullPath.slice(publicUploadsRoot.length + 1).replace(/\\/g, "/")}`;
+    } else {
+      return res.status(200).json({ success: true, kind: "unsupported" });
     }
 
-    if ([".xlsx", ".xls", ".ods", ".csv"].includes(ext)) {
-      const workbook = XLSX.readFile(fullPath);
-      const sheets = workbook.SheetNames.slice(0, 10).map((name) => {
-        const ws = workbook.Sheets[name];
-        const rawRows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" });
-        const rows = rawRows.slice(0, 500).map((row) =>
-          (Array.isArray(row) ? row.slice(0, 50) : []).map((cell) =>
-            cell === null || cell === undefined ? "" : String(cell)
-          )
-        );
-        return { name, rows, truncated: rawRows.length > 500 };
-      });
-      return res.status(200).json({ success: true, kind: "spreadsheet", sheets });
+    const publicBaseUrl = (
+      process.env.COLLABORATION_PUBLIC_URL ||
+      `http://localhost:${process.env.PORT || 4000}`
+    ).replace(/\/$/, "");
+    const fileUrl = `${publicBaseUrl}${urlPath}`;
+    const stat = fs.statSync(fullPath);
+    const key = crypto
+      .createHash("sha256")
+      .update(`${urlPath}:${stat.mtimeMs}:${stat.size}`)
+      .digest("hex")
+      .slice(0, 32);
+
+    const config = {
+      width: "100%",
+      height: "100%",
+      type: "desktop",
+      document: {
+        fileType: ext,
+        key,
+        title: path.basename(fullPath),
+        url: fileUrl,
+        permissions: {
+          edit: false,
+          download: true,
+          print: true,
+          review: false,
+          comment: false,
+          copy: true,
+        },
+      },
+      documentType,
+      editorConfig: {
+        mode: "view",
+        user: {
+          id: String(req.user?.user_id || "viewer"),
+          name: req.user?.full_name || req.user?.email || "Viewer",
+        },
+        customization: {
+          compactHeader: true,
+          toolbarNoTabs: true,
+          hideRightMenu: true,
+        },
+      },
+    };
+
+    const secret =
+      process.env.ONLYOFFICE_JWT_ENABLED === "true"
+        ? process.env.ONLYOFFICE_JWT_SECRET
+        : null;
+    if (secret) {
+      config.token = jwt.sign(config, secret);
     }
 
-    if ([".txt", ".log", ".md", ".json", ".xml", ".tsv"].includes(ext)) {
-      const stat = fs.statSync(fullPath);
-      const maxBytes = 512 * 1024;
-      const fd = fs.openSync(fullPath, "r");
-      const len = Math.min(stat.size, maxBytes);
-      const buf = Buffer.alloc(len);
-      fs.readSync(fd, buf, 0, len, 0);
-      fs.closeSync(fd);
-      return res.status(200).json({
-        success: true,
-        kind: "text",
-        text: buf.toString("utf8"),
-        truncated: stat.size > maxBytes,
-      });
-    }
-
-    return res.status(200).json({ success: true, kind: "unsupported" });
+    return res.status(200).json({
+      success: true,
+      kind: "onlyoffice",
+      documentServerUrl: process.env.ONLYOFFICE_URL || "/onlyoffice",
+      config,
+    });
   } catch (error) {
     console.error("Preview error:", error);
     return res.status(500).json({
