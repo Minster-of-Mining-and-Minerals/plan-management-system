@@ -51,14 +51,13 @@ async function run() {
        SET calendar_system_override = 'EC',
            effective_start_date = :startDate,
            effective_end_date = :endDate,
-           reporting_phase_override = CAST(:phaseConfig AS jsonb),
+           reporting_phase_override = NULL,
            updated_at = NOW()
        WHERE deleted_at IS NULL`,
       {
         replacements: {
           startDate: EC_START_GC,
           endDate: EC_END_GC,
-          phaseConfig: JSON.stringify(PHASE_CONFIG),
         },
         transaction: tx,
       }
