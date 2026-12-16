@@ -8,15 +8,14 @@ import {
   DEPARTMENT_HIERARCHY_TREE_LAYOUT,
   DEPARTMENT_HIERARCHY_LINK_STYLES,
 } from "@/utils/departmentHierarchyTreeLayout";
-import type { ExternalUnitNode } from "@/redux/types/region";
+import type { ExternalUnitNode, StructurePreferences } from "@/redux/types/region";
+import { getUnitLevelLabel } from "@/lib/structureLabels";
 
 const LEVEL_STYLE: Record<string, string> = {
   region: "bg-sky-100 text-sky-800",
   zone: "bg-amber-100 text-amber-800",
   woreda: "bg-violet-100 text-violet-800",
 };
-
-const LEVEL_LABEL: Record<string, string> = { region: "Region", zone: "Zone", woreda: "Woreda" };
 
 type D3Unit = {
   name: string;
@@ -45,6 +44,7 @@ export interface ExternalStructureTreeProps {
   onEdit?: (unit: ExternalUnitNode) => void;
   onView?: (unit: ExternalUnitNode) => void;
   emptyText?: string;
+  structurePreferences?: StructurePreferences | null;
 }
 
 export default function ExternalStructureTree({
@@ -57,6 +57,7 @@ export default function ExternalStructureTree({
   onEdit,
   onView,
   emptyText = "No units yet.",
+  structurePreferences = null,
 }: ExternalStructureTreeProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [translate, setTranslate] = useState({ x: 0, y: 0 });
@@ -180,7 +181,7 @@ export default function ExternalStructureTree({
                           <span
                             className={`rounded-md px-1.5 py-0.5 font-semibold ${LEVEL_STYLE[unit.unit_level] || ""}`}
                           >
-                            {LEVEL_LABEL[unit.unit_level] || unit.unit_level}
+                            {getUnitLevelLabel(unit.unit_level, unit.structure_preferences || structurePreferences)}
                           </span>
                           <span className="font-mono">{unit.code}</span>
                         </div>
@@ -217,7 +218,11 @@ export default function ExternalStructureTree({
                                 }}
                                 className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-primary py-1.5 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
                               >
-                                <Plus className="h-3.5 w-3.5" /> Add {LEVEL_LABEL[unit.child_unit_level || ""]}
+                                <Plus className="h-3.5 w-3.5" /> Add{" "}
+                                {getUnitLevelLabel(
+                                  unit.child_unit_level || "",
+                                  unit.structure_preferences || structurePreferences
+                                )}
                               </button>
                             )}
                           </div>

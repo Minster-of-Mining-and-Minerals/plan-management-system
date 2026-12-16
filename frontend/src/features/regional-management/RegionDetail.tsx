@@ -86,6 +86,7 @@ import { matchesActiveInactiveFilter } from "@/utils/tableUtils";
 import { sortStructuresByTreeDepth } from "@/utils/structureTreeOrderUtils";
 import RegionalStructureHierarchy from "./RegionalStructureHierarchy";
 import ExternalStructureTree from "@/features/external-structure/ExternalStructureTree";
+import { pluralizeUnitLabel, resolveStructureLabels } from "@/lib/structureLabels";
 import type { RegionalStructure } from "@/redux/types/region";
 import type { FilterField, ActionButton } from "@/types/tableLayout";
 
@@ -530,7 +531,12 @@ export function RegionDetail({ regionId }: { regionId: string }) {
     ...(region.child_unit_level
       ? [
           {
-            label: region.child_unit_level === "zone" ? "Zones & Woredas" : "Woredas",
+            label: (() => {
+              const labels = resolveStructureLabels(region.structure_preferences);
+              return region.child_unit_level === "zone"
+                ? `${pluralizeUnitLabel(labels.zoneLabel)} & ${pluralizeUnitLabel(labels.woredaLabel)}`
+                : pluralizeUnitLabel(labels.woredaLabel);
+            })(),
             icon: <Network className="h-4 w-4" />,
             variant: (activeTab === "external" ? "default" : "outline") as ActionButton["variant"],
             onClick: () => setActiveTab("external"),
@@ -1167,8 +1173,9 @@ export function RegionDetail({ regionId }: { regionId: string }) {
           <ExternalStructureTree
             roots={externalTree ? [externalTree] : []}
             fixedRootId={regionId}
+            structurePreferences={region.structure_preferences}
             onView={(u) => router.push(`/admin/regions/${u.region_id}`)}
-            emptyText="No zones or woredas yet."
+            emptyText={`No ${pluralizeUnitLabel(resolveStructureLabels(region.structure_preferences).zoneLabel).toLowerCase()} or ${pluralizeUnitLabel(resolveStructureLabels(region.structure_preferences).woredaLabel).toLowerCase()} yet.`}
           />
         </div>
       )}

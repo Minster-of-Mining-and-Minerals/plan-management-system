@@ -22,8 +22,28 @@ function childLevelOf(level) {
   return CHILD_LEVEL[level || "region"] || null;
 }
 
-function levelLabel(level) {
-  return LEVEL_LABEL[level || "region"] || "Region";
+function normalizeStructurePreferences(raw) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  const clean = (val, fallback) => {
+    const s = typeof val === "string" ? val.trim() : "";
+    return s || fallback;
+  };
+  return {
+    external_structure_label: clean(src.external_structure_label, "External Structure"),
+    region_label: "Region",
+    zone_label: clean(src.zone_label, "Zone"),
+    woreda_label: clean(src.woreda_label, "Woreda"),
+  };
+}
+
+function levelLabel(level, prefs = null) {
+  const key = level || "region";
+  if (prefs) {
+    if (key === "zone" && prefs.zone_label) return prefs.zone_label;
+    if (key === "woreda" && prefs.woreda_label) return prefs.woreda_label;
+    if (key === "region" && prefs.region_label) return prefs.region_label;
+  }
+  return LEVEL_LABEL[key] || "Region";
 }
 
 function clearHierarchyCache() {
@@ -38,7 +58,7 @@ async function getUnitInfo(regionId) {
   if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.unit;
   const { sequelize } = getDb();
   const [rows] = await sequelize.query(
-    `SELECT region_id, name, code, unit_level, parent_region_id, is_active
+    `SELECT region_id, name, code, unit_level, parent_region_id, is_active, structure_preferences
        FROM regions WHERE region_id = :id AND deleted_at IS NULL`,
     { replacements: { id: regionId } }
   );
@@ -88,10 +108,25 @@ async function isDescendantOf(ancestorId, regionId) {
   return ids.includes(regionId);
 }
 
+/** Resolve effective structure_preferences for any unit by walking up to its root region. */
+async function getStructurePreferencesForUnit(regionId) {
+  if (!regionId) return normalizeStructurePreferences(null);
+  const unit = await getUnitInfo(regionId);
+  if (!unit) return normalizeStructurePreferences(null);
+  if (!unit.parent_region_id || (unit.unit_level || "region") === "region") {
+    return normalizeStructurePreferences(unit.structure_preferences);
+  }
+  const ancestors = await getAncestors(regionId);
+  const root = ancestors[ancestors.length - 1] || unit;
+  return normalizeStructurePreferences(root.structure_preferences);
+}
+
 module.exports = {
   UNIT_LEVELS,
   childLevelOf,
   levelLabel,
+  normalizeStructurePreferences,
+  getStructurePreferencesForUnit,
   clearHierarchyCache,
   getUnitInfo,
   getDescendantIds,

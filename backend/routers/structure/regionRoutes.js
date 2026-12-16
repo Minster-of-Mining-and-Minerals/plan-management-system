@@ -103,6 +103,10 @@ router.get(
   authorizeRegionRead,
   externalStructureController.getTree
 );
+router.put(
+  "/:id/structure-preferences",
+  externalStructureController.updateStructurePreferences
+);
 router.post(
   "/:id/external-structure",
   externalStructureController.createChildUnit

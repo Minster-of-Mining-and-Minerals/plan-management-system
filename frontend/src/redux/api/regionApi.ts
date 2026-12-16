@@ -10,6 +10,7 @@ import type {
   UpdateRegionalStructurePayload,
   ExternalUnitNode,
   ExternalUnitPayload,
+  StructurePreferences,
 } from "../types/region";
 import type { Role } from "../types/user";
 
@@ -148,6 +149,24 @@ export const regionApi = baseApi.injectEndpoints({
       invalidatesTags: (_res, _err, { parentId }) => [
         { type: "Regions", id: `EXT-${parentId}` },
         { type: "Regions", id: parentId },
+      ],
+    }),
+
+    updateStructurePreferences: builder.mutation<
+      StructurePreferences,
+      { regionId: string; data: StructurePreferences }
+    >({
+      query: ({ regionId, data }) => ({
+        url: `/regions/${regionId}/structure-preferences`,
+        method: "PUT",
+        body: data,
+      }),
+      transformResponse: (res: { data: StructurePreferences }) => res.data,
+      invalidatesTags: (_res, _err, { regionId }) => [
+        { type: "Regions", id: regionId },
+        { type: "Regions", id: `EXT-${regionId}` },
+        { type: "Regions", id: "EXT-FEDERAL" },
+        { type: "Regions", id: "LIST" },
       ],
     }),
 
@@ -340,4 +359,5 @@ export const {
   useUpdateExternalUnitMutation,
   useSetExternalUnitStatusMutation,
   useDeleteExternalUnitMutation,
+  useUpdateStructurePreferencesMutation,
 } = regionApi;

@@ -27,8 +27,7 @@ import Loading01 from "@/features/template/component/Loading/Loading01";
 import RegionalStructureHierarchy from "@/features/regional-management/RegionalStructureHierarchy";
 import ExternalStructureTree from "./ExternalStructureTree";
 import type { ExternalUnitNode } from "@/redux/types/region";
-
-const LEVEL_LABEL: Record<string, string> = { region: "Region", zone: "Zone", woreda: "Woreda" };
+import { getUnitLevelLabel, pluralizeUnitLabel, resolveStructureLabels } from "@/lib/structureLabels";
 
 function fmt(n: unknown) {
   const v = Number(n);
@@ -77,14 +76,17 @@ export default function ExternalUnitDrillDown() {
     );
   }
 
-  const label = LEVEL_LABEL[unit.unit_level || "region"];
+  const prefs = unit.structure_preferences || subTree?.structure_preferences || null;
+  const labels = resolveStructureLabels(prefs);
+  const label = getUnitLevelLabel(unit.unit_level || "region", prefs);
+  const childLabel = unit.child_unit_level ? getUnitLevelLabel(unit.child_unit_level, prefs) : "";
   const path = [...(unit.ancestors || [])].reverse();
 
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
         <Button variant="ghost" size="sm" onClick={() => router.push(`/${ownId}/external-structure` as any)}>
-          <ArrowLeft className="mr-1 h-4 w-4" /> External Structure
+          <ArrowLeft className="mr-1 h-4 w-4" /> {labels.externalStructureLabel}
         </Button>
         <span className="truncate">
           {path.map((a) => a.name).join(" › ")}
@@ -113,7 +115,7 @@ export default function ExternalUnitDrillDown() {
             <Stat label="Active users" value={unit.active_users_count ?? 0} />
             <Stat label="Departments" value={(unit as any).structures?.length ?? 0} />
             {unit.child_unit_level && (
-              <Stat label={`${LEVEL_LABEL[unit.child_unit_level]}s`} value={unit.child_units_count ?? 0} />
+              <Stat label={pluralizeUnitLabel(childLabel)} value={unit.child_units_count ?? 0} />
             )}
           </div>
         </CardContent>
@@ -136,12 +138,13 @@ export default function ExternalUnitDrillDown() {
               onView={(u: ExternalUnitNode) =>
                 router.push(`/${ownId}/external-structure/${u.region_id}` as any)
               }
-              emptyText={`No ${LEVEL_LABEL[unit.child_unit_level].toLowerCase()}s yet.`}
+              structurePreferences={prefs}
+              emptyText={`No ${pluralizeUnitLabel(childLabel).toLowerCase()} yet.`}
             />
           ) : (
             <Card>
               <CardContent className="py-8 text-center text-sm text-muted-foreground">
-                Woredas have no units below them.
+                {pluralizeUnitLabel(labels.woredaLabel)} have no units below them.
               </CardContent>
             </Card>
           )}
@@ -288,7 +291,10 @@ export default function ExternalUnitDrillDown() {
       </Tabs>
 
       <p className="text-xs text-muted-foreground">
-        Changes to this {label.toLowerCase()} are made by its own administrators. <Link href={`/${ownId}/external-structure` as any} className="underline">Back to External Structure</Link>
+        Changes to this {label.toLowerCase()} are made by its own administrators.{" "}
+        <Link href={`/${ownId}/external-structure` as any} className="underline">
+          Back to {labels.externalStructureLabel}
+        </Link>
       </p>
     </div>
   );

@@ -5,7 +5,7 @@ import { useState, useEffect, useMemo } from "react";
 import { Link, usePathname } from "@/i18n/navigation";
 import { useParams } from "next/navigation";
 import Image from "next/image";
-import { Building2, ChevronRight, MapPin } from "lucide-react";
+import { Building2, ChevronRight, LayoutGrid, MapPin, Network } from "lucide-react";
 import { canAccessItem } from "@/lib/can-access";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useBranding } from "@/providers/BrandingProvider";
@@ -15,7 +15,8 @@ import {
   type NavItem,
 } from "@/regional.navigation.config";
 import { isNavChildActive } from "@/lib/navigationActive";
-import { useGetRegionByIdQuery } from "@/redux/api/regionApi";
+import { useGetRegionByIdQuery, useGetExternalStructureQuery } from "@/redux/api/regionApi";
+import { resolveStructureLabels } from "@/lib/structureLabels";
 
 import {
   Sidebar,
@@ -43,6 +44,11 @@ export function RegionalAppSidebar({ regionId }: { regionId?: string }) {
     skip: !activeRegionId,
   });
   const unitLevel = activeUnit?.unit_level || "region";
+  const structureLabels = resolveStructureLabels(activeUnit?.structure_preferences);
+  const { data: externalTree } = useGetExternalStructureQuery(activeRegionId as string, {
+    skip: !activeRegionId || unitLevel === "woreda",
+  });
+  const externalUnits = externalTree?.children || [];
   const isRegionsPrefixed = pathname.includes("/regions/");
   const basePath = activeRegionId
     ? isRegionsPrefixed
@@ -88,7 +94,9 @@ export function RegionalAppSidebar({ regionId }: { regionId?: string }) {
             if (item.unitLevels && !item.unitLevels.includes(unitLevel)) {
               return null;
             }
-            if (item.titleForUnit?.[unitLevel]) {
+            if (item.url.endsWith("/external-structure")) {
+              item = { ...item, title: structureLabels.externalStructureLabel };
+            } else if (item.titleForUnit?.[unitLevel]) {
               item = { ...item, title: item.titleForUnit[unitLevel] as string };
             }
             if (item.children && item.children.length > 0) {
@@ -120,7 +128,7 @@ export function RegionalAppSidebar({ regionId }: { regionId?: string }) {
         };
       })
       .filter((cat) => cat.items.length > 0);
-  }, [categorizedNav, userPermissions, unitLevel]);
+  }, [categorizedNav, userPermissions, unitLevel, structureLabels.externalStructureLabel]);
 
   // Active check helper
   const isDashboardUrl = (url: string) =>
@@ -203,8 +211,13 @@ export function RegionalAppSidebar({ regionId }: { regionId?: string }) {
             {/* Category Items */}
             <div className="space-y-1">
               {cat.items.map((item) => {
-                const hasChildren = item.children && item.children.length > 0;
-                const hasActiveChild = isAnyChildActive(item);
+                const isExternalStructureItem = item.url.endsWith("/external-structure");
+                const hasConfigChildren = item.children && item.children.length > 0;
+                const hasDynamicExternalChildren = isExternalStructureItem && externalUnits.length > 0;
+                const hasChildren = hasConfigChildren || hasDynamicExternalChildren;
+                const hasActiveChild =
+                  isAnyChildActive(item) ||
+                  (isExternalStructureItem && pathname.startsWith(`${item.url}/`));
                 const active = isItemActive(item.url) || hasActiveChild;
 
                 // Default open if any child is active
@@ -263,7 +276,7 @@ export function RegionalAppSidebar({ regionId }: { regionId?: string }) {
                     </div>
 
                     {/* Collapsible Indented Children */}
-                    {hasChildren && isOpen && (
+                    {hasConfigChildren && isOpen && (
                       <div className="ml-4 pl-3 border-l border-slate-200 dark:border-slate-800 my-1 space-y-1 group-data-[collapsible=icon]:hidden animate-in fade-in duration-150">
                         {item.children?.map((child) => {
                           const childActive = isNavChildActive(
@@ -292,6 +305,74 @@ export function RegionalAppSidebar({ regionId }: { regionId?: string }) {
                               />
                               <span className="truncate">{child.title}</span>
                             </Link>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {/* Dynamic External Structure Units Dropdown */}
+                    {hasDynamicExternalChildren && isOpen && (
+                      <div className="ml-4 pl-3 border-l border-slate-200 dark:border-slate-800 my-1 space-y-1 group-data-[collapsible=icon]:hidden animate-in fade-in duration-150">
+                        <Link
+                          href={item.url}
+                          className={`flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs transition-all ${
+                            pathname === item.url
+                              ? "bg-[#E5A93C]/20 text-amber-950 dark:text-amber-200 font-semibold border-l-2 border-[#E5A93C] shadow-2xs"
+                              : "text-slate-600 hover:text-slate-950 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800/60"
+                          }`}
+                          title={`All ${structureLabels.externalStructureLabel}`}
+                        >
+                          <LayoutGrid className="size-3.5 shrink-0 text-slate-400" />
+                          <span className="truncate font-medium">Overview</span>
+                        </Link>
+                        {externalUnits.map((unit) => {
+                          const unitUrl = `${item.url}/${unit.region_id}`;
+                          const unitActive = pathname === unitUrl || pathname.startsWith(`${unitUrl}/`);
+                          return (
+                            <div key={unit.region_id} className="space-y-0.5">
+                              <Link
+                                href={unitUrl}
+                                className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md text-xs transition-all ${
+                                  unitActive
+                                    ? "bg-[#E5A93C]/20 text-amber-950 dark:text-amber-200 font-semibold border-l-2 border-[#E5A93C] shadow-2xs"
+                                    : "text-slate-600 hover:text-slate-950 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800/60"
+                                }`}
+                                title={`${unit.name} (${unit.unit_level_label})`}
+                              >
+                                <span className="flex items-center gap-2 min-w-0">
+                                  <Network className="size-3.5 shrink-0 text-amber-600" />
+                                  <span className="truncate">{unit.name}</span>
+                                </span>
+                                <span className="text-[10px] font-mono px-1 py-0.5 rounded bg-muted text-muted-foreground shrink-0 uppercase">
+                                  {unit.code}
+                                </span>
+                              </Link>
+                              {unit.children?.length > 0 && (
+                                <div className="ml-3 pl-2 border-l border-slate-200/80 dark:border-slate-800 space-y-0.5">
+                                  {unit.children.map((sub) => {
+                                    const subUrl = `${item.url}/${sub.region_id}`;
+                                    const subActive = pathname === subUrl || pathname.startsWith(`${subUrl}/`);
+                                    return (
+                                      <Link
+                                        key={sub.region_id}
+                                        href={subUrl}
+                                        className={`flex items-center justify-between gap-2 px-2 py-1 rounded-md text-[11px] transition-all ${
+                                          subActive
+                                            ? "bg-[#E5A93C]/20 text-amber-950 dark:text-amber-200 font-semibold"
+                                            : "text-slate-500 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800/60"
+                                        }`}
+                                        title={`${sub.name} (${sub.unit_level_label})`}
+                                      >
+                                        <span className="truncate">{sub.name}</span>
+                                        <span className="text-[9px] font-mono text-muted-foreground shrink-0 uppercase">
+                                          {sub.code}
+                                        </span>
+                                      </Link>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                            </div>
                           );
                         })}
                       </div>

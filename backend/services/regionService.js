@@ -3,7 +3,12 @@
 const { Op } = require("sequelize");
 const { Region, RegionalStructure, RegionalBrandingSetting, User, sequelize } = require("../models");
 const regionalPlanService = require("./regionalPlanService");
-const { getAncestors, levelLabel, childLevelOf } = require("../utils/unitHierarchy");
+const {
+  getAncestors,
+  levelLabel,
+  childLevelOf,
+  getStructurePreferencesForUnit,
+} = require("../utils/unitHierarchy");
 
 async function listRegions(query = {}) {
   // Zones and woredas are stored in the same table; federal region lists only show regions.
@@ -114,11 +119,14 @@ async function getRegionById(regionId) {
     unit_level: a.unit_level,
   }));
 
+  const prefs = await getStructurePreferencesForUnit(regionId);
+
   return {
     ...plain,
     unit_level: plain.unit_level || "region",
-    unit_level_label: levelLabel(plain.unit_level),
+    unit_level_label: levelLabel(plain.unit_level, prefs),
     child_unit_level: childLevelOf(plain.unit_level),
+    structure_preferences: prefs,
     child_units_count: childUnitsCount,
     ancestors,
     active_users_count: userCount,

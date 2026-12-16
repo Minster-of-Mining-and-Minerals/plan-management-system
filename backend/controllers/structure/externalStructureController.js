@@ -126,6 +126,20 @@ async function deleteChildUnit(req, res) {
   }
 }
 
+async function updateStructurePreferences(req, res) {
+  try {
+    assertCanManage(req, req.params.id, "update");
+    const prefs = await externalStructureService.updateStructurePreferences(req.params.id, req.body);
+    return res.json({
+      success: true,
+      message: "Structure naming preferences updated.",
+      data: prefs,
+    });
+  } catch (error) {
+    return fail(res, error, "Failed to update structure preferences.");
+  }
+}
+
 module.exports = {
   getTree,
   getFederalTree,
@@ -133,4 +147,5 @@ module.exports = {
   updateChildUnit,
   setChildUnitStatus,
   deleteChildUnit,
+  updateStructurePreferences,
 };

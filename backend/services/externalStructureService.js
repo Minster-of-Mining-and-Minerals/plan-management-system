@@ -8,7 +8,13 @@
 const { Op } = require("sequelize");
 const { Region, RegionalStructure, RegionalBrandingSetting, User, sequelize } = require("../models");
 const regionalPlanService = require("./regionalPlanService");
-const { childLevelOf, levelLabel, clearHierarchyCache } = require("../utils/unitHierarchy");
+const {
+  childLevelOf,
+  levelLabel,
+  normalizeStructurePreferences,
+  getStructurePreferencesForUnit,
+  clearHierarchyCache,
+} = require("../utils/unitHierarchy");
 
 function httpError(status, message) {
   const e = new Error(message);
@@ -24,10 +30,10 @@ function httpError(status, message) {
 async function getTree(rootId, { includeRoot = true } = {}) {
   const [rows] = await sequelize.query(
     `WITH RECURSIVE t AS (
-        SELECT region_id, name, code, description, unit_level, parent_region_id, is_active, created_at
+        SELECT region_id, name, code, description, unit_level, parent_region_id, is_active, structure_preferences, created_at
           FROM regions WHERE region_id = :rootId AND deleted_at IS NULL
         UNION ALL
-        SELECT r.region_id, r.name, r.code, r.description, r.unit_level, r.parent_region_id, r.is_active, r.created_at
+        SELECT r.region_id, r.name, r.code, r.description, r.unit_level, r.parent_region_id, r.is_active, r.structure_preferences, r.created_at
           FROM regions r JOIN t ON r.parent_region_id = t.region_id
          WHERE r.deleted_at IS NULL
      )
@@ -38,17 +44,19 @@ async function getTree(rootId, { includeRoot = true } = {}) {
     { replacements: { rootId } }
   );
   if (!rows.length) throw httpError(404, "Unit not found.");
-  return buildTree(rows, rootId, includeRoot);
+  const prefs = await getStructurePreferencesForUnit(rootId);
+  return buildTree(rows, rootId, includeRoot, prefs);
 }
 
-function buildTree(rows, rootId, includeRoot) {
+function buildTree(rows, rootId, includeRoot, defaultPrefs = null) {
   const byId = new Map();
   rows.forEach((r) =>
     byId.set(r.region_id, {
       ...r,
       unit_level: r.unit_level || "region",
-      unit_level_label: levelLabel(r.unit_level),
+      unit_level_label: levelLabel(r.unit_level, defaultPrefs),
       child_unit_level: childLevelOf(r.unit_level),
+      structure_preferences: defaultPrefs || normalizeStructurePreferences(r.structure_preferences),
       children: [],
     })
   );
@@ -56,6 +64,17 @@ function buildTree(rows, rootId, includeRoot) {
   for (const node of byId.values()) {
     if (node.region_id === rootId) root = node;
     else if (byId.has(node.parent_region_id)) byId.get(node.parent_region_id).children.push(node);
+  }
+  const propagatePrefs = (node, prefs) => {
+    node.structure_preferences = prefs;
+    node.unit_level_label = levelLabel(node.unit_level, prefs);
+    node.children.forEach((c) => propagatePrefs(c, prefs));
+  };
+  if (root && !defaultPrefs) {
+    // Federal tree: each top-level region carries its own structure_preferences down to its subtree
+    root.children.forEach((regionNode) => {
+      propagatePrefs(regionNode, normalizeStructurePreferences(regionNode.structure_preferences));
+    });
   }
   const countDesc = (n) => n.children.reduce((acc, c) => acc + 1 + countDesc(c), 0);
   for (const node of byId.values()) node.descendants_count = countDesc(node);
@@ -65,7 +84,7 @@ function buildTree(rows, rootId, includeRoot) {
 /** Federal view: every region with its zones and woredas. */
 async function getFederalTree() {
   const [rows] = await sequelize.query(
-    `SELECT r.region_id, r.name, r.code, r.description, r.unit_level, r.parent_region_id, r.is_active, r.created_at,
+    `SELECT r.region_id, r.name, r.code, r.description, r.unit_level, r.parent_region_id, r.is_active, r.structure_preferences, r.created_at,
        (SELECT COUNT(*) FROM users u WHERE u.region_id = r.region_id AND u.is_active = true)::int AS users_count,
        (SELECT COUNT(*) FROM regional_structures s WHERE s.region_id = r.region_id AND s.deleted_at IS NULL)::int AS departments_count
        FROM regions r WHERE r.deleted_at IS NULL ORDER BY r.name ASC`
@@ -90,20 +109,22 @@ async function createChildUnit(parentId, payload = {}) {
   if (!parent) throw httpError(404, "Parent unit not found.");
   if (!parent.is_active) throw httpError(400, "Cannot add units under an inactive unit.");
 
+  const prefs = await getStructurePreferencesForUnit(parentId);
   const level = childLevelOf(parent.unit_level);
-  if (!level) throw httpError(400, "Woredas cannot have an external structure.");
+  if (!level) throw httpError(400, `${levelLabel("woreda", prefs)} units cannot have an external structure.`);
 
+  const lbl = levelLabel(level, prefs);
   const name = String(payload.name || "").trim();
   const code = String(payload.code || "").trim().toUpperCase();
-  if (!name) throw httpError(400, `${levelLabel(level)} name is required.`);
-  if (!code) throw httpError(400, `${levelLabel(level)} code is required.`);
+  if (!name) throw httpError(400, `${lbl} name is required.`);
+  if (!code) throw httpError(400, `${lbl} code is required.`);
 
   const dupCode = await Region.findOne({ where: { code } });
   if (dupCode) throw httpError(400, `The code '${code}' is already used by '${dupCode.name}'.`);
   const dupName = await Region.findOne({
     where: { parent_region_id: parentId, name: { [Op.iLike]: name } },
   });
-  if (dupName) throw httpError(400, `A ${levelLabel(level).toLowerCase()} named '${name}' already exists here.`);
+  if (dupName) throw httpError(400, `A ${lbl.toLowerCase()} named '${name}' already exists here.`);
 
   const parentBranding = await RegionalBrandingSetting.findOne({ where: { region_id: parentId } });
 
@@ -125,9 +146,9 @@ async function createChildUnit(parentId, payload = {}) {
     await RegionalBrandingSetting.create(
       {
         region_id: created.region_id,
-        system_name_full: `${name} ${levelLabel(level)} PMS`,
+        system_name_full: `${name} ${lbl} PMS`,
         system_name_short: `${code} PMS`,
-        system_tagline: `${levelLabel(level)} Planning and Reporting — ${name}`,
+        system_tagline: `${lbl} Planning and Reporting — ${name}`,
         logo_primary_path: parentBranding?.logo_primary_path || "/logo-only.png",
         primary_color: parentBranding?.primary_color || "#0C4A6E",
         secondary_color: parentBranding?.secondary_color || "#64748B",
@@ -195,6 +216,31 @@ async function deleteChildUnit(parentId, unitId) {
   return { success: true };
 }
 
+async function updateStructurePreferences(regionId, payload = {}) {
+  const region = await Region.findByPk(regionId);
+  if (!region) throw httpError(404, "Region not found.");
+  if ((region.unit_level || "region") !== "region") {
+    throw httpError(400, "Structure naming preferences can only be configured at the Region level.");
+  }
+
+  const cleanOpt = (v) => {
+    const s = typeof v === "string" ? v.trim() : "";
+    return s.length > 0 ? s.slice(0, 80) : null;
+  };
+
+  const nextPrefs = {};
+  const extLabel = cleanOpt(payload.external_structure_label);
+  const zoneLabel = cleanOpt(payload.zone_label);
+  const woredaLabel = cleanOpt(payload.woreda_label);
+  if (extLabel) nextPrefs.external_structure_label = extLabel;
+  if (zoneLabel) nextPrefs.zone_label = zoneLabel;
+  if (woredaLabel) nextPrefs.woreda_label = woredaLabel;
+
+  await region.update({ structure_preferences: nextPrefs });
+  clearHierarchyCache();
+  return normalizeStructurePreferences(nextPrefs);
+}
+
 module.exports = {
   getTree,
   getFederalTree,
@@ -202,4 +248,5 @@ module.exports = {
   updateChildUnit,
   setChildUnitStatus,
   deleteChildUnit,
+  updateStructurePreferences,
 };

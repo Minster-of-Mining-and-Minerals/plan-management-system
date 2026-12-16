@@ -40,6 +40,13 @@ export interface RegionalBrandingData {
   region_code?: string;
 }
 
+export interface StructurePreferences {
+  external_structure_label?: string | null;
+  region_label?: string | null;
+  zone_label?: string | null;
+  woreda_label?: string | null;
+}
+
 export interface Region {
   region_id: string;
   name: string;
@@ -59,6 +66,7 @@ export interface Region {
   /** Level of the units this unit can create (null for woredas) */
   child_unit_level?: UnitLevel | null;
   child_units_count?: number;
+  structure_preferences?: StructurePreferences | null;
   /** Units above this one, nearest first */
   ancestors?: { region_id: string; name: string; code?: string; unit_level: UnitLevel }[];
 }
@@ -75,6 +83,7 @@ export interface ExternalUnitNode {
   unit_level_label: string;
   child_unit_level: UnitLevel | null;
   parent_region_id: string | null;
+  structure_preferences?: StructurePreferences | null;
   is_active: boolean;
   created_at?: string;
   users_count: number;

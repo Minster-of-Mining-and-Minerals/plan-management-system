@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useRouter } from "@/i18n/navigation";
-import { Network, Plus, ListTree, Table2, UserPlus, Eye, Pencil } from "lucide-react";
+import { Network, Plus, ListTree, Table2, UserPlus, Eye, Pencil, Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -38,13 +38,13 @@ import {
   useSetExternalUnitStatusMutation,
   useDeleteExternalUnitMutation,
   useGetRegionalRolesQuery,
+  useUpdateStructurePreferencesMutation,
 } from "@/redux/api/regionApi";
 import { useCreateUserMutation } from "@/redux/api/userApi";
 import type { ExternalUnitNode } from "@/redux/types/region";
+import { getUnitLevelLabel, pluralizeUnitLabel, resolveStructureLabels } from "@/lib/structureLabels";
 import Loading01 from "@/features/template/component/Loading/Loading01";
 import ExternalStructureTree from "./ExternalStructureTree";
-
-const LEVEL_LABEL: Record<string, string> = { region: "Region", zone: "Zone", woreda: "Woreda" };
 
 function flatten(node: ExternalUnitNode | undefined, depth = 0, out: (ExternalUnitNode & { depth: number })[] = []) {
   if (!node) return out;
@@ -73,6 +73,7 @@ export default function ExternalStructureManagement() {
   const [updateUnit, { isLoading: isUpdating }] = useUpdateExternalUnitMutation();
   const [setStatus] = useSetExternalUnitStatusMutation();
   const [deleteUnit] = useDeleteExternalUnitMutation();
+  const [updatePrefs, { isLoading: isSavingPrefs }] = useUpdateStructurePreferencesMutation();
   const [createUser, { isLoading: isCreatingUser }] = useCreateUserMutation();
   const { data: roles = [] } = useGetRegionalRolesQuery(unitId ? { region_id: unitId } : undefined);
   // Units below can only use roles shared by the federal level (not this unit's own roles)
@@ -91,9 +92,16 @@ export default function ExternalStructureManagement() {
   const [adminPhone, setAdminPhone] = useState("");
   const [adminRoleIds, setAdminRoleIds] = useState<string[]>([]);
 
+  const [prefsOpen, setPrefsOpen] = useState(false);
+  const [extLabelDraft, setExtLabelDraft] = useState("");
+  const [zoneLabelDraft, setZoneLabelDraft] = useState("");
+  const [woredaLabelDraft, setWoredaLabelDraft] = useState("");
+
+  const prefs = unit?.structure_preferences || tree?.structure_preferences || null;
+  const labels = resolveStructureLabels(prefs);
   const childLevel = unit?.child_unit_level || tree?.child_unit_level || null;
-  const childLabel = childLevel ? LEVEL_LABEL[childLevel] : "";
-  const unitLabel = LEVEL_LABEL[unit?.unit_level || "region"];
+  const childLabel = childLevel ? getUnitLevelLabel(childLevel, prefs) : "";
+  const unitLabel = getUnitLevelLabel(unit?.unit_level || "region", prefs);
   const rows = useMemo(() => flatten(tree).filter((r) => r.region_id !== unitId), [tree, unitId]);
   const directChildren = tree?.children || [];
 
@@ -103,12 +111,40 @@ export default function ExternalStructureManagement() {
     return (
       <Card>
         <CardHeader>
-          <CardTitle>External Structure</CardTitle>
-          <CardDescription>Woredas are the lowest level and cannot have an external structure.</CardDescription>
+          <CardTitle>{labels.externalStructureLabel}</CardTitle>
+          <CardDescription>
+            {pluralizeUnitLabel(labels.woredaLabel)} are the lowest level and cannot have an external structure.
+          </CardDescription>
         </CardHeader>
       </Card>
     );
   }
+
+  const openPrefsModal = () => {
+    setExtLabelDraft(prefs?.external_structure_label && prefs.external_structure_label !== "External Structure" ? prefs.external_structure_label : "");
+    setZoneLabelDraft(prefs?.zone_label && prefs.zone_label !== "Zone" ? prefs.zone_label : "");
+    setWoredaLabelDraft(prefs?.woreda_label && prefs.woreda_label !== "Woreda" ? prefs.woreda_label : "");
+    setPrefsOpen(true);
+  };
+
+  const savePrefs = async (resetToDefaults = false) => {
+    try {
+      await updatePrefs({
+        regionId: unitId,
+        data: resetToDefaults
+          ? { external_structure_label: null, zone_label: null, woreda_label: null }
+          : {
+              external_structure_label: extLabelDraft.trim() || null,
+              zone_label: zoneLabelDraft.trim() || null,
+              woreda_label: woredaLabelDraft.trim() || null,
+            },
+      }).unwrap();
+      actionFeedback.success(resetToDefaults ? "Reset to default naming." : "Structure naming preferences saved.");
+      setPrefsOpen(false);
+    } catch (e: any) {
+      actionFeedback.error(e?.data?.message || "Failed to save structure naming preferences.");
+    }
+  };
 
   const openCreate = () => {
     setEditing(null);
@@ -138,7 +174,7 @@ export default function ExternalStructureManagement() {
           unitId: editing.region_id,
           data: { name: name.trim(), code: code.trim(), description: description.trim() || null },
         }).unwrap();
-        actionFeedback.success(`${LEVEL_LABEL[editing.unit_level]} updated.`);
+        actionFeedback.success(`${getUnitLevelLabel(editing.unit_level, prefs)} updated.`);
       } else {
         await createUnit({
           parentId: unitId,
@@ -217,15 +253,23 @@ export default function ExternalStructureManagement() {
         <CardHeader className="flex flex-row items-start justify-between gap-4">
           <div className="space-y-1">
             <CardTitle className="flex items-center gap-2">
-              <Network className="h-5 w-5 text-primary" /> External Structure
+              <Network className="h-5 w-5 text-primary" /> {labels.externalStructureLabel}
             </CardTitle>
             <CardDescription>
-              {unit?.name} {unitLabel} is the root. Add {childLabel.toLowerCase()}s below it and create an
+              {unit?.name} {unitLabel} is the root. Add {pluralizeUnitLabel(childLabel).toLowerCase()} below it and create an
               administrator account for each; each {childLabel.toLowerCase()} then manages its own workspace.
-              {childLevel === "zone" ? " Zones add their own woredas." : ""} Units below you are view only.
+              {childLevel === "zone"
+                ? ` ${pluralizeUnitLabel(labels.zoneLabel)} add their own ${pluralizeUnitLabel(labels.woredaLabel).toLowerCase()}.`
+                : ""}{" "}
+              Units below you are view only.
             </CardDescription>
           </div>
           <div className="flex shrink-0 items-center gap-2">
+            {canManage && (unit?.unit_level || "region") === "region" && (
+              <Button size="sm" variant="outline" onClick={openPrefsModal}>
+                <Settings2 className="mr-1 h-4 w-4" /> Naming
+              </Button>
+            )}
             <div className="flex rounded-lg border border-border p-0.5">
               <Button size="sm" variant={view === "tree" ? "default" : "ghost"} onClick={() => setView("tree")}>
                 <ListTree className="mr-1 h-4 w-4" /> Tree
@@ -243,10 +287,10 @@ export default function ExternalStructureManagement() {
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <Stat label={`${childLabel}s`} value={directChildren.length} />
+            <Stat label={pluralizeUnitLabel(childLabel)} value={directChildren.length} />
             {childLevel === "zone" && (
               <Stat
-                label="Woredas"
+                label={pluralizeUnitLabel(labels.woredaLabel)}
                 value={rows.filter((r) => r.unit_level === "woreda").length}
               />
             )}
@@ -266,7 +310,8 @@ export default function ExternalStructureManagement() {
           onAdd={openCreate}
           onEdit={openEdit}
           onView={goView}
-          emptyText={`No ${childLabel.toLowerCase()}s yet.`}
+          structurePreferences={prefs}
+          emptyText={`No ${pluralizeUnitLabel(childLabel).toLowerCase()} yet.`}
         />
       ) : (
         <Card>
@@ -287,7 +332,7 @@ export default function ExternalStructureManagement() {
                 {rows.length === 0 && (
                   <TableRow>
                     <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">
-                      No {childLabel.toLowerCase()}s yet.
+                      No {pluralizeUnitLabel(childLabel).toLowerCase()} yet.
                     </TableCell>
                   </TableRow>
                 )}
@@ -298,7 +343,7 @@ export default function ExternalStructureManagement() {
                       <TableCell style={{ paddingLeft: `${(r.depth - 1) * 24 + 16}px` }} className="font-medium">
                         {r.name}
                       </TableCell>
-                      <TableCell>{LEVEL_LABEL[r.unit_level]}</TableCell>
+                      <TableCell>{getUnitLevelLabel(r.unit_level, prefs)}</TableCell>
                       <TableCell className="font-mono text-xs">{r.code}</TableCell>
                       <TableCell className="text-right">{r.users_count}</TableCell>
                       <TableCell className="text-right">{r.departments_count}</TableCell>
@@ -342,7 +387,7 @@ export default function ExternalStructureManagement() {
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>
-              {editing ? `Edit ${LEVEL_LABEL[editing.unit_level]}` : `Add ${childLabel}`}
+              {editing ? `Edit ${getUnitLevelLabel(editing.unit_level, prefs)}` : `Add ${childLabel}`}
             </DialogTitle>
             <DialogDescription>
               {editing
@@ -413,7 +458,7 @@ export default function ExternalStructureManagement() {
           <DialogHeader>
             <DialogTitle>Add administrator — {adminFor?.name}</DialogTitle>
             <DialogDescription>
-              This account signs in to the {adminFor ? LEVEL_LABEL[adminFor.unit_level].toLowerCase() : ""} workspace
+              This account signs in to the {adminFor ? getUnitLevelLabel(adminFor.unit_level, prefs).toLowerCase() : ""} workspace
               and manages its users, departments, issues, settings and reporting.
             </DialogDescription>
           </DialogHeader>
@@ -462,6 +507,57 @@ export default function ExternalStructureManagement() {
             <Button onClick={saveAdmin} disabled={isCreatingUser}>
               Create account
             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Regional External Structure Naming Preferences */}
+      <Dialog open={prefsOpen} onOpenChange={(o) => !o && setPrefsOpen(false)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Structure Naming Preferences</DialogTitle>
+            <DialogDescription>
+              Customize how External Structure and its depth levels are named across {unit?.name}. Leave a field blank to use the system default.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <Label>Sidebar &amp; Page Title (Default: External Structure)</Label>
+              <Input
+                value={extLabelDraft}
+                onChange={(e) => setExtLabelDraft(e.target.value)}
+                placeholder="e.g. City Administrations & Sub-Cities"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Level 2 Name (Default: Zone)</Label>
+              <Input
+                value={zoneLabelDraft}
+                onChange={(e) => setZoneLabelDraft(e.target.value)}
+                placeholder="e.g. City Administration"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Level 3 Name (Default: Woreda)</Label>
+              <Input
+                value={woredaLabelDraft}
+                onChange={(e) => setWoredaLabelDraft(e.target.value)}
+                placeholder="e.g. Sub-City"
+              />
+            </div>
+          </div>
+          <DialogFooter className="flex items-center justify-between gap-2 sm:justify-between">
+            <Button type="button" variant="ghost" onClick={() => savePrefs(true)} disabled={isSavingPrefs}>
+              Reset Defaults
+            </Button>
+            <div className="flex items-center gap-2">
+              <Button variant="outline" onClick={() => setPrefsOpen(false)}>
+                Cancel
+              </Button>
+              <Button onClick={() => savePrefs(false)} disabled={isSavingPrefs}>
+                Save Naming
+              </Button>
+            </div>
           </DialogFooter>
         </DialogContent>
       </Dialog>
