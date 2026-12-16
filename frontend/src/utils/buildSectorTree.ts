@@ -27,7 +27,8 @@ export function buildSectorTree(nodes: any[]): any[] {
     node.regional_structure_id ||
     node.internal_structure_id || 
     node.government_structure_id || 
-    node.sector_node_id || 
+    node.sector_node_id ||
+    node.company_structure_id ||
     node.id;
 
   // First pass: Create a copy of each node without children and add to map
