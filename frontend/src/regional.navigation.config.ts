@@ -16,6 +16,9 @@ import {
   BarChart3,
   AlertCircle,
   Network,
+  ClipboardList,
+  Send,
+  Settings2,
 } from "lucide-react";
 
 export type NavItem = {
@@ -129,14 +132,6 @@ export const REGIONAL_CATEGORIZED_NAVIGATION: NavCategory[] = [
         ],
       },
       {
-        title: "Our Reporting",
-        url: "/regional/our-reporting",
-        icon: ClipboardCheck,
-        // Regions report to zones, zones to woredas; woredas have no units below
-        unitLevels: ["region", "zone"],
-        anyPermissions: ["REGIONAL_SUB_REPORTING:READ", "REGIONAL_SUB_REPORTING:MANAGE"],
-      },
-      {
         title: "Issues",
         url: "/regional/issues",
         icon: AlertCircle,
@@ -151,8 +146,48 @@ export const REGIONAL_CATEGORIZED_NAVIGATION: NavCategory[] = [
     ],
   },
   {
-    category: "ORGANIZATION",
+    category: "REGIONAL & SUB-UNIT OVERSIGHT",
     items: [
+      {
+        title: "Regional KPI",
+        url: "/regional/our-reporting",
+        icon: ClipboardCheck,
+        // Regions report to zones, zones to woredas; woredas have no units below
+        unitLevels: ["region", "zone"],
+        anyPermissions: ["REGIONAL_SUB_REPORTING:READ", "REGIONAL_SUB_REPORTING:MANAGE"],
+        children: [
+          {
+            title: "Plans & KPIs",
+            url: "/regional/our-reporting",
+            icon: ClipboardList,
+            anyPermissions: ["REGIONAL_SUB_REPORTING:READ", "REGIONAL_SUB_REPORTING:MANAGE"],
+          },
+          {
+            title: "Dashboard",
+            url: "/regional/our-reporting/dashboard",
+            icon: LayoutDashboard,
+            anyPermissions: ["REGIONAL_SUB_REPORTING:READ", "REGIONAL_SUB_REPORTING:MANAGE"],
+          },
+          {
+            title: "Assignments",
+            url: "/regional/our-reporting/assignments",
+            icon: Layers,
+            anyPermissions: ["REGIONAL_SUB_REPORTING:READ", "REGIONAL_SUB_REPORTING:MANAGE"],
+          },
+          {
+            title: "Submissions",
+            url: "/regional/our-reporting/submissions",
+            icon: Send,
+            anyPermissions: ["REGIONAL_SUB_REPORTING:READ", "REGIONAL_SUB_REPORTING:MANAGE"],
+          },
+          {
+            title: "Configuration",
+            url: "/regional/our-reporting/configuration",
+            icon: Settings2,
+            anyPermissions: ["REGIONAL_SUB_REPORTING:READ", "REGIONAL_SUB_REPORTING:MANAGE"],
+          },
+        ],
+      },
       {
         title: "External Structure",
         url: "/regional/external-structure",
@@ -164,6 +199,11 @@ export const REGIONAL_CATEGORIZED_NAVIGATION: NavCategory[] = [
           "REGIONAL_EXTERNAL_STRUCTURE:MANAGE",
         ],
       },
+    ],
+  },
+  {
+    category: "ORGANIZATION",
+    items: [
       {
         title: "Departments",
         url: "/regional/departments",
