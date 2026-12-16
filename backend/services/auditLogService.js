@@ -13,6 +13,7 @@ const AUDIT_MODULES = {
   PERFORMANCE_COLOR_THRESHOLDS: "performance_color_thresholds",
   NOTIFICATIONS: "notifications",
   NOTES: "notes",
+  COMPANY_SUPPORT: "company_support",
 };
 
 const MODULE_LABELS = {
@@ -26,6 +27,7 @@ const MODULE_LABELS = {
   performance_color_thresholds: "Performance Colors",
   notifications: "Notifications",
   notes: "Notes",
+  company_support: "Company Support",
 };
 
 function getClientIp(req) {

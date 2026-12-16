@@ -381,6 +381,15 @@ async function validateSession({ sessionId, userId, req }) {
 /**
  * Validate that an actor has authorization over the target session's organizational scope
  */
+// Permission keys on req.user are lower-case "resource:action"; compare without case.
+// Super Admin holds every permission.
+function actorHasPermission(actorUser, key) {
+  const roles = (actorUser?.roles || []).map((r) => String(r).toLowerCase());
+  if (roles.includes("super admin")) return true;
+  const wanted = String(key).toLowerCase();
+  return (actorUser?.permissions || []).some((p) => String(p).toLowerCase() === wanted);
+}
+
 function assertSessionScopeAccessible(session, actorUser) {
   if (!actorUser) {
     const err = new Error("Authentication required.");
@@ -470,21 +479,22 @@ async function terminateSession({ sessionId, actorUser, reason = "user_remote_te
   // Authorization check
   if (isSelf) {
     const hasPerm =
-      actorUser.permissions.includes("USER_SESSION:TERMINATE_OWN") ||
-      actorUser.permissions.includes("USER_SESSION:TERMINATE");
+      actorHasPermission(actorUser, "user_session:terminate_own") ||
+      actorHasPermission(actorUser, "user_session:terminate");
     if (!hasPerm) {
       const err = new Error("Access denied: missing permission to terminate own session.");
       err.status = 403;
       throw err;
     }
   } else {
-    const hasPerm = actorUser.permissions.includes("USER_SESSION:TERMINATE");
+    const companySupport = Boolean(actorUser.company_support_session) && session.domain === "company";
+    const hasPerm = companySupport || actorHasPermission(actorUser, "user_session:terminate");
     if (!hasPerm) {
       const err = new Error("Access denied: missing administrative permission to terminate session.");
       err.status = 403;
       throw err;
     }
-    assertSessionScopeAccessible(session, actorUser);
+    if (!companySupport) assertSessionScopeAccessible(session, actorUser);
   }
 
   await session.update({
@@ -530,15 +540,15 @@ async function terminateAllUserSessions({
 
   if (isSelf) {
     const hasPerm =
-      actorUser.permissions.includes("USER_SESSION:TERMINATE_ALL_OWN") ||
-      actorUser.permissions.includes("USER_SESSION:TERMINATE_ALL");
+      actorHasPermission(actorUser, "user_session:terminate_all_own") ||
+      actorHasPermission(actorUser, "user_session:terminate_all");
     if (!hasPerm) {
       const err = new Error("Access denied: missing permission to terminate all sessions.");
       err.status = 403;
       throw err;
     }
   } else {
-    const hasPerm = actorUser.permissions.includes("USER_SESSION:TERMINATE_ALL");
+    const hasPerm = actorHasPermission(actorUser, "user_session:terminate_all");
     if (!hasPerm) {
       const err = new Error("Access denied: missing administrative permission to terminate all sessions.");
       err.status = 403;
@@ -629,15 +639,15 @@ async function restrictDevice({
 
   if (isSelf) {
     const hasPerm =
-      actorUser.permissions.includes("USER_SESSION:RESTRICT_OWN_DEVICE") ||
-      actorUser.permissions.includes("USER_SESSION:RESTRICT_DEVICE");
+      actorHasPermission(actorUser, "user_session:restrict_own_device") ||
+      actorHasPermission(actorUser, "user_session:restrict_device");
     if (!hasPerm) {
       const err = new Error("Access denied: missing permission to restrict own device.");
       err.status = 403;
       throw err;
     }
   } else {
-    const hasPerm = actorUser.permissions.includes("USER_SESSION:RESTRICT_DEVICE");
+    const hasPerm = actorHasPermission(actorUser, "user_session:restrict_device");
     if (!hasPerm) {
       const err = new Error("Access denied: missing administrative permission to restrict device.");
       err.status = 403;
@@ -764,15 +774,15 @@ async function unrestrictDevice({ restrictionId, actorUser }) {
 
   if (isSelf) {
     const hasPerm =
-      actorUser.permissions.includes("USER_SESSION:UNRESTRICT_OWN_DEVICE") ||
-      actorUser.permissions.includes("USER_SESSION:UNRESTRICT_DEVICE");
+      actorHasPermission(actorUser, "user_session:unrestrict_own_device") ||
+      actorHasPermission(actorUser, "user_session:unrestrict_device");
     if (!hasPerm) {
       const err = new Error("Access denied: missing permission to unrestrict own device.");
       err.status = 403;
       throw err;
     }
   } else {
-    const hasPerm = actorUser.permissions.includes("USER_SESSION:UNRESTRICT_DEVICE");
+    const hasPerm = actorHasPermission(actorUser, "user_session:unrestrict_device");
     if (!hasPerm) {
       const err = new Error("Access denied: missing administrative permission to unrestrict device.");
       err.status = 403;
@@ -816,7 +826,7 @@ async function restrictIp({
   durationMinutes = null,
   req = null,
 }) {
-  const hasPerm = actorUser.permissions.includes("USER_SESSION:RESTRICT_IP");
+  const hasPerm = actorHasPermission(actorUser, "user_session:restrict_ip");
   if (!hasPerm) {
     const err = new Error("Access denied: missing permission to restrict IP address.");
     err.status = 403;
@@ -923,7 +933,7 @@ async function restrictIp({
  * Remove an IP restriction
  */
 async function unrestrictIp({ restrictionId, actorUser }) {
-  const hasPerm = actorUser.permissions.includes("USER_SESSION:UNRESTRICT_IP");
+  const hasPerm = actorHasPermission(actorUser, "user_session:unrestrict_ip");
   if (!hasPerm) {
     const err = new Error("Access denied: missing permission to unrestrict IP address.");
     err.status = 403;

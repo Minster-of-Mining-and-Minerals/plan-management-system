@@ -24,6 +24,8 @@ export interface PermissionGroup {
     region_id?: string;
     company_id?: string;
     purchasing_center_id?: string;
+    /** Built-in group (e.g. "company_managers"): only Super Admin may change it. */
+    system_key?: string | null;
 
     created_at?: string;
     updated_at?: string;

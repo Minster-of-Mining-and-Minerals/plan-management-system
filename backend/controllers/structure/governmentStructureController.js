@@ -1,5 +1,6 @@
 "use strict";
 
+const { assertSystemGroupChangeAllowed } = require("../../utils/companyManagers");
 const {
     GovernmentStructure,
     User,
@@ -477,6 +478,10 @@ const addPermissionGroupsToStructure = async (req, res) => {
         }
         if (!structure.is_active) {
             return inactiveStructureResponse(res, "Sector");
+        }
+
+        for (const pid of permission_group_ids || []) {
+            await assertSystemGroupChangeAllowed(pid, req, "addStructures");
         }
 
         await assertPermissionGroupsFitStructureHierarchy(

@@ -27,6 +27,7 @@ import {
   Share2,
   Sliders,
   SlidersHorizontal,
+  ShieldCheck,
 } from "lucide-react";
 
 export type NavItem = {
@@ -36,6 +37,8 @@ export type NavItem = {
   anyPermissions?: PermissionKey[];
   allPermissions?: PermissionKey[];
   onlyPermissions?: PermissionKey[];
+  /** Hide the item from users holding any of these (e.g. shown elsewhere for them). */
+  hideIfAnyPermissions?: PermissionKey[];
   children?: NavItem[];
 };
 
@@ -111,6 +114,7 @@ export const PRIVATE_CATEGORIZED_NAVIGATION: NavCategory[] = [
       {
         title: "Production",
         url: "/admin/production",
+        hideIfAnyPermissions: ["COMPANY_SUPPORT:READ", "COMPANY_SUPPORT:MANAGE"],
         icon: Factory,
         anyPermissions: [
           "PRODUCTION_DASHBOARD:READ",
@@ -162,6 +166,7 @@ export const PRIVATE_CATEGORIZED_NAVIGATION: NavCategory[] = [
       {
         title: "Companies & Licenses",
         url: "/admin/companies",
+        hideIfAnyPermissions: ["COMPANY_SUPPORT:READ", "COMPANY_SUPPORT:MANAGE"],
         icon: Building2,
         anyPermissions: [
           "COMPANIES:READ",
@@ -206,6 +211,79 @@ export const PRIVATE_CATEGORIZED_NAVIGATION: NavCategory[] = [
           "GOLD_PURCHASES:READ",
           "GOLD_PURCHASES:MANAGE",
         ],
+      },
+    ],
+  },
+  {
+    category: "COMPANY MANAGEMENT",
+    items: [
+      {
+        title: "Companies",
+        url: "/admin/companies",
+        icon: Building2,
+        anyPermissions: ["COMPANY_SUPPORT:READ", "COMPANY_SUPPORT:MANAGE"],
+      },
+      {
+        title: "Licenses & GIS",
+        url: "/admin/licenses",
+        icon: FileText,
+        anyPermissions: ["COMPANY_SUPPORT:READ", "COMPANY_SUPPORT:MANAGE"],
+      },
+      {
+        title: "Company Configuration",
+        url: "/admin/production",
+        icon: SlidersHorizontal,
+        anyPermissions: ["COMPANY_SUPPORT:READ", "COMPANY_SUPPORT:MANAGE"],
+        children: [
+          {
+            title: "Production Dashboard",
+            url: "/admin/production/dashboard",
+            icon: BarChart3,
+            anyPermissions: ["COMPANY_SUPPORT:READ", "COMPANY_SUPPORT:MANAGE"],
+          },
+          {
+            title: "Company Assignments",
+            url: "/admin/production/assignments",
+            icon: Share2,
+            anyPermissions: ["COMPANY_SUPPORT:READ", "COMPANY_SUPPORT:MANAGE"],
+          },
+          {
+            title: "Production Items",
+            url: "/admin/production/items",
+            icon: Layers,
+            anyPermissions: ["COMPANY_SUPPORT:READ", "COMPANY_SUPPORT:MANAGE"],
+          },
+          {
+            title: "Reporting Configuration",
+            url: "/admin/production/configuration",
+            icon: Sliders,
+            anyPermissions: ["COMPANY_SUPPORT:READ", "COMPANY_SUPPORT:MANAGE"],
+          },
+          {
+            title: "Reporting Frequencies",
+            url: "/admin/production/frequencies",
+            icon: Settings,
+            anyPermissions: ["COMPANY_SUPPORT:READ", "COMPANY_SUPPORT:MANAGE"],
+          },
+          {
+            title: "Production Reports",
+            url: "/admin/production/reports",
+            icon: Files,
+            anyPermissions: ["COMPANY_SUPPORT:READ", "COMPANY_SUPPORT:MANAGE"],
+          },
+        ],
+      },
+      {
+        title: "Company Managers",
+        url: "/admin/company-managers",
+        icon: ShieldCheck,
+        anyPermissions: ["COMPANY_SUPPORT:READ", "COMPANY_SUPPORT:MANAGE"],
+      },
+      {
+        title: "Support Activity",
+        url: "/admin/company-support",
+        icon: History,
+        anyPermissions: ["COMPANY_SUPPORT:READ", "COMPANY_SUPPORT:MANAGE"],
       },
     ],
   },

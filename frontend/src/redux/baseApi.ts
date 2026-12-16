@@ -78,6 +78,7 @@ export const baseApi = createApi({
   baseQuery,
   tagTypes: [
     "Attachment",
+    "CompanyManagers",
     "User",
     "Roles",
     "Permissions",

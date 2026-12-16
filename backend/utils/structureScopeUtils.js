@@ -1324,6 +1324,16 @@ function assertUserManageable(targetUser, req, structureIndex, action = "update"
   }
 
   assertFederalAccessible(req);
+  // Changing a federal account needs a federal user permission; company/regional
+  // user permissions (e.g. company_users:update held by company managers) don't count.
+  if (action !== "read" && !isSuperAdminActor(req)) {
+    const perms = (req.user?.permissions || []).map((p) => String(p).toLowerCase());
+    if (!perms.includes(`users:${action}`) && !perms.includes("users:manage")) {
+      const error = new Error("Access denied: missing permission to manage federal user accounts.");
+      error.status = 403;
+      throw error;
+    }
+  }
   assertUserInStructure(targetUser, targetUser.government_structure_id, req, structureIndex);
 }
 

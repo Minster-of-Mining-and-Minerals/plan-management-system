@@ -8,7 +8,7 @@ const {
   restrictDevice,
   unrestrictDevice,
 } = require("../../services/sessionSecurityService");
-const { getSafeSessionId } = require("../../utils/deviceDetector");
+const { getSafeSessionIdentifier: getSafeSessionId } = require("../../utils/deviceDetector");
 const { Op } = require("sequelize");
 
 /**

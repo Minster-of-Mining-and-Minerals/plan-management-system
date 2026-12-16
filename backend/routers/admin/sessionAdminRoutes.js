@@ -20,18 +20,53 @@ const {
   checkPermission,
 } = require("../../middlewares/authMiddleware");
 
+const { hasCompanySupport, isSuperAdminReq } = require("../../utils/companyManagers");
+
 router.use(authenticateToken);
 
+/**
+ * Company managers (company_support) may list one company's sessions
+ * (?company_id=...) and end sessions of company users, without the general
+ * user_session permissions.
+ */
+function companySupportList(fallback) {
+  return (req, res, next) => {
+    if (req.query.company_id && !isSuperAdminReq(req) && hasCompanySupport(req, "read")) {
+      req.user.company_support_company_id = String(req.query.company_id);
+      return next();
+    }
+    return fallback(req, res, next);
+  };
+}
+
+function companySupportTerminate(fallback) {
+  return async (req, res, next) => {
+    try {
+      if (!isSuperAdminReq(req) && hasCompanySupport(req, "manage")) {
+        const { UserSession } = require("../../models");
+        const session = await UserSession.findByPk(req.params.sessionId, { attributes: ["session_id", "domain"] });
+        if (session && session.domain === "company") {
+          req.user.company_support_session = true;
+          return next();
+        }
+      }
+      return fallback(req, res, next);
+    } catch (error) {
+      return res.status(500).json({ success: false, message: error.message });
+    }
+  };
+}
+
 // Session metrics
-router.get("/metrics", checkPermission("USER_SESSION", "VIEW"), getSessionMetrics);
+router.get("/metrics", companySupportList(checkPermission("USER_SESSION", "VIEW")), getSessionMetrics);
 
 // Sessions table
-router.get("/", checkPermission("USER_SESSION", "VIEW"), getSessions);
+router.get("/", companySupportList(checkPermission("USER_SESSION", "VIEW")), getSessions);
 
 // Terminate individual session
 router.post(
   "/:sessionId/terminate",
-  checkPermission("USER_SESSION", "TERMINATE"),
+  companySupportTerminate(checkPermission("USER_SESSION", "TERMINATE")),
   terminateSessionAdmin
 );
 

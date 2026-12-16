@@ -6,7 +6,7 @@ import { TableLayout } from "@/features/template/component/tableList/TableLayout
 import { ColumnDef } from "@tanstack/react-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Download, Plus, Edit, Trash2, Eye } from "lucide-react";
+import { Download, Plus, Edit, Trash2, Eye, Lock } from "lucide-react";
 
 import { useGetPermissionGroupsQuery, useDeletePermissionGroupMutation } from "@/redux/api/permissionGroupApi";
 import type { PermissionGroup } from "@/redux/types/permissionGroup";
@@ -81,7 +81,14 @@ export default function PermissionGroupList({
       accessorKey: "name",
       header: "Group Name",
       cell: ({ row }) => (
-        <span className="font-medium text-blue-600">{row.getValue("name")}</span>
+        <span className="flex items-center gap-2">
+          <span className="font-medium text-blue-600">{row.getValue("name")}</span>
+          {row.original.system_key && (
+            <Badge variant="outline" className="gap-1 font-normal" title="Built-in group: only Super Admin can change it">
+              <Lock className="h-3 w-3" /> Built-in
+            </Badge>
+          )}
+        </span>
       ),
     },
     {
@@ -118,7 +125,8 @@ export default function PermissionGroupList({
               `${config.basePath}/${group.permission_group_id}`,
               structureId
             );
-        if (effectiveReadOnly) {
+        const locked = Boolean(group.system_key);
+        if (effectiveReadOnly || (locked && !isSuperAdmin)) {
           return (
             <Button
               type="button"
@@ -142,7 +150,7 @@ export default function PermissionGroupList({
             >
               <Edit className="h-4 w-4 text-blue-600" />
             </Button>
-            {canDelete && (
+            {canDelete && !locked && (
               <Button
                 type="button"
                 variant="ghost"

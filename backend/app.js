@@ -172,7 +172,29 @@ app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 // ================== API Routes go here ==================
 
 
+// Company support activity log: records changes federal staff make to companies.
+const companySupportAudit = require("./middlewares/companySupportAudit");
+app.use(
+  [
+    "/api/users",
+    "/api/roles",
+    "/api/company/roles",
+    "/api/permission-groups",
+    "/api/admin/sessions",
+    "/api/companies",
+    "/api/licenses",
+    "/api/company-structures",
+    "/api/company-branding",
+    "/api/companybranding",
+    "/api/company/plans",
+    "/api/company",
+    "/api/production/company",
+  ],
+  companySupportAudit
+);
+
 // User Management Routes
+app.use("/api/company-managers", require("./routers/user/companyManagerRoutes"));
 app.use("/api/users", userRoute);
 app.use("/api/roles", roleRoute);
 app.use("/api/company/roles", roleRoute);

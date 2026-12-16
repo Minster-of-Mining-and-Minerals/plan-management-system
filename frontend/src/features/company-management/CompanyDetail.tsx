@@ -1,7 +1,7 @@
 "use strict";
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -19,6 +19,9 @@ import {
   ExternalLink,
   Factory,
   FileText,
+  LayoutDashboard,
+  MonitorSmartphone,
+  History,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ActiveStatusBadge } from "@/components/ui/active-status-badge";
@@ -28,6 +31,10 @@ import { cn } from "@/lib/utils";
 import type { ActionButton } from "@/types/tableLayout";
 import { CompanyDepartmentManagement } from "./CompanyDepartmentManagement";
 import { CompanyUserManagement } from "./CompanyUserManagement";
+import { CompanyDashboardView } from "./CompanyDashboardView";
+import { CompanySupportSessions } from "@/features/company-managers/CompanySupportSessions";
+import { CompanySupportActivity } from "@/features/company-managers/CompanySupportActivity";
+import { usePermissions } from "@/hooks/usePermissions";
 import { CompanySettingsAndBranding } from "./CompanySettingsAndBranding";
 import { CompanyProductionDetailTab } from "@/features/production/CompanyProductionDetailTab";
 import { CompanyLicenseList } from "./CompanyLicenseList";
@@ -36,15 +43,35 @@ import CompanyRoleList from "@/features/template/component/roleList/CompanyRoleL
 import PermissionList from "@/features/template/component/permissionList/permissionList";
 import Loading01 from "@/features/template/component/Loading/Loading01";
 
-type TabType = "departments" | "users" | "roles" | "permissions" | "branding" | "production" | "licenses" | "map";
+type TabType =
+  | "overview"
+  | "departments"
+  | "users"
+  | "roles"
+  | "permissions"
+  | "branding"
+  | "production"
+  | "licenses"
+  | "map"
+  | "sessions"
+  | "activity";
+
+const SUPPORT_TABS: TabType[] = ["overview", "sessions", "activity"];
 
 export function CompanyDetail({ companyId }: { companyId: string }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const tabParam = searchParams.get("tab") as TabType | null;
 
+  const { canAny } = usePermissions();
+  // Company managers (and Super Admin) also get Overview, Sessions and Activity.
+  const isSupport = canAny(["COMPANY_SUPPORT:READ", "COMPANY_SUPPORT:MANAGE"]);
+
   const [activeTab, setActiveTabState] = useState<TabType>(
-    tabParam && ["departments", "users", "roles", "permissions", "branding", "production", "licenses", "map"].includes(tabParam)
+    tabParam &&
+      ["departments", "users", "roles", "permissions", "branding", "production", "licenses", "map", ...SUPPORT_TABS].includes(
+        tabParam
+      )
       ? tabParam
       : "licenses"
   );
@@ -62,7 +89,15 @@ export function CompanyDetail({ companyId }: { companyId: string }) {
     router.push(`/admin/companies/${companyId}?${p.toString()}`);
   };
 
+  const supportTab = (label: string, tab: TabType, icon: ReactNode): ActionButton => ({
+    label,
+    icon,
+    variant: activeTab === tab ? "default" : "outline",
+    onClick: () => setTab(tab),
+  });
+
   const sideActionTabs: ActionButton[] = [
+    ...(isSupport ? [supportTab("Overview", "overview", <LayoutDashboard className="h-4 w-4" />)] : []),
     {
       label: "Licenses",
       icon: <FileText className="h-4 w-4" />,
@@ -111,6 +146,12 @@ export function CompanyDetail({ companyId }: { companyId: string }) {
       variant: activeTab === "branding" ? "default" : "outline",
       onClick: () => setTab("branding"),
     },
+    ...(isSupport
+      ? [
+          supportTab("Sessions", "sessions", <MonitorSmartphone className="h-4 w-4" />),
+          supportTab("Activity", "activity", <History className="h-4 w-4" />),
+        ]
+      : []),
   ];
 
   const renderTabs = () => (
@@ -262,6 +303,24 @@ export function CompanyDetail({ companyId }: { companyId: string }) {
 
       {/* ===================== TAB CONTENT ===================== */}
       <div>
+        {isSupport && activeTab === "overview" && (
+          <div className="space-y-6">
+            {renderTabs()}
+            <CompanyDashboardView overrideCompanyId={company.company_id} hideHeaderNavigation />
+          </div>
+        )}
+        {isSupport && activeTab === "sessions" && (
+          <div className="space-y-6">
+            {renderTabs()}
+            <CompanySupportSessions companyId={company.company_id} />
+          </div>
+        )}
+        {isSupport && activeTab === "activity" && (
+          <div className="space-y-6">
+            {renderTabs()}
+            <CompanySupportActivity companyId={company.company_id} title={`Support activity — ${company.name}`} />
+          </div>
+        )}
         {activeTab === "licenses" && (
           <div className="space-y-6">
             {renderTabs()}

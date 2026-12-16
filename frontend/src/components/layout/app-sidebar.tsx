@@ -5,7 +5,7 @@ import { useState, useEffect, useMemo } from "react";
 import { Link, usePathname } from "@/i18n/navigation";
 import Image from "next/image";
 import { Building2, ChevronRight } from "lucide-react";
-import { canAccessItem } from "@/lib/can-access";
+import { canAccessItem, isHiddenItem } from "@/lib/can-access";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useSession } from "next-auth/react";
 import { useBranding } from "@/providers/BrandingProvider";
@@ -59,6 +59,7 @@ export function AppSidebar() {
           .map((item) => {
             // If item has config children (child tabs)
             if (item.children && item.children.length > 0) {
+              if (isHiddenItem(item, userPermissions)) return null;
               const visibleChildren = item.children.filter((child) =>
                 canAccessItem(child, userPermissions)
               );

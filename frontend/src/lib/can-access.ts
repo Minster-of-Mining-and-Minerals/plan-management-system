@@ -6,10 +6,20 @@ import {
   PermissionKey,
 } from "./permissions";
 
+/** Items with hideIfAnyPermissions are hidden from users who hold any of those (to avoid duplicates). */
+export const isHiddenItem = (
+  item: NavItem,
+  userPermissions: readonly PermissionKey[],
+): boolean =>
+  Boolean(item.hideIfAnyPermissions?.length) &&
+  hasAnyPermission(userPermissions, item.hideIfAnyPermissions!);
+
 export const canAccessItem = (
   item: NavItem,
   userPermissions: readonly PermissionKey[],
 ): boolean => {
+  if (isHiddenItem(item, userPermissions)) return false;
+
   if (item.onlyPermissions) {
     return hasOnlyPermissions(userPermissions, item.onlyPermissions);
   }

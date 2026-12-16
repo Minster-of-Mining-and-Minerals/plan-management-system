@@ -21,18 +21,22 @@ const {
   unrestrictIp,
   assertSessionScopeAccessible,
 } = require("../../services/sessionSecurityService");
-const { getSafeSessionId } = require("../../utils/deviceDetector");
+const { getSafeSessionIdentifier: getSafeSessionId } = require("../../utils/deviceDetector");
 const { Op } = require("sequelize");
-const {
-  loadGovernmentStructureIndex,
-  buildVisibleGovernmentStructureIdSet,
-} = require("../../utils/structureScopeUtils");
+const { buildVisibleGovernmentStructureIdSet } = require("../../utils/structureScopeUtils");
+
+async function loadGovernmentStructureIndex() {
+  return db.GovernmentStructure.findAll({
+    attributes: ["government_structure_id", "parent_id"],
+  });
+}
 
 async function resolveFederalSectorUserIds(actorUser) {
   const isSuperAdmin = (actorUser.roles || []).some(
     (r) => String(r).toLowerCase() === "super admin"
   );
   if (isSuperAdmin) return null;
+  if (actorUser.company_support_company_id) return null;
   if (actorUser.is_regional || actorUser.is_company || actorUser.is_purchasing_center) {
     return null;
   }
@@ -57,6 +61,13 @@ function applyScopeFilter(whereClause, actorUser, sectorUserIds = null, userFiel
     (r) => String(r).toLowerCase() === "super admin"
   );
   if (isSuperAdmin) return whereClause;
+
+  // Company manager looking at one company's sessions (set by the route guard)
+  if (actorUser.company_support_company_id) {
+    whereClause.domain = "company";
+    whereClause.company_id = actorUser.company_support_company_id;
+    return whereClause;
+  }
 
   if (actorUser.is_regional) {
     whereClause.domain = "regional";
@@ -243,7 +254,7 @@ const getSessions = async (req, res) => {
             { model: Region, as: "region", attributes: ["region_id", "name"] },
             { model: Company, as: "company", attributes: ["company_id", "name"] },
             { model: PurchasingCenter, as: "purchasingCenter", attributes: ["purchasing_center_id", "name"] },
-            { model: GovernmentStructure, as: "governmentStructure", attributes: ["structure_id", "name"] },
+            { model: GovernmentStructure, as: "governmentStructure", attributes: ["government_structure_id", "name"] },
           ],
         },
       ],
@@ -283,6 +294,7 @@ const getSessions = async (req, res) => {
       ip_address: s.ip_address,
       location: s.location || "Addis Ababa, Ethiopia",
       domain: s.domain,
+      company_id: s.company_id || null,
       status: s.status,
       created_at: s.created_at,
       last_activity_at: s.last_activity_at,

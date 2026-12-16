@@ -101,6 +101,12 @@ module.exports = (sequelize, DataTypes) => {
                 defaultValue: "standard",
             },
 
+            // Built-in groups (e.g. "company_managers") that only Super Admin may change.
+            system_key: {
+                type: DataTypes.STRING(50),
+                allowNull: true,
+            },
+
             created_at: {
                 type: DataTypes.DATE,
                 defaultValue: DataTypes.NOW,

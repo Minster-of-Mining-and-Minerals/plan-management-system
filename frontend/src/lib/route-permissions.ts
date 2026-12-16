@@ -143,6 +143,8 @@ export const ROUTE_PERMISSION_RULES: RoutePermissionRule[] = [
   { pattern: "/admin/regions", anyPermissions: ["REGIONS:READ", "REGIONS:MANAGE"] },
 
   // Company Administration
+  { pattern: "/admin/company-managers", anyPermissions: ["COMPANY_SUPPORT:READ", "COMPANY_SUPPORT:MANAGE"] },
+  { pattern: "/admin/company-support", anyPermissions: ["COMPANY_SUPPORT:READ", "COMPANY_SUPPORT:MANAGE"] },
   { pattern: "/admin/companies/[id]", anyPermissions: ["COMPANIES:READ", "COMPANIES:MANAGE", "COMPANIES:UPDATE"] },
   { pattern: "/admin/companies", anyPermissions: ["COMPANIES:READ", "COMPANIES:MANAGE"] },
 
