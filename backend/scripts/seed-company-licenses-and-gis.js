@@ -442,7 +442,24 @@ async function runSeed() {
       createdLicenses++;
     }
 
-    // 7. Configure Production Item and Assignment
+    // 6b. Minerals catalogue: link the license to configured minerals by name.
+    //     When the catalogue exists, production items are never created here;
+    //     items come from the minerals configuration.
+    const catalogue = db.Mineral ? await db.Mineral.findAll({ where: { is_active: true } }) : [];
+    if (catalogue.length) {
+      const text = String(mineralType || "").toLowerCase();
+      const matched = catalogue.filter((m) => text.includes(m.name.toLowerCase()));
+      if (!license.mineral_type_original) await license.update({ mineral_type_original: mineralType });
+      if (matched.length) {
+        const { setLicenseMinerals } = require("../services/production/mineralService");
+        await setLicenseMinerals(license.license_id, matched.map((m) => m.mineral_id));
+      } else {
+        console.log(`  ! No configured mineral matches "${mineralType}" (license ${standardLicNo}); add it in Minerals.`);
+      }
+      continue;
+    }
+
+    // 7. Configure Production Item and Assignment (legacy, before the minerals catalogue)
     const minMeta = categorizeMineral(mineralType);
     let prodItem = productionItemCache.get(minMeta.code);
     if (!prodItem) {

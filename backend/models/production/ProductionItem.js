@@ -26,6 +26,12 @@ module.exports = (sequelize, DataTypes) => {
         as: "companyAssignments",
       });
 
+      ProductionItem.belongsToMany(models.Mineral, {
+        through: models.ProductionItemMineral,
+        foreignKey: "production_item_id",
+        otherKey: "mineral_id",
+        as: "minerals",
+      });
       ProductionItem.hasMany(models.CompanyProductionReport, {
         foreignKey: "production_item_id",
         as: "productionReports",

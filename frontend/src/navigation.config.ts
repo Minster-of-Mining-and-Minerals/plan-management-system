@@ -28,6 +28,7 @@ import {
   Sliders,
   SlidersHorizontal,
   ShieldCheck,
+  Gem,
 } from "lucide-react";
 
 export type NavItem = {
@@ -193,6 +194,19 @@ export const PRIVATE_CATEGORIZED_NAVIGATION: NavCategory[] = [
               "COMPANIES:MANAGE",
               "COMPANY_LICENSES:READ",
               "COMPANY_LICENSES:MANAGE",
+            ],
+          },
+          {
+            title: "Minerals",
+            url: "/admin/minerals",
+            icon: Gem,
+            anyPermissions: [
+              "COMPANIES:READ",
+              "COMPANIES:MANAGE",
+              "COMPANY_LICENSES:READ",
+              "COMPANY_LICENSES:MANAGE",
+              "PRODUCTION_ITEMS:READ",
+              "PRODUCTION_ITEMS:MANAGE",
             ],
           },
           {

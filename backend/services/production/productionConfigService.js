@@ -7,8 +7,38 @@ const {
   ProductionReportingFrequency,
   GoldMeasurementUnit,
   CompanyProductionAssignment,
+  Mineral,
+  ProductionItemMineral,
   sequelize,
 } = require("../../models");
+
+const MINERALS_INCLUDE = {
+  model: Mineral,
+  as: "minerals",
+  attributes: ["mineral_id", "name", "code", "category", "is_active"],
+  through: { attributes: [] },
+  required: false,
+};
+
+/** Replace the minerals linked to a production item. */
+async function setItemMinerals(itemId, mineralIds, transaction) {
+  const ids = [...new Set((Array.isArray(mineralIds) ? mineralIds : []).filter(Boolean))];
+  if (ids.length) {
+    const found = await Mineral.count({ where: { mineral_id: { [Op.in]: ids } }, transaction });
+    if (found !== ids.length) {
+      const err = new Error("One or more selected minerals were not found.");
+      err.status = 400;
+      throw err;
+    }
+  }
+  await ProductionItemMineral.destroy({ where: { production_item_id: itemId }, transaction });
+  if (ids.length) {
+    await ProductionItemMineral.bulkCreate(
+      ids.map((mineral_id) => ({ production_item_id: itemId, mineral_id })),
+      { transaction }
+    );
+  }
+}
 const { roundDecimal } = require("./productionDecimalUtils");
 
 /**
@@ -30,10 +60,17 @@ async function listProductionItems(query = {}) {
       { category: { [Op.iLike]: s } },
     ];
   }
+  // Strict filter: only items linked to the license's minerals.
+  if (query.license_id) {
+    const { getAllowedProductionItemIdsForLicense } = require("./mineralService");
+    const allowed = await getAllowedProductionItemIdsForLicense(query.license_id);
+    where.production_item_id = { [Op.in]: allowed };
+  }
 
   const items = await ProductionItem.findAll({
     where,
     include: [
+      MINERALS_INCLUDE,
       {
         model: GoldMeasurementUnit,
         as: "baseUnit",
@@ -65,6 +102,7 @@ async function listProductionItems(query = {}) {
 async function getProductionItemById(itemId) {
   const item = await ProductionItem.findByPk(itemId, {
     include: [
+      MINERALS_INCLUDE,
       {
         model: GoldMeasurementUnit,
         as: "baseUnit",
@@ -195,6 +233,10 @@ async function createProductionItem(data, userId) {
       await ProductionItemUnit.bulkCreate(unitsToInsert, { transaction: t });
     }
 
+    if (Array.isArray(data.mineral_ids)) {
+      await setItemMinerals(item.production_item_id, data.mineral_ids, t);
+    }
+
     return item.production_item_id;
   });
 
@@ -276,6 +318,10 @@ async function updateProductionItem(itemId, data, userId) {
       }
 
       await ProductionItemUnit.bulkCreate(unitsToInsert, { transaction: t });
+    }
+
+    if (Array.isArray(data.mineral_ids)) {
+      await setItemMinerals(itemId, data.mineral_ids, t);
     }
   });
 

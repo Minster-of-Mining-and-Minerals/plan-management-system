@@ -116,6 +116,8 @@ export const licenseApi = baseApi.injectEndpoints({
       invalidatesTags: [
         { type: "CompanyLicenses", id: "LIST" },
         { type: "Companies", id: "LIST" },
+        { type: "Minerals", id: "LIST" },
+        { type: "ProductionItems", id: "LIST" },
       ],
     }),
 
@@ -132,6 +134,8 @@ export const licenseApi = baseApi.injectEndpoints({
       invalidatesTags: (_res, _err, { id }) => [
         { type: "CompanyLicenses", id },
         { type: "CompanyLicenses", id: "LIST" },
+        { type: "Minerals", id: "LIST" },
+        { type: "ProductionItems", id: "LIST" },
       ],
     }),
 

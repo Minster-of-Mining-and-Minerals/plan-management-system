@@ -27,7 +27,7 @@ export const productionApi = baseApi.injectEndpoints({
     // ------------------------------------------------------------------
     getProductionItems: builder.query<
       ProductionItem[],
-      { is_active?: boolean | string; category?: string; search?: string } | void
+      { is_active?: boolean | string; category?: string; search?: string; license_id?: string } | void
     >({
       query: (params) => ({
         url: "/production/config/items",
@@ -66,7 +66,7 @@ export const productionApi = baseApi.injectEndpoints({
       }),
       transformResponse: (response: { success: boolean; data: ProductionItem }) =>
         response.data,
-      invalidatesTags: [{ type: "ProductionItems", id: "LIST" }],
+      invalidatesTags: [{ type: "ProductionItems", id: "LIST" }, { type: "Minerals", id: "LIST" }],
     }),
 
     updateProductionItem: builder.mutation<
@@ -83,6 +83,7 @@ export const productionApi = baseApi.injectEndpoints({
       invalidatesTags: (result, error, { id }) => [
         { type: "ProductionItems", id },
         { type: "ProductionItems", id: "LIST" },
+        { type: "Minerals", id: "LIST" },
       ],
     }),
 

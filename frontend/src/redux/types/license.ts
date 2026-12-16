@@ -26,6 +26,8 @@ export interface CompanyLicense {
   effective_year_from?: number | null;
   effective_year_to?: number | null;
   mineral_type?: string | null;
+  mineral_type_original?: string | null;
+  minerals?: { mineral_id: string; name: string; code: string; category?: string | null; is_active: boolean }[];
   region?: string | null;
   zone?: string | null;
   woreda?: string | null;
@@ -92,6 +94,7 @@ export interface CreateLicensePayload {
   effective_year_from?: number;
   effective_year_to?: number;
   mineral_type?: string;
+  mineral_ids?: string[];
   region?: string;
   zone?: string;
   woreda?: string;

@@ -79,6 +79,7 @@ export const baseApi = createApi({
   tagTypes: [
     "Attachment",
     "CompanyManagers",
+    "Minerals",
     "User",
     "Roles",
     "Permissions",

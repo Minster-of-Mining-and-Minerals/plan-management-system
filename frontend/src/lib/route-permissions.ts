@@ -157,6 +157,7 @@ export const ROUTE_PERMISSION_RULES: RoutePermissionRule[] = [
   // Federal Production Management & Configuration
   { pattern: "/admin/production/dashboard", anyPermissions: ["PRODUCTION_DASHBOARD:READ", "PRODUCTION_ITEMS:READ"] },
   { pattern: "/admin/production/items", anyPermissions: ["PRODUCTION_ITEMS:READ", "PRODUCTION_ITEMS:MANAGE"] },
+  { pattern: "/admin/minerals", anyPermissions: ["COMPANIES:READ", "COMPANIES:MANAGE", "COMPANY_LICENSES:READ", "COMPANY_LICENSES:MANAGE", "PRODUCTION_ITEMS:READ", "PRODUCTION_ITEMS:MANAGE"] },
   { pattern: "/admin/production/frequencies", anyPermissions: ["PRODUCTION_FREQUENCIES:READ", "PRODUCTION_FREQUENCIES:MANAGE"] },
   { pattern: "/admin/production/configuration", anyPermissions: ["PRODUCTION_FREQUENCIES:READ", "PRODUCTION_FREQUENCIES:MANAGE", "COMPANY_PRODUCTION:MANAGE"] },
   { pattern: "/admin/production/assignments", anyPermissions: ["COMPANY_PRODUCTION:READ", "COMPANY_PRODUCTION:ASSIGN", "COMPANY_PRODUCTION:MANAGE"] },

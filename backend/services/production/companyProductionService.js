@@ -253,6 +253,24 @@ async function createAssignment(data, userId) {
     err.status = 404;
     throw err;
   }
+  if (!item.is_active) {
+    const err = new Error(`Production item "${item.name}" is inactive and cannot be assigned.`);
+    err.status = 400;
+    throw err;
+  }
+
+  // The item must belong to one of the license's minerals.
+  {
+    const { getAllowedProductionItemIdsForLicense } = require("./mineralService");
+    const allowed = await getAllowedProductionItemIdsForLicense(license_id);
+    if (!allowed.includes(production_item_id)) {
+      const err = new Error(
+        `"${item.name}" is not a production item of this license's minerals. Add the mineral to the license or link the item to one of its minerals.`
+      );
+      err.status = 400;
+      throw err;
+    }
+  }
 
   // Check duplicate active assignment
   const duplicateWhere = {

@@ -30,11 +30,11 @@ import {
   useCreateAssignmentMutation,
   useUpdateAssignmentMutation,
   useSaveTargetHierarchyMutation,
-  useGetProductionItemsQuery,
   useGetFrequenciesQuery,
   useGetTargetPeriodsQuery,
   useListTargetAmendmentsQuery,
 } from "@/redux/api/productionApi";
+import { useLicenseProductionItems, NO_LICENSE_ITEMS_MESSAGE } from "./useLicenseProductionItems";
 import { useGetCompaniesQuery } from "@/redux/api/companyApi";
 import { useGetCompanyLicensesQuery } from "@/redux/api/licenseApi";
 import type { CompanyProductionAssignment, TargetPeriodNode } from "@/redux/types/production";
@@ -50,6 +50,11 @@ export function CompanyProductionAssignmentsView() {
   const [selectedCompanyId, setSelectedCompanyId] = useState("");
   const [selectedLicenseId, setSelectedLicenseId] = useState("");
   const [selectedItemId, setSelectedItemId] = useState("");
+  const { items: licenseItems, isFetching: licenseItemsLoading } = useLicenseProductionItems(
+    selectedLicenseId,
+    selectedItemId,
+    setSelectedItemId
+  );
   const [selectedFrequencyId, setSelectedFrequencyId] = useState("");
   const [allocationDepth, setAllocationDepth] = useState<string>("quarterly");
   const [effectiveFrom, setEffectiveFrom] = useState("2026-07-08");
@@ -98,7 +103,6 @@ export function CompanyProductionAssignmentsView() {
 
   const { data: assignments = [], isLoading, isError, refetch } = useGetAssignmentsQuery();
   const { data: companies = [] } = useGetCompaniesQuery();
-  const { data: items = [] } = useGetProductionItemsQuery();
   const { data: frequencies = [] } = useGetFrequenciesQuery();
   const { data: allAmendments = [] } = useListTargetAmendmentsQuery();
 
@@ -198,7 +202,7 @@ export function CompanyProductionAssignmentsView() {
   const handleOpenAssignModal = () => {
     const firstCompany = companies[0]?.company_id || "";
     setSelectedCompanyId(firstCompany);
-    setSelectedItemId(items[0]?.production_item_id || "");
+    setSelectedItemId(licenseItems[0]?.production_item_id || "");
     const daily = frequencies.find((f) => f.code === "daily") || frequencies[0];
     setSelectedFrequencyId(daily?.frequency_id || "");
     setAllocationDepth("quarterly");
@@ -840,12 +844,15 @@ export function CompanyProductionAssignmentsView() {
                   onChange={(e) => setSelectedItemId(e.target.value)}
                   className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
                 >
-                  {items.map((i) => (
+                  {licenseItems.map((i) => (
                     <option key={i.production_item_id} value={i.production_item_id}>
                       {i.name} ({i.code}) — Base: {i.baseUnit?.symbol || i.baseUnit?.name}
                     </option>
                   ))}
                 </select>
+                {selectedLicenseId && !licenseItemsLoading && licenseItems.length === 0 && (
+                  <p className="mt-1 text-[11px] text-amber-700">{NO_LICENSE_ITEMS_MESSAGE}</p>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-3">

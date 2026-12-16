@@ -8,8 +8,19 @@ const {
   CompanyProductionAssignment,
   ProductionItem,
   GoldMeasurementUnit,
+  Mineral,
+  LicenseMineral,
   sequelize,
 } = require("../../models");
+const { setLicenseMinerals } = require("../../services/production/mineralService");
+
+const MINERALS_INCLUDE = {
+  model: Mineral,
+  as: "minerals",
+  attributes: ["mineral_id", "name", "code", "category", "is_active"],
+  through: { attributes: [] },
+  required: false,
+};
 
 /**
  * List licenses with filters.
@@ -46,6 +57,16 @@ async function listLicenses(req, res) {
 
     if (mineral_type && mineral_type.trim()) {
       where.mineral_type = { [Op.iLike]: `%${mineral_type.trim()}%` };
+    }
+
+    if (req.query.mineral_id) {
+      const ids = String(req.query.mineral_id).split(",").filter(Boolean);
+      const rows = await LicenseMineral.findAll({
+        where: { mineral_id: { [Op.in]: ids } },
+        attributes: ["license_id"],
+        raw: true,
+      });
+      where.license_id = { [Op.in]: rows.map((r) => r.license_id) };
     }
 
     if (status && status.trim()) {
@@ -97,6 +118,7 @@ async function listLicenses(req, res) {
           required: false,
           attributes: ["assignment_id", "production_item_id"],
         },
+        MINERALS_INCLUDE,
       ],
       order: [["created_at", "DESC"], ["license_number", "ASC"]],
     });
@@ -129,6 +151,7 @@ async function getLicenseById(req, res) {
 
     const license = await CompanyLicense.findByPk(id, {
       include: [
+        MINERALS_INCLUDE,
         {
           model: Company,
           as: "company",
@@ -310,7 +333,11 @@ async function createLicense(req, res) {
       finalLon = centroid.lon;
     }
 
-    const license = await CompanyLicense.create({
+    const hasMineralIds = Array.isArray(req.body.mineral_ids);
+    const t = await sequelize.transaction();
+    let license;
+    try {
+    license = await CompanyLicense.create({
       company_id,
       license_type_id,
       license_number: cleanLicNo,
@@ -332,10 +359,18 @@ async function createLicense(req, res) {
       spatial_reference: spatial_reference || "GCS Adindan",
       description: description ? description.trim() : null,
       is_active: is_active !== undefined ? Boolean(is_active) : true,
-    });
+    }, { transaction: t });
+      if (hasMineralIds) await setLicenseMinerals(license.license_id, req.body.mineral_ids, t);
+      await t.commit();
+    } catch (e) {
+      await t.rollback();
+      throw e;
+    }
 
+    await license.reload({ include: [MINERALS_INCLUDE] });
     return res.status(201).json({ success: true, data: license });
   } catch (err) {
+    if (err.status) return res.status(err.status).json({ success: false, message: err.message });
     console.error("Error creating license:", err);
     return res.status(500).json({ success: false, message: err.message });
   }
@@ -449,9 +484,21 @@ async function updateLicense(req, res) {
       if (longitude !== undefined) updates.longitude = longitude;
     }
 
-    await license.update(updates);
+    const t = await sequelize.transaction();
+    try {
+      await license.update(updates, { transaction: t });
+      if (Array.isArray(req.body.mineral_ids)) {
+        await setLicenseMinerals(license.license_id, req.body.mineral_ids, t);
+      }
+      await t.commit();
+    } catch (e) {
+      await t.rollback();
+      throw e;
+    }
+    await license.reload({ include: [MINERALS_INCLUDE] });
     return res.status(200).json({ success: true, data: license });
   } catch (err) {
+    if (err.status) return res.status(err.status).json({ success: false, message: err.message });
     console.error("Error updating license:", err);
     return res.status(500).json({ success: false, message: err.message });
   }

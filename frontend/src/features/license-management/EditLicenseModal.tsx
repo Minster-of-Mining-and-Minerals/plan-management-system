@@ -24,6 +24,7 @@ import { useUpdateLicenseMutation, useGetLicenseTypesQuery } from "@/redux/api/l
 import type { CompanyLicense, UpdateLicensePayload } from "@/redux/types/license";
 import { ShapefileCoordinatePicker } from "@/components/gis/ShapefileCoordinatePicker";
 import { actionFeedback } from "@/components/action-feedback";
+import { MineralMultiSelect } from "@/features/minerals/MineralMultiSelect";
 
 const ETHIOPIAN_REGIONS = [
   "Afar",
@@ -59,7 +60,7 @@ export function EditLicenseModal({
   const [licenseNumber, setLicenseNumber] = useState("");
   const [licenseName, setLicenseName] = useState("");
   const [licenseTypeId, setLicenseTypeId] = useState("");
-  const [mineralType, setMineralType] = useState("");
+  const [mineralIds, setMineralIds] = useState<string[]>([]);
   const [status, setStatus] = useState("active");
   const [region, setRegion] = useState("");
   const [zone, setZone] = useState("");
@@ -85,7 +86,7 @@ export function EditLicenseModal({
       setLicenseNumber(license.license_number || "");
       setLicenseName(license.license_name || "");
       setLicenseTypeId(license.license_type_id || "");
-      setMineralType(license.mineral_type || "");
+      setMineralIds((license.minerals || []).map((m) => m.mineral_id));
       setStatus(license.status || "active");
       setRegion(license.region || "");
       setZone(license.zone || "");
@@ -113,13 +114,17 @@ export function EditLicenseModal({
       actionFeedback.error("Please select a License Type.");
       return;
     }
+    if (!mineralIds.length) {
+      actionFeedback.error("Please select at least one mineral.");
+      return;
+    }
 
     try {
       const payload: UpdateLicensePayload = {
         license_number: licenseNumber.trim(),
         license_name: licenseName.trim() || undefined,
         license_type_id: licenseTypeId,
-        mineral_type: mineralType.trim() || undefined,
+        mineral_ids: mineralIds,
         status: status as any,
         region: region.trim() || undefined,
         zone: zone.trim() || undefined,
@@ -224,15 +229,14 @@ export function EditLicenseModal({
 
             <div className="space-y-1.5">
               <Label htmlFor="edit-mineral" className="text-xs font-semibold">
-                Mineral Type
+                Minerals <span className="text-destructive">*</span>
               </Label>
-              <Input
-                id="edit-mineral"
-                value={mineralType}
-                onChange={(e) => setMineralType(e.target.value)}
-                placeholder="e.g. Primary Gold, Limestone, Opal"
-                className="text-xs"
-              />
+              <div className="text-xs" id="edit-mineral">
+                <MineralMultiSelect value={mineralIds} onChange={setMineralIds} />
+              </div>
+              {license?.mineral_type_original && license.mineral_type_original !== license.mineral_type && (
+                <p className="text-[11px] text-muted-foreground">Originally entered as: {license.mineral_type_original}</p>
+              )}
             </div>
           </div>
 

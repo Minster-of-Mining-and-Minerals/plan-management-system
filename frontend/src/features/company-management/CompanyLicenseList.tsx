@@ -51,6 +51,7 @@ import { DataTable } from "@/features/template/component/tableList/DataTable";
 import { TableLayout } from "@/features/template/component/tableList/TableLayout";
 import { LicenseProductionAssignModal } from "@/features/production/LicenseProductionAssignModal";
 import { EditLicenseModal } from "@/features/license-management/EditLicenseModal";
+import { MineralMultiSelect } from "@/features/minerals/MineralMultiSelect";
 import { ShapefileCoordinatePicker } from "@/components/gis/ShapefileCoordinatePicker";
 import type { FilterField, ActionButton } from "@/types/tableLayout";
 
@@ -97,7 +98,7 @@ export function CompanyLicenseList({
   const [formNumber, setFormNumber] = useState("");
   const [formName, setFormName] = useState("");
   const [formTypeId, setFormTypeId] = useState("");
-  const [formMineral, setFormMineral] = useState("");
+  const [formMineralIds, setFormMineralIds] = useState<string[]>([]);
   const [formRegion, setFormRegion] = useState("");
   const [formZone, setFormZone] = useState("");
   const [formWoreda, setFormWoreda] = useState("");
@@ -119,7 +120,7 @@ export function CompanyLicenseList({
     setFormNumber("");
     setFormName("");
     setFormTypeId("");
-    setFormMineral("");
+    setFormMineralIds([]);
     setFormRegion("");
     setFormZone("");
     setFormWoreda("");
@@ -142,6 +143,10 @@ export function CompanyLicenseList({
       actionFeedback.error("Please select a License Type");
       return;
     }
+    if (!formMineralIds.length) {
+      actionFeedback.error("Please select at least one mineral");
+      return;
+    }
 
     try {
       const payload: CreateLicensePayload = {
@@ -149,7 +154,7 @@ export function CompanyLicenseList({
         license_type_id: formTypeId,
         license_number: formNumber.trim(),
         license_name: formName.trim() || undefined,
-        mineral_type: formMineral.trim() || undefined,
+        mineral_ids: formMineralIds,
         region: formRegion.trim() || undefined,
         zone: formZone.trim() || undefined,
         woreda: formWoreda.trim() || undefined,
@@ -538,15 +543,11 @@ export function CompanyLicenseList({
 
               <div className="space-y-1.5">
                 <Label htmlFor="lic-mineral" className="text-xs font-semibold">
-                  Mineral Type
+                  Minerals <span className="text-destructive">*</span>
                 </Label>
-                <Input
-                  id="lic-mineral"
-                  value={formMineral}
-                  onChange={(e) => setFormMineral(e.target.value)}
-                  placeholder="e.g. Primary Gold, Limestone, Opal"
-                  className="text-xs"
-                />
+                <div className="text-xs" id="lic-mineral">
+                  <MineralMultiSelect value={formMineralIds} onChange={setFormMineralIds} />
+                </div>
               </div>
             </div>
 

@@ -34,6 +34,7 @@ import {
   useGetFrequenciesQuery,
   useCreateAssignmentMutation,
 } from "@/redux/api/productionApi";
+import { NO_LICENSE_ITEMS_MESSAGE } from "./useLicenseProductionItems";
 import type { CompanyLicense } from "@/redux/types/license";
 import type { ProductionReportingFrequency } from "@/redux/types/production";
 import { toast } from "sonner";
@@ -53,9 +54,11 @@ export function LicenseProductionAssignModal({
   onOpenChange,
   onSuccess,
 }: LicenseProductionAssignModalProps) {
-  const { data: productionItems = [], isLoading: itemsLoading } = useGetProductionItemsQuery({
-    is_active: true,
-  });
+  // Only items linked to this license's minerals.
+  const { data: productionItems = [], isLoading: itemsLoading } = useGetProductionItemsQuery(
+    { is_active: true, license_id: license.license_id },
+    { skip: !open }
+  );
   const { data: frequencies = [], isLoading: freqsLoading } = useGetFrequenciesQuery();
   const [createAssignment, { isLoading: isSubmitting }] = useCreateAssignmentMutation();
 
@@ -235,6 +238,9 @@ export function LicenseProductionAssignModal({
                   ))}
                 </SelectContent>
               </Select>
+              {!itemsLoading && productionItems.length === 0 && (
+                <p className="mt-1 text-[11px] text-amber-700">{NO_LICENSE_ITEMS_MESSAGE}</p>
+              )}
             </div>
 
             {/* Reporting Frequency */}

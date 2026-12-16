@@ -19,6 +19,13 @@ module.exports = (sequelize, DataTypes) => {
         foreignKey: "license_id",
         as: "productionAssignments",
       });
+
+      CompanyLicense.belongsToMany(models.Mineral, {
+        through: models.LicenseMineral,
+        foreignKey: "license_id",
+        otherKey: "mineral_id",
+        as: "minerals",
+      });
     }
   }
 
@@ -71,6 +78,12 @@ module.exports = (sequelize, DataTypes) => {
         type: DataTypes.INTEGER,
         allowNull: true,
       },
+      // Original free text typed before the minerals list existed (reference only).
+      mineral_type_original: {
+        type: DataTypes.TEXT,
+        allowNull: true,
+      },
+      // Display text: names of the selected minerals, kept in sync with license_minerals.
       mineral_type: {
         type: DataTypes.STRING(255),
         allowNull: true,
