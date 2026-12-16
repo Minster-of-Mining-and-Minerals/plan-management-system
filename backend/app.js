@@ -230,6 +230,8 @@ app.use("/api/plan-assignments", planAssignmentRoutes);
 // National Reporting Framework Routes
 app.use("/api/national-reporting", nationalReportingRoutes);
 app.use("/api/regional/national-reporting", regionalNationalReportingRoutes);
+// Cascaded reporting: a region / zone runs its own reporting for the units below it
+app.use("/api/regional/sub-reporting/:ownerRegionId", require("./routers/nationalReporting/regionalSubReportingRoutes"));
 app.use("/api/short-term-plans", shortTermPlanRoutes);
 app.use("/api/performance-color-thresholds", performanceColorThresholdRoutes);
 app.use("/api/branding", brandingRoutes);

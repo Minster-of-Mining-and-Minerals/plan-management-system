@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { reportingPagePath } from "@/lib/reportingScope";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import {
   useGetRegionalAssignedRequirementsQuery,
@@ -66,7 +67,7 @@ export default function NationalRegionDetailPage() {
         <Button
           variant="outline"
           size="sm"
-          onClick={() => router.push("/national-reporting")}
+          onClick={() => router.push(reportingPagePath("/national-reporting"))}
           className="text-xs"
         >
           <ArrowLeft className="h-4 w-4 mr-1.5" />
@@ -85,7 +86,7 @@ export default function NationalRegionDetailPage() {
       periodLabel={periodLabel}
       onYearChange={setReportingYear}
       onPeriodChange={setPeriodLabel}
-      onBack={() => router.push("/national-reporting")}
+      onBack={() => router.push(reportingPagePath("/national-reporting"))}
     />
   );
 }

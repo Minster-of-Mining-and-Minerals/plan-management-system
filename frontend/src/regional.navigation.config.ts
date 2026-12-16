@@ -27,6 +27,8 @@ export type NavItem = {
   onlyPermissions?: PermissionKey[];
   /** Show only for these unit levels (region / zone / woreda). Default: all. */
   unitLevels?: UnitLevel[];
+  /** Different label for some unit levels */
+  titleForUnit?: Partial<Record<UnitLevel, string>>;
   children?: NavItem[];
 };
 
@@ -116,6 +118,8 @@ export const REGIONAL_CATEGORIZED_NAVIGATION: NavCategory[] = [
       },
       {
         title: "National Reporting",
+        // Zones / woredas receive their KPIs from the unit above
+        titleForUnit: { zone: "Assigned Reporting", woreda: "Assigned Reporting" },
         url: "/regional/national-reporting",
         icon: BarChart3,
         anyPermissions: [
@@ -123,6 +127,14 @@ export const REGIONAL_CATEGORIZED_NAVIGATION: NavCategory[] = [
           "REGIONAL_NATIONAL_REPORTING:MANAGE",
           "REGIONAL_PLANS:READ",
         ],
+      },
+      {
+        title: "Our Reporting",
+        url: "/regional/our-reporting",
+        icon: ClipboardCheck,
+        // Regions report to zones, zones to woredas; woredas have no units below
+        unitLevels: ["region", "zone"],
+        anyPermissions: ["REGIONAL_SUB_REPORTING:READ", "REGIONAL_SUB_REPORTING:MANAGE"],
       },
       {
         title: "Issues",

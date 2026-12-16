@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import { isUnitReportingScope, getReportingOwner } from "@/lib/reportingScope";
+import { useGetRegionalAssignedRequirementsQuery } from "@/redux/api/nationalReportingApi";
 import {
   useGetNationalRequirementsQuery,
   useCreateNationalRequirementMutation,
@@ -10,7 +12,7 @@ import {
   useGetNationalUnitsCatalogQuery,
   useGetNationalCategoriesQuery,
 } from "@/redux/api/nationalReportingApi";
-import { useGetRegionsQuery } from "@/redux/api/regionApi";
+import { useReportingTargetUnits } from "./useReportingTargetUnits";
 import { useGetGovernmentStructuresQuery } from "@/redux/api/governmentStructureApi";
 import { useGetInternalStructuresQuery } from "@/redux/api/internalStructureApi";
 import { useGetUsersQuery } from "@/redux/api/userApi";
@@ -104,7 +106,7 @@ export function NationalRequirementsTab({ planId, activePlan, onBackToPlans }: N
 
   const { data: unitsCatalog = {} } = useGetNationalUnitsCatalogQuery();
   const { data: customCategories = [] } = useGetNationalCategoriesQuery();
-  const { data: regions = [] } = useGetRegionsQuery({ is_active: true });
+  const { data: regions = [] } = useReportingTargetUnits();
 
   // Map of category code -> category object for fast lookups
   const categoryMap = useMemo(() => {
@@ -135,9 +137,17 @@ export function NationalRequirementsTab({ planId, activePlan, onBackToPlans }: N
   const [deleteRequirement] = useDeleteNationalRequirementMutation();
   const [assignToRegions, { isLoading: isAssigning }] = useAssignRequirementToRegionsMutation();
 
-  const { data: sectors = [] } = useGetGovernmentStructuresQuery({ is_active: true });
-  const { data: internalDepts = [] } = useGetInternalStructuresQuery({ is_active: true });
-  const { data: users = [] } = useGetUsersQuery({ limit: 200 });
+  // Inside a region / zone workspace this screen manages the unit's own KPIs
+  const unitScope = isUnitReportingScope();
+  const ownerUnitId = getReportingOwner();
+  const { data: sectors = [] } = useGetGovernmentStructuresQuery({ is_active: true }, { skip: unitScope });
+  const { data: internalDepts = [] } = useGetInternalStructuresQuery({ is_active: true }, { skip: unitScope });
+  const { data: users = [] } = useGetUsersQuery({ limit: 200 }, { skip: unitScope });
+  // KPIs assigned to this unit by the level above (a unit KPI can roll up into one of them)
+  const { data: kpisAssignedToUs = [] } = useGetRegionalAssignedRequirementsQuery(
+    { regionId: ownerUnitId || "" },
+    { skip: !unitScope || !ownerUnitId }
+  );
 
   // Optional Mother Sector & Personnel Cascading at Creation
   const [creationSectorId, setCreationSectorId] = useState<string>("none");
@@ -160,6 +170,7 @@ export function NationalRequirementsTab({ planId, activePlan, onBackToPlans }: N
     effective_end_date: "",
     calendar_system: "GC" as CalendarSystem,
     is_active: true,
+    linked_requirement_id: "",
   });
 
   // Assign Form State
@@ -187,6 +198,7 @@ export function NationalRequirementsTab({ planId, activePlan, onBackToPlans }: N
       effective_end_date: defaultEnd,
       calendar_system: (activePlan?.calendar_system as CalendarSystem) || "EC",
       is_active: true,
+      linked_requirement_id: "",
     });
     setEditingReq(null);
     setCreationSectorId("none");
@@ -212,6 +224,7 @@ export function NationalRequirementsTab({ planId, activePlan, onBackToPlans }: N
       effective_end_date: req.effective_end_date || activePlan?.end_date || "",
       calendar_system: (req.calendar_system as CalendarSystem) || (activePlan?.calendar_system as CalendarSystem) || "EC",
       is_active: req.is_active,
+      linked_requirement_id: (req as any).linked_requirement_id || "",
     });
     setIsCreateOpen(true);
   };
@@ -259,6 +272,7 @@ export function NationalRequirementsTab({ planId, activePlan, onBackToPlans }: N
       effective_start_date: effectiveStart || null,
       effective_end_date: effectiveEnd || null,
       calendar_system: effectiveCal,
+      linked_requirement_id: unitScope ? formData.linked_requirement_id || null : undefined,
     };
 
     try {
@@ -1034,6 +1048,32 @@ export function NationalRequirementsTab({ planId, activePlan, onBackToPlans }: N
               />
             </div>
 
+            {unitScope && (
+              <div className="p-3 rounded-xl border bg-emerald-50/40 dark:bg-emerald-950/20 space-y-1.5">
+                <Label className="text-xs font-bold">Rolls up into (optional)</Label>
+                <Select
+                  value={formData.linked_requirement_id || "none"}
+                  onValueChange={(v) => setFormData({ ...formData, linked_requirement_id: v === "none" ? "" : v })}
+                >
+                  <SelectTrigger className="h-9 text-xs">
+                    <SelectValue placeholder="Not linked" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none" className="text-xs">Not linked (separate reporting)</SelectItem>
+                    {kpisAssignedToUs.map((a: any) => (
+                      <SelectItem key={a.requirement_id} value={a.requirement_id} className="text-xs">
+                        {a.requirement?.code} — {a.requirement?.title}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-[11px] text-muted-foreground">
+                  Link to a KPI assigned to your unit from the level above. The results reported by the units below are then
+                  added up and shown with that KPI. Use the same unit of measure.
+                </p>
+              </div>
+            )}
+
             <div className="grid grid-cols-3 gap-4">
               <div>
                 <Label htmlFor="req-unit-cat">Measurement Category *</Label>
@@ -1217,6 +1257,7 @@ export function NationalRequirementsTab({ planId, activePlan, onBackToPlans }: N
             </div>
 
             {/* Optional Sector & Cascaded Assignment at Creation */}
+            {!unitScope && (
             <div className="p-4 rounded-xl border bg-slate-50/50 dark:bg-slate-900/50 space-y-3">
               <div>
                 <Label className="text-xs font-bold text-slate-800 dark:text-slate-200">
@@ -1303,6 +1344,7 @@ export function NationalRequirementsTab({ planId, activePlan, onBackToPlans }: N
                 </div>
               </div>
             </div>
+            )}
 
             <div className="flex items-center justify-between pt-2">
               <div className="flex items-center gap-2">

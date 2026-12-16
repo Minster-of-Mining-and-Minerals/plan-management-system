@@ -1,6 +1,9 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import { reportingPagePath, isUnitReportingScope } from "@/lib/reportingScope";
+import { ReportingRollupSection } from "@/features/regional-national-reporting/ReportingRollupSection";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useRouter } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -62,6 +65,8 @@ interface Props {
     code: string;
     national_reporting_method?: string;
     form_reporting_active?: boolean;
+    /** zone / woreda when this unit has units below it */
+    child_unit_level?: string | null;
   };
   assignments: NationalReportingAssignment[];
   publishedRecords?: NationalPublishedRecord[];
@@ -102,6 +107,8 @@ export function NationalRegionDetailView({
   const [overachievedOnly, setOverachievedOnly] = useState(false);
 
   // Selected assignment for lock override management
+  // Read-only roll-up of what the units below this region / zone reported for a KPI
+  const [rollupFor, setRollupFor] = useState<{ requirementId: string; title: string; unit?: string } | null>(null);
   const [selectedAssignmentForLock, setSelectedAssignmentForLock] =
     useState<NationalReportingAssignment | null>(null);
 
@@ -570,9 +577,7 @@ export function NationalRegionDetailView({
                 size="sm"
                 variant="outline"
                 onClick={() =>
-                  router.push(
-                    `/national-reporting/indicators/${item.requirementId}?year=${reportingYear}&period=${periodLabel}`
-                  )
+                  router.push(reportingPagePath(`/national-reporting/indicators/${item.requirementId}?year=${reportingYear}&period=${periodLabel}`))
                 }
                 className="h-7 text-xs border-slate-300 hover:bg-slate-100 dark:border-slate-700 flex items-center gap-1"
                 title="View full indicator details and across-regional comparative statistics"
@@ -580,6 +585,21 @@ export function NationalRegionDetailView({
                 <Eye className="h-3.5 w-3.5 text-slate-600 dark:text-slate-400" />
                 <span>Indicator Detail</span>
               </Button>
+
+              {region.child_unit_level && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    setRollupFor({ requirementId: item.requirementId, title: item.title, unit: (item as any).expectedUnit })
+                  }
+                  className="h-7 text-xs flex items-center gap-1"
+                  title="Results of the units below, added up (view only)"
+                >
+                  <Layers className="h-3.5 w-3.5" />
+                  <span>{region.child_unit_level === "zone" ? "Zone" : "Woreda"} Roll-up</span>
+                </Button>
+              )}
 
               <Button
                 size="sm"
@@ -596,7 +616,7 @@ export function NationalRegionDetailView({
         },
       },
     ],
-    [router, reportingYear, periodLabel, categoryMap]
+    [router, reportingYear, periodLabel, categoryMap, region]
   );
 
   return (
@@ -1061,6 +1081,24 @@ export function NationalRegionDetailView({
           />
         </CardContent>
       </Card>
+
+      {/* Roll-up of the units below (view only) */}
+      <Dialog open={!!rollupFor} onOpenChange={(o) => !o && setRollupFor(null)}>
+        <DialogContent className="sm:max-w-5xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{rollupFor?.title}</DialogTitle>
+          </DialogHeader>
+          {rollupFor && (
+            <ReportingRollupSection
+              regionId={region.region_id}
+              requirementId={rollupFor.requirementId}
+              unit={rollupFor.unit}
+              unitName={region.name}
+              viewer={isUnitReportingScope() ? "unit" : "federal"}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* Lock Override Modal */}
       {selectedAssignmentForLock && (

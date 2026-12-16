@@ -88,6 +88,9 @@ export function RegionalAppSidebar({ regionId }: { regionId?: string }) {
             if (item.unitLevels && !item.unitLevels.includes(unitLevel)) {
               return null;
             }
+            if (item.titleForUnit?.[unitLevel]) {
+              item = { ...item, title: item.titleForUnit[unitLevel] as string };
+            }
             if (item.children && item.children.length > 0) {
               const visibleChildren = item.children.filter((child) =>
                 canAccessItem(child, userPermissions)

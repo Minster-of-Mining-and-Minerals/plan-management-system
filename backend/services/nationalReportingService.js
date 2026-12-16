@@ -2,6 +2,7 @@
 
 const { Op } = require("sequelize");
 const db = require("../models");
+const { getReportingScope } = require("../utils/reportingScope");
 const {
   calculateAnnualEndDate,
   validateAnnualDateRange,
@@ -98,6 +99,59 @@ function resolveAssignmentTarget(assignment, periodLabel = null) {
 /**
  * Federal National Reporting Service
  */
+/**
+ * Cascaded reporting: a KPI may only be assigned to units directly below its owner
+ * (federal KPIs -> regions, a region's KPIs -> its zones, a zone's KPIs -> its woredas).
+ */
+async function assertValidAssignmentTargets(requirement, regionIds) {
+  if (!regionIds || !regionIds.length) return;
+  const ownerId = requirement.owner_region_id || null;
+  const units = await Region.findAll({
+    where: { region_id: { [Op.in]: regionIds } },
+    attributes: ["region_id", "name", "unit_level", "parent_region_id"],
+  });
+  const byId = new Map(units.map((u) => [u.region_id, u]));
+  for (const id of regionIds) {
+    const u = byId.get(id);
+    const valid = u && (ownerId ? u.parent_region_id === ownerId : (u.unit_level || "region") === "region");
+    if (!valid) {
+      const err = new Error(
+        ownerId
+          ? "KPIs can only be assigned to the units directly below your unit."
+          : "Federal KPIs can only be assigned to regions."
+      );
+      err.status = 400;
+      throw err;
+    }
+  }
+}
+
+/**
+ * Validate the "rolls up into" link of a unit-owned KPI: the linked KPI must be
+ * actively assigned to the owning unit by the level above.
+ * Returns the id to store (or null).
+ */
+async function resolveLinkedRequirement(linkedId) {
+  if (!linkedId) return null;
+  const scope = getReportingScope();
+  const ownerId = scope?.ownerId || null;
+  if (!ownerId) {
+    const err = new Error("Only KPIs created by a region or zone can be linked to a KPI of the level above.");
+    err.status = 400;
+    throw err;
+  }
+  const assignment = await NationalReportingAssignment.findOne({
+    where: { requirement_id: linkedId, region_id: ownerId, status: "active" },
+    skipOwnerScope: true,
+  });
+  if (!assignment) {
+    const err = new Error("The linked KPI must be one that is assigned to your unit.");
+    err.status = 400;
+    throw err;
+  }
+  return linkedId;
+}
+
 class NationalReportingService {
   /**
    * List National Reporting Plans with KPI counters and assignment completion status
@@ -454,7 +508,7 @@ class NationalReportingService {
 
     for (const req of sourcePlan.requirements || []) {
       let newCode = req.code;
-      const codeExists = await NationalReportingRequirement.findOne({ where: { code: newCode } });
+      const codeExists = await NationalReportingRequirement.findOne({ where: { code: newCode }, skipOwnerScope: true });
       if (codeExists) {
         const shortId = newPlan.plan_id.slice(0, 4);
         newCode = `${req.code}-${shortId}`.slice(0, 60);
@@ -550,7 +604,9 @@ class NationalReportingService {
   async createRequirement(data, userId) {
     const existing = await NationalReportingRequirement.findOne({
       where: { code: data.code.trim().toUpperCase() },
+      skipOwnerScope: true, // codes are unique across federal and all units
     });
+    const linkedRequirementId = await resolveLinkedRequirement(data.linked_requirement_id);
     if (existing) {
       const err = new Error(`A national reporting requirement with code '${data.code}' already exists`);
       err.status = 400;
@@ -601,6 +657,7 @@ class NationalReportingService {
       is_active: data.is_active !== undefined ? !!data.is_active : true,
       version_number: 1,
       created_by: validUserId,
+      linked_requirement_id: linkedRequirementId,
     });
 
     return requirement;
@@ -623,6 +680,7 @@ class NationalReportingService {
           code: data.code.trim().toUpperCase(),
           requirement_id: { [Op.ne]: requirementId },
         },
+        skipOwnerScope: true,
       });
       if (duplicate) {
         const err = new Error(`Requirement with code '${data.code}' already exists`);
@@ -633,6 +691,9 @@ class NationalReportingService {
     }
 
     if (data.title !== undefined) requirement.title = data.title.trim();
+    if (data.linked_requirement_id !== undefined) {
+      requirement.linked_requirement_id = await resolveLinkedRequirement(data.linked_requirement_id);
+    }
     if (data.description !== undefined) requirement.description = data.description ? data.description.trim() : null;
     if (data.category !== undefined) requirement.category = data.category;
     if (data.expected_unit !== undefined) requirement.expected_unit = data.expected_unit ? data.expected_unit.trim() : requirement.expected_unit;
@@ -913,6 +974,8 @@ class NationalReportingService {
       err.status = 400;
       throw err;
     }
+
+    await assertValidAssignmentTargets(requirement, regionIds);
 
     const desiredSet = new Set(regionIds);
     const existingAll = await NationalReportingAssignment.findAll({
@@ -2030,6 +2093,7 @@ class NationalReportingService {
     // Check collision with existing DB custom category
     const existing = await NationalReportingCustomCategory.findOne({
       where: { code: cleanCode },
+      skipOwnerScope: true,
     });
     if (existing) {
       const err = new Error(`Reporting category '${cleanCode}' already exists`);
@@ -2076,6 +2140,14 @@ class NationalReportingService {
     if (!cat) {
       const err = new Error("Category not found");
       err.status = 404;
+      throw err;
+    }
+
+    // Inside a unit's own reporting, only its own categories can be deleted
+    const scope = getReportingScope();
+    if (scope && (cat.owner_region_id || null) !== (scope.ownerId || null)) {
+      const err = new Error("This category belongs to the level above and cannot be deleted here.");
+      err.status = 403;
       throw err;
     }
 

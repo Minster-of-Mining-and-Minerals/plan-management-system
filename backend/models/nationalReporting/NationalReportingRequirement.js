@@ -39,6 +39,16 @@ module.exports = (sequelize, DataTypes) => {
         defaultValue: DataTypes.UUIDV4,
         primaryKey: true,
       },
+      // Issuing unit: NULL = federal, otherwise the region / zone that owns it
+      owner_region_id: {
+        type: DataTypes.UUID,
+        allowNull: true,
+      },
+      // KPI of the unit above that this KPI rolls up into (cascaded reporting)
+      linked_requirement_id: {
+        type: DataTypes.UUID,
+        allowNull: true,
+      },
       plan_id: {
         type: DataTypes.UUID,
         allowNull: true,

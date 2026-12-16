@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
+import { isUnitReportingScope } from "@/lib/reportingScope";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -67,6 +68,9 @@ export interface ReportingCategoryDefinition {
 export const NATIONAL_REPORTING_CATEGORIES: ReportingCategoryDefinition[] = [];
 
 export function NationalReportingConfigView() {
+  // Inside a region / zone workspace only the unit's own categories are configurable
+  const unitScope = isUnitReportingScope();
+
   const [activeTab, setActiveTab] = useState<string>("categories");
   const [categorySearch, setCategorySearch] = useState<string>("");
   const [isAddCategoryOpen, setIsAddCategoryOpen] = useState(false);
@@ -327,39 +331,45 @@ export function NationalReportingConfigView() {
         <div>
           <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400 font-semibold text-xs tracking-wider uppercase">
             <Sliders className="h-4 w-4" />
-            Federal Reporting Administration
+            {unitScope ? "Our Reporting Administration" : "Federal Reporting Administration"}
           </div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100 mt-1">
-            National KPI Configuration
+            {unitScope ? "KPI Configuration" : "National KPI Configuration"}
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Configure national KPI categories, measurement units, and period classification naming for regional compliance.
+            {unitScope
+              ? "Add your own KPI categories. Reporting frequencies and measurement units are set by the federal level and shared by everyone."
+              : "Configure national KPI categories, measurement units, and period classification naming for regional compliance."}
           </p>
         </div>
       </div>
 
       {/* Configuration Tabs */}
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
+      <Tabs value={unitScope ? "categories" : activeTab} onValueChange={setActiveTab} className="space-y-6">
         <TabsList>
           <TabsTrigger value="categories">
             <Layers className="h-4 w-4" />
             KPI Category
           </TabsTrigger>
 
-          <TabsTrigger value="periods">
-            <CalendarRange className="h-4 w-4" />
-            Reporting Frequency
-          </TabsTrigger>
+          {!unitScope && (
+            <>
+              <TabsTrigger value="periods">
+                <CalendarRange className="h-4 w-4" />
+                Reporting Frequency
+              </TabsTrigger>
 
-          <TabsTrigger value="measurement">
-            <Boxes className="h-4 w-4" />
-            Measurement Categories
-          </TabsTrigger>
+              <TabsTrigger value="measurement">
+                <Boxes className="h-4 w-4" />
+                Measurement Categories
+              </TabsTrigger>
 
-          <TabsTrigger value="units">
-            <Scale className="h-4 w-4" />
-            National Unit Configuration
-          </TabsTrigger>
+              <TabsTrigger value="units">
+                <Scale className="h-4 w-4" />
+                National Unit Configuration
+              </TabsTrigger>
+            </>
+          )}
         </TabsList>
 
         {/* Tab 1: KPI Categories */}

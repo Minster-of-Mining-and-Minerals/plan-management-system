@@ -3,7 +3,7 @@
 const express = require("express");
 const router = express.Router();
 const regionalNationalReportingController = require("../../controllers/nationalReporting/regionalNationalReportingController");
-const { authenticateToken, checkPermission } = require("../../middlewares/authMiddleware");
+const { authenticateToken, checkPermission, checkAnyPermission } = require("../../middlewares/authMiddleware");
 
 router.use(authenticateToken);
 
@@ -91,6 +91,17 @@ router.post(
   "/:regionId/assignments/:assignmentId/delegate",
   checkPermission("regional_national_reporting", "create_mapping"),
   regionalNationalReportingController.delegateRegionalAssignment
+);
+
+// Cascaded roll-up: results of the units below for KPIs linked to this assigned KPI (read only)
+router.get(
+  "/:regionId/rollup/:requirementId",
+  checkAnyPermission([
+    ["regional_national_reporting", "read_assigned"],
+    ["regional_national_reporting", "read_history"],
+    ["regional_sub_reporting", "read"],
+  ]),
+  regionalNationalReportingController.getRollup
 );
 
 module.exports = router;

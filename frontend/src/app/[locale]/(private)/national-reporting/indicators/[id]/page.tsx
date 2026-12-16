@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { reportingPagePath } from "@/lib/reportingScope";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import {
   useGetNationalDashboardSummaryQuery,
@@ -19,7 +20,8 @@ export default function NationalIndicatorDetailPage() {
   const searchParams = useSearchParams();
   const router = useRouter();
 
-  const indicatorId = params?.id;
+  // In a region / zone workspace the route is /[id]/our-reporting/indicators/[indicatorId]
+  const indicatorId = (params as any)?.indicatorId || params?.id;
   const yearParam = searchParams.get("year");
   const periodParam = searchParams.get("period");
 
@@ -120,7 +122,7 @@ export default function NationalIndicatorDetailPage() {
         <Button
           variant="outline"
           size="sm"
-          onClick={() => router.push("/national-reporting")}
+          onClick={() => router.push(reportingPagePath("/national-reporting"))}
           className="text-xs"
         >
           <ArrowLeft className="h-4 w-4 mr-1.5" />
@@ -133,7 +135,7 @@ export default function NationalIndicatorDetailPage() {
   return (
     <NationalIndicatorDetailView
       indicator={indicatorData}
-      onBack={() => router.push("/national-reporting")}
+      onBack={() => router.push(reportingPagePath("/national-reporting"))}
       reportingYear={reportingYear === "all" ? undefined : reportingYear}
       yearFilter={yearFilter}
       periodLabel={periodLabel}

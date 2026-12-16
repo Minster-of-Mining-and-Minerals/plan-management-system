@@ -58,6 +58,9 @@ Object.keys(db).forEach((modelName) => {
   }
 });
 
+// Owner scoping for the cascaded national reporting framework
+require("../utils/reportingOwnerHooks")(db);
+
 db.sequelize = sequelize;
 db.Sequelize = Sequelize;
 

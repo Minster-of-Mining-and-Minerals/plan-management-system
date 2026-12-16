@@ -18,6 +18,11 @@ module.exports = (sequelize, DataTypes) => {
         defaultValue: DataTypes.UUIDV4,
         primaryKey: true,
       },
+      // Issuing unit: NULL = federal, otherwise the region / zone that owns it
+      owner_region_id: {
+        type: DataTypes.UUID,
+        allowNull: true,
+      },
       code: {
         type: DataTypes.STRING(100),
         allowNull: false,

@@ -536,6 +536,21 @@ export const nationalReportingApi = baseApi.injectEndpoints({
       ],
     }),
 
+    // Cascaded roll-up: results of the units below for KPIs linked to an assigned KPI (read only)
+    getReportingRollup: builder.query<
+      ReportingRollup,
+      { regionId: string; requirementId: string; viewer: "unit" | "federal" }
+    >({
+      query: ({ regionId, requirementId, viewer }) =>
+        viewer === "federal"
+          ? `/national-reporting/rollup/${regionId}/${requirementId}`
+          : `/regional/national-reporting/${regionId}/rollup/${requirementId}`,
+      transformResponse: (res: any) => res.data,
+      providesTags: (_res, _err, { regionId, requirementId }) => [
+        { type: "NationalAssignment" as const, id: `ROLLUP_${regionId}_${requirementId}` },
+      ],
+    }),
+
     getRegionNationalReportingConfig: builder.query<
       RegionNationalReportingConfig,
       string
@@ -634,7 +649,37 @@ export const nationalReportingApi = baseApi.injectEndpoints({
   }),
 });
 
+export interface ReportingRollupUnit {
+  region_id: string;
+  name: string;
+  code: string;
+  unit_level: string;
+  is_active: boolean;
+  annual_target: number | null;
+  total_actual: number;
+  reports: number;
+  by_period: Record<string, number>;
+}
+
+export interface ReportingRollup {
+  parent_requirement: { requirement_id: string; code: string; title: string; expected_unit: string } | null;
+  linked_kpis: { requirement_id: string; code: string; title: string; expected_unit: string; frequency: string }[];
+  units: ReportingRollupUnit[];
+  periods: {
+    key: string;
+    reporting_year: number;
+    reporting_period_label: string;
+    total: number;
+    units_reported: number;
+    units_assigned: number;
+  }[];
+  total_target: number | null;
+  total_actual: number;
+  unit_mismatch: boolean;
+}
+
 export const {
+  useGetReportingRollupQuery,
   useGetNationalPlansQuery,
   useGetNationalPlanDetailQuery,
   useCreateNationalPlanMutation,

@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "@/i18n/navigation";
 import SocketNotificationProvider from "@/providers/SocketNotificationProvider";
 import { SidebarProvider, SidebarInset } from "@/components/ui/sidebar";
 import { RegionalAppSidebar } from "@/components/layout/regional-app-sidebar";
+import { setReportingOwner } from "@/lib/reportingScope";
 import { Header } from "@/components/layout/header";
 import { RoutePermissionGuard } from "@/components/guards/RoutePermissionGuard";
 import { SecuritySettingsBridge } from "@/components/guards/SecuritySettingsBridge";
@@ -32,6 +33,9 @@ export default function DynamicRegionalLayout({
   const { isLoading: isAuthLoading } = useAuth();
 
   const assignedRegionId = session?.user?.region_id;
+  // Federal national-reporting screens reused here work on this unit's own reporting
+  // (set during render so child queries already use it)
+  setReportingOwner(assignedRegionId || null);
   const isFirstLogin = session?.user?.is_first_logged_in;
   const isChangePasswordPage = isChangePasswordPath(pathname);
 

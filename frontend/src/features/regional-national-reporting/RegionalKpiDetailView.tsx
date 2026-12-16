@@ -8,6 +8,7 @@ import {
 import { RegionalDirectFormModal } from "./RegionalDirectFormModal";
 import { RegionalCascadedPeriodsSection } from "./RegionalCascadedPeriodsSection";
 import { RegionalPlannedTargetsSection } from "./RegionalPlannedTargetsSection";
+import { ReportingRollupSection } from "./ReportingRollupSection";
 import { PeriodCountdownProgressBar } from "./PeriodCountdownProgressBar";
 import { SubmissionVersionHistoryModal } from "../national-reporting/SubmissionVersionHistoryModal";
 import { RegionalPublicationModal } from "./RegionalPublicationModal";
@@ -91,7 +92,7 @@ export function RegionalKpiDetailView({
   // Selected period for direct form modal
   const [activePeriodForForm, setActivePeriodForForm] = useState<ReportingPeriod | null>(null);
   const [isFormModalOpen, setIsFormModalOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<"overview" | "planned" | "assignments">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "planned" | "rollup" | "assignments">("overview");
   const [isDelegationModalOpen, setIsDelegationModalOpen] = useState(false);
 
   // Modals state
@@ -535,6 +536,10 @@ export function RegionalKpiDetailView({
             <Target className="h-4 w-4" />
             Planned Target
           </TabsTrigger>
+          <TabsTrigger value="rollup" className="flex items-center gap-1.5 text-xs">
+            <Layers className="h-4 w-4" />
+            Roll-up from Units Below
+          </TabsTrigger>
           <TabsTrigger value="assignments" className="flex items-center gap-1.5 text-xs">
             <Share2 className="h-4 w-4" />
             Internal Bureau Delegation
@@ -682,6 +687,14 @@ export function RegionalKpiDetailView({
             req={req}
             recurringPeriods={recurringPeriods}
             divisionCustomNameMap={divisionCustomNameMap}
+          />
+        </TabsContent>
+
+        <TabsContent value="rollup" className="space-y-4">
+          <ReportingRollupSection
+            regionId={regionId}
+            requirementId={req?.requirement_id || assignment?.requirement_id}
+            unit={req?.expected_unit}
           />
         </TabsContent>
 

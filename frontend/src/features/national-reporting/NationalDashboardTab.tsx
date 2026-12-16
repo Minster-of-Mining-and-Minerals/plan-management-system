@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
+import { reportingPagePath } from "@/lib/reportingScope";
 import { useRouter } from "next/navigation";
 import {
   useGetNationalDashboardSummaryQuery,
@@ -8,7 +9,7 @@ import {
   useGetNationalRequirementsQuery,
   useGetNationalPlansQuery,
 } from "@/redux/api/nationalReportingApi";
-import { useGetRegionsQuery } from "@/redux/api/regionApi";
+import { useReportingTargetUnits } from "./useReportingTargetUnits";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -84,7 +85,7 @@ export function NationalDashboardTab() {
   const [indicatorOverachievedOnly, setIndicatorOverachievedOnly] = useState<boolean>(false);
 
   const { data: plans = [] } = useGetNationalPlansQuery();
-  const { data: regions = [] } = useGetRegionsQuery({ is_active: true });
+  const { data: regions = [] } = useReportingTargetUnits();
   const { data: customCategories = [] } = useGetNationalCategoriesQuery();
   const { data: allRequirements = [] } = useGetNationalRequirementsQuery({
     is_active: true,
@@ -449,9 +450,7 @@ export function NationalDashboardTab() {
               size="sm"
               variant="outline"
               onClick={() =>
-                router.push(
-                  `/national-reporting/regions/${r.regionId}?year=${yearFilter}&period=${periodFilter}`
-                )
+                router.push(reportingPagePath(`/national-reporting/regions/${r.regionId}?year=${yearFilter}&period=${periodFilter}`))
               }
               className="h-7 text-xs border-emerald-300 text-emerald-800 dark:text-emerald-300 dark:border-emerald-800 hover:bg-emerald-50 dark:hover:bg-emerald-950 flex items-center gap-1.5"
               title={`View assigned national reporting KPI details for ${r.regionName}`}
@@ -634,9 +633,7 @@ export function NationalDashboardTab() {
               size="sm"
               variant="outline"
               onClick={() =>
-                router.push(
-                  `/national-reporting/indicators/${req.requirementId}?year=${yearFilter}&period=${periodFilter}`
-                )
+                router.push(reportingPagePath(`/national-reporting/indicators/${req.requirementId}?year=${yearFilter}&period=${periodFilter}`))
               }
               className="h-7 text-xs border-slate-300 hover:bg-slate-100 dark:border-slate-700 flex items-center gap-1.5"
               title="View full statistics and regional assignment distribution"
@@ -1216,7 +1213,7 @@ export function NationalDashboardTab() {
                       return (
                         <div
                           key={req.requirementId}
-                          onClick={() => router.push(`/national-reporting/indicators/${req.requirementId}?year=${yearFilter}&period=${periodFilter}`)}
+                          onClick={() => router.push(reportingPagePath(`/national-reporting/indicators/${req.requirementId}?year=${yearFilter}&period=${periodFilter}`))}
                           className="p-3 bg-white dark:bg-slate-950 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-emerald-300 dark:hover:border-emerald-700 transition-all cursor-pointer space-y-2 group"
                         >
                           <div className="flex items-start justify-between gap-2">

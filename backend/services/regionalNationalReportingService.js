@@ -323,8 +323,16 @@ class RegionalNationalReportingService {
       ];
     }
 
+    // Plans come from the level directly above: federal for regions,
+    // the region for its zones, the zone for its woredas.
+    const planWhere = { is_active: true };
+    if (regionId) {
+      const unit = await db.Region.findByPk(regionId, { attributes: ["parent_region_id"] });
+      planWhere.owner_region_id = unit?.parent_region_id || null;
+    }
+
     const plans = await db.NationalReportingPlan.findAll({
-      where: { is_active: true },
+      where: planWhere,
       include,
       order: [["created_at", "DESC"]],
     });

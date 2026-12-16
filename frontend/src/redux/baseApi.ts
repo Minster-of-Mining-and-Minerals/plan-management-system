@@ -7,6 +7,7 @@ import {
 } from "@reduxjs/toolkit/query/react";
 import { sanitizeApiPayload } from "@/utils/apiPayloadUtils";
 import { handleApiSessionFailure } from "@/utils/sessionFailureUtils";
+import { rewriteReportingApiUrl } from "@/lib/reportingScope";
 
 const rawBaseQuery = fetchBaseQuery({
   baseUrl: `${process.env.NEXT_PUBLIC_BASE_URL}`,
@@ -32,6 +33,13 @@ const baseQuery: BaseQueryFn<string | FetchArgs, unknown, FetchBaseQueryError> =
   api,
   extraOptions
 ) => {
+  // Inside a region / zone workspace, federal national-reporting calls go to the unit's own framework
+  if (typeof args === "string") {
+    args = rewriteReportingApiUrl(args);
+  } else if (args && typeof args === "object" && typeof args.url === "string") {
+    args = { ...args, url: rewriteReportingApiUrl(args.url) };
+  }
+
   let request: string | FetchArgs = args;
 
   if (args && typeof args === "object" && "body" in args && args.body) {

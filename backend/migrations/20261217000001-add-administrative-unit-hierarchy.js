@@ -20,12 +20,20 @@ const SUPER_ADMIN_ROLE_ID = "00000000-0000-4000-8000-000000000002";
 const RESOURCE = "regional_external_structure";
 const ACTIONS = ["read", "create", "update", "delete", "manage"];
 
+async function columnsOf(q, table) {
+  const rows = await q(
+    `SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = :table`,
+    { replacements: { table }, type: QueryTypes.SELECT }
+  );
+  return Object.fromEntries(rows.map((r) => [r.column_name, true]));
+}
+
 module.exports = {
   async up(queryInterface, Sequelize) {
     const t = await queryInterface.sequelize.transaction();
     const q = (sql, opts = {}) => queryInterface.sequelize.query(sql, { transaction: t, ...opts });
     try {
-      const cols = await queryInterface.describeTable("regions");
+      const cols = await columnsOf(q, "regions");
       if (!cols.unit_level) {
         await queryInterface.addColumn(
           "regions",

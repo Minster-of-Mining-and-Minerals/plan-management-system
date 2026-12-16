@@ -6,7 +6,7 @@ import {
   useRequestNationalClarificationMutation,
   useGetPeriodConfigsQuery,
 } from "@/redux/api/nationalReportingApi";
-import { useGetRegionsQuery } from "@/redux/api/regionApi";
+import { useReportingTargetUnits } from "./useReportingTargetUnits";
 import { NationalPublishedRecord } from "@/redux/types/nationalReporting";
 import { DataTable } from "@/features/template/component/tableList/DataTable";
 import { TableLayout } from "@/features/template/component/tableList/TableLayout";
@@ -73,7 +73,7 @@ export function PublishedSubmissionsTab() {
     region_id: regionFilter !== "all" ? regionFilter : undefined,
   });
 
-  const { data: regions = [] } = useGetRegionsQuery({ is_active: true });
+  const { data: regions = [] } = useReportingTargetUnits();
   const { data: periodConfigs } = useGetPeriodConfigsQuery();
   const [requestClarification, { isLoading: isRequesting }] = useRequestNationalClarificationMutation();
 

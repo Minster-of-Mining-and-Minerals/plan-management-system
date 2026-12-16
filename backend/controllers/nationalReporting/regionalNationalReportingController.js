@@ -308,7 +308,19 @@ async function listNationalPlans(req, res) {
   }
 }
 
+async function getRollup(req, res) {
+  try {
+    const regionId = resolveAndVerifyRegionId(req);
+    const data = await require("../../services/reportingRollupService").getRollup(regionId, req.params.requirementId);
+    return res.status(200).json({ success: true, data });
+  } catch (error) {
+    console.error("Error loading roll-up:", error);
+    return res.status(error.status || 500).json({ success: false, message: error.message || "Failed to load roll-up." });
+  }
+}
+
 module.exports = {
+  getRollup,
   listNationalPlans,
   listAssignedRequirements,
   getRegionalDashboardSummary,

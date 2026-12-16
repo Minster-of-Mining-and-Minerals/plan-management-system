@@ -7,7 +7,7 @@ import {
   useDeleteNationalAssignmentMutation,
   useGetNationalCategoriesQuery,
 } from "@/redux/api/nationalReportingApi";
-import { useGetRegionsQuery } from "@/redux/api/regionApi";
+import { useReportingTargetUnits } from "./useReportingTargetUnits";
 import { NationalReportingAssignment } from "@/redux/types/nationalReporting";
 import { DataTable } from "@/features/template/component/tableList/DataTable";
 import { TableLayout } from "@/features/template/component/tableList/TableLayout";
@@ -84,7 +84,7 @@ export function RegionalAssignmentsTab() {
     refetch,
   } = useGetNationalAssignmentsQuery({});
 
-  const { data: regions = [] } = useGetRegionsQuery({ is_active: true });
+  const { data: regions = [] } = useReportingTargetUnits();
   const { data: customCategories = [] } = useGetNationalCategoriesQuery();
   const [updateAssignment, { isLoading: isUpdating }] = useUpdateNationalAssignmentMutation();
   const [deleteAssignment, { isLoading: isDeleting }] = useDeleteNationalAssignmentMutation();
