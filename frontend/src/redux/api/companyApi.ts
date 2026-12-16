@@ -205,7 +205,8 @@ export const companyApi = baseApi.injectEndpoints({
     getCompanyRoles: builder.query<Role[], string | void>({
       query: (company_id) => ({
         url: "/roles",
-        params: company_id ? { company_id } : undefined,
+        // Company roles only (shared company roles + this company's own roles).
+        params: company_id ? { scope: "company", company_id } : { scope: "company" },
       }),
       transformResponse: (res: { data: Role[] }) => res.data,
       providesTags: (result) =>

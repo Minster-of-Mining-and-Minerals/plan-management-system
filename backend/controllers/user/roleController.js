@@ -544,7 +544,13 @@ const getRoles = async (req, res) => {
           { region_id: null },
         ];
       }
-    } else if (scope === "company" || scope === ROLE_SCOPE.COMPANY || req.user?.is_company) {
+    } else if (
+      scope === "company" ||
+      scope === ROLE_SCOPE.COMPANY ||
+      req.user?.is_company ||
+      // Asking for a specific company's roles means company roles only.
+      (!scope && req.query.company_id)
+    ) {
       whereClause.scope = ROLE_SCOPE.COMPANY;
       if (req.user?.is_company) {
         whereClause[Op.or] = [
