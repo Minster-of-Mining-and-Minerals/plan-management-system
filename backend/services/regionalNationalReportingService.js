@@ -1850,6 +1850,23 @@ class RegionalNationalReportingService {
     const categoryMap = new Map();
     (customCategories || []).forEach((c) => categoryMap.set(c.code, c));
 
+    const availableYearsSet = new Set();
+    const availablePeriodsMap = new Map();
+    for (const asgn of allAssigned) {
+      for (const pub of asgn.publishedRecords || []) {
+        if (pub.status !== "published" && pub.status !== "clarification_requested") continue;
+        if (pub.reporting_year != null) availableYearsSet.add(Number(pub.reporting_year));
+        if (pub.reporting_period_label && !availablePeriodsMap.has(pub.reporting_period_label)) {
+          availablePeriodsMap.set(pub.reporting_period_label, pub.reporting_period_label);
+        }
+      }
+      for (const p of asgn.recurringPeriods || []) {
+        if (p.period_label && !availablePeriodsMap.has(p.period_label)) {
+          availablePeriodsMap.set(p.period_label, p.name || p.period_label);
+        }
+      }
+    }
+
     const filteredAssignments = allAssigned.filter((asgn) => {
       const req = asgn.requirement;
       if (!req) return false;
@@ -1904,7 +1921,7 @@ class RegionalNationalReportingService {
       // Resolve reported actuals (period-specific or cumulative published)
       const pubRecords = (asgn.publishedRecords || []).filter((pub) => {
         if (pub.status !== "published" && pub.status !== "clarification_requested") return false;
-        if (filterYear && pub.reporting_year !== filterYear) return false;
+        if (filterYear && Number(pub.reporting_year) !== filterYear) return false;
         if (periodLabel && String(pub.reporting_period_label || "").trim().toLowerCase() !== periodLabel.toLowerCase()) {
           return false;
         }
@@ -1920,14 +1937,12 @@ class RegionalNationalReportingService {
         reportedActual = Math.round(reportedActual * 100) / 100;
       }
 
-      const reportedPeriodsCount = periods.filter(
-        (p) =>
-          p.reported_actual !== null &&
-          p.reported_actual !== undefined &&
-          ["published", "submitted"].includes(p.submission_status || p.status)
-      ).length;
+      const distinctPubPeriods = new Set(
+        pubRecords.map((pub) => String(pub.reporting_period_label || "").trim()).filter(Boolean)
+      );
+      const reportedPeriodsCount = distinctPubPeriods.size;
 
-      const isSubmitted = pubRecords.length > 0 || (periodLabel ? false : reportedPeriodsCount > 0);
+      const isSubmitted = pubRecords.length > 0;
       if (isSubmitted) submittedCount++;
 
       if (configuredTarget !== null && !isNaN(configuredTarget)) {
@@ -1963,9 +1978,22 @@ class RegionalNationalReportingService {
         }
       }
 
+      const roundedTarget = configuredTarget !== null ? Math.round(configuredTarget * 100) / 100 : null;
+      const variance =
+        roundedTarget != null && reportedActual != null
+          ? Math.round((reportedActual - roundedTarget) * 100) / 100
+          : null;
+      const variancePercent =
+        roundedTarget != null && roundedTarget > 0 && variance != null
+          ? Math.round((variance / roundedTarget) * 1000) / 10
+          : null;
       const achievementRate =
-        configuredTarget != null && configuredTarget > 0 && reportedActual != null
-          ? Math.round((reportedActual / configuredTarget) * 1000) / 10
+        roundedTarget != null && reportedActual != null
+          ? roundedTarget > 0
+            ? Math.round((reportedActual / roundedTarget) * 1000) / 10
+            : reportedActual >= 0
+              ? 100
+              : 0
           : null;
 
       // Category aggregation
@@ -1981,6 +2009,7 @@ class RegionalNationalReportingService {
           targetHasValue: false,
           totalActual: 0,
           actualHasValue: false,
+          achievementRates: [],
         });
       }
       const catEntry = categoryBreakdownMap.get(catCode);
@@ -1993,6 +2022,9 @@ class RegionalNationalReportingService {
       if (reportedActual !== null) {
         catEntry.totalActual += reportedActual;
         catEntry.actualHasValue = true;
+      }
+      if (achievementRate !== null) {
+        catEntry.achievementRates.push(achievementRate);
       }
 
       indicatorSummaries.push({
@@ -2007,12 +2039,14 @@ class RegionalNationalReportingService {
         frequency: asgn.frequency_override || req.frequency,
         calendarSystem: asgn.calendar_system_override || req.calendar_system || "EC",
         isMandatory: asgn.is_mandatory,
-        configuredTarget: configuredTarget !== null ? Math.round(configuredTarget * 100) / 100 : null,
+        configuredTarget: roundedTarget,
         annualTarget: asgn.annual_target != null ? Number(asgn.annual_target) : null,
         reportedActual,
+        variance,
+        variancePercent,
         achievementRate,
         reportedPeriodsCount,
-        totalPeriodsCount: periods.length || 12,
+        totalPeriodsCount: periodLabel ? 1 : (periods.length || 12),
         status: isSubmitted ? "submitted" : "pending",
       });
     }
@@ -2020,6 +2054,16 @@ class RegionalNationalReportingService {
     const categoryBreakdown = Array.from(categoryBreakdownMap.values()).map((c) => {
       const totalTarget = c.targetHasValue ? Math.round(c.totalTarget * 100) / 100 : null;
       const totalActual = c.actualHasValue ? Math.round(c.totalActual * 100) / 100 : null;
+      const variance =
+        totalTarget != null && totalActual != null
+          ? Math.round((totalActual - totalTarget) * 100) / 100
+          : null;
+      const avgRate =
+        c.achievementRates.length > 0
+          ? Math.round((c.achievementRates.reduce((a, b) => a + b, 0) / c.achievementRates.length) * 10) / 10
+          : totalTarget != null && totalTarget > 0 && totalActual != null
+            ? Math.round((totalActual / totalTarget) * 1000) / 10
+            : null;
       return {
         category: c.category,
         categoryLabel: c.categoryLabel,
@@ -2029,12 +2073,24 @@ class RegionalNationalReportingService {
         complianceRate: c.assignmentsCount > 0 ? Math.round((c.publishedCount / c.assignmentsCount) * 100) : 0,
         totalTarget,
         totalActual,
-        achievementRate:
-          totalTarget != null && totalTarget > 0 && totalActual != null
-            ? Math.round((totalActual / totalTarget) * 1000) / 10
-            : null,
+        variance,
+        achievementRate: avgRate,
       };
     });
+
+    const indicatorsWithAch = indicatorSummaries.filter((i) => i.achievementRate != null);
+    const overallAchievementRate =
+      unitTotalsMap.size <= 1
+        ? targetHasValue && aggregateTarget > 0 && actualHasValue
+          ? Math.round((aggregateActual / aggregateTarget) * 1000) / 10
+          : null
+        : indicatorsWithAch.length > 0
+          ? Math.round(
+              (indicatorsWithAch.reduce((acc, i) => acc + (i.achievementRate || 0), 0) /
+                indicatorsWithAch.length) *
+                10
+            ) / 10
+          : null;
 
     return {
       filters: {
@@ -2043,6 +2099,8 @@ class RegionalNationalReportingService {
         category: categoryFilter,
         requirement_id: requirementIdFilter,
       },
+      availableYears: Array.from(availableYearsSet).sort((a, b) => b - a),
+      availablePeriods: Array.from(availablePeriodsMap.entries()).map(([value, label]) => ({ value, label })),
       kpis: {
         totalAssignedCount,
         submittedCount,
@@ -2051,21 +2109,23 @@ class RegionalNationalReportingService {
         aggregateTarget: targetHasValue ? Math.round(aggregateTarget * 100) / 100 : null,
         aggregateActual: actualHasValue ? Math.round(aggregateActual * 100) / 100 : null,
         aggregateTargetsByUnit: Array.from(unitTotalsMap.values())
-          .map((u) => ({
-            unit: u.unit,
-            totalTarget: Math.round(u.totalTarget * 100) / 100,
-            totalActual: Math.round(u.totalActual * 100) / 100,
-            achievementRate:
-              u.hasTarget && u.totalTarget > 0 && u.hasActual
-                ? Math.round((u.totalActual / u.totalTarget) * 1000) / 10
-                : null,
-            kpiCount: u.kpiCount,
-          }))
+          .map((u) => {
+            const t = Math.round(u.totalTarget * 100) / 100;
+            const a = Math.round(u.totalActual * 100) / 100;
+            return {
+              unit: u.unit,
+              totalTarget: t,
+              totalActual: a,
+              variance: u.hasTarget && u.hasActual ? Math.round((a - t) * 100) / 100 : null,
+              achievementRate:
+                u.hasTarget && u.totalTarget > 0 && u.hasActual
+                  ? Math.round((u.totalActual / u.totalTarget) * 1000) / 10
+                  : null,
+              kpiCount: u.kpiCount,
+            };
+          })
           .sort((a, b) => b.totalTarget - a.totalTarget),
-        overallAchievementRate:
-          targetHasValue && aggregateTarget > 0 && actualHasValue
-            ? Math.round((aggregateActual / aggregateTarget) * 1000) / 10
-            : null,
+        overallAchievementRate,
       },
       categoryBreakdown,
       indicatorSummaries,

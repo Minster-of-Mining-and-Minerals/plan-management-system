@@ -490,6 +490,8 @@ export interface RegionalNationalDashboardSummary {
     category?: string | null;
     requirement_id?: string | null;
   };
+  availableYears?: number[];
+  availablePeriods?: Array<{ value: string; label: string }>;
   kpis: {
     totalAssignedCount: number;
     submittedCount: number;
@@ -497,7 +499,7 @@ export interface RegionalNationalDashboardSummary {
     complianceRate: number;
     aggregateTarget?: number | null;
     aggregateActual?: number | null;
-    aggregateTargetsByUnit?: AggregateTargetByUnit[];
+    aggregateTargetsByUnit?: Array<AggregateTargetByUnit & { variance?: number | null }>;
     overallAchievementRate?: number | null;
   };
   categoryBreakdown: Array<{
@@ -509,6 +511,7 @@ export interface RegionalNationalDashboardSummary {
     complianceRate: number;
     totalTarget?: number | null;
     totalActual?: number | null;
+    variance?: number | null;
     achievementRate?: number | null;
   }>;
   indicatorSummaries: Array<{
@@ -526,6 +529,8 @@ export interface RegionalNationalDashboardSummary {
     configuredTarget?: number | null;
     annualTarget?: number | null;
     reportedActual?: number | null;
+    variance?: number | null;
+    variancePercent?: number | null;
     achievementRate?: number | null;
     reportedPeriodsCount: number;
     totalPeriodsCount: number;

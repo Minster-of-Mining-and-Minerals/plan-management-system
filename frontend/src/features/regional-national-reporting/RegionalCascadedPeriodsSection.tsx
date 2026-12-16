@@ -96,8 +96,12 @@ function buildLeafNode(
   const target = resolveLeafTarget(p, assignment);
   const actual = reported && p.reported_actual != null ? Number(p.reported_actual) : null;
   const ach =
-    target != null && target > 0 && actual != null
-      ? Math.round((actual / target) * 1000) / 10
+    target != null && actual != null
+      ? target > 0
+        ? Math.round((actual / target) * 1000) / 10
+        : actual >= 0
+          ? 100
+          : 0
       : null;
   const isCurrentActive = Boolean(
     p.start_date && p.end_date && todayStr >= p.start_date && todayStr <= p.end_date
@@ -157,8 +161,12 @@ function aggregateChildren(
   const finalHasTarget = finalTarget != null;
   const finalActual = hasActual ? Math.round(sumActual * 100) / 100 : null;
   const ach =
-    finalHasTarget && finalTarget! > 0 && hasActual && finalActual != null
-      ? Math.round((finalActual / finalTarget!) * 1000) / 10
+    finalHasTarget && hasActual && finalActual != null
+      ? finalTarget! > 0
+        ? Math.round((finalActual / finalTarget!) * 1000) / 10
+        : finalActual >= 0
+          ? 100
+          : 0
       : null;
 
   const startDate = children[0]?.startDate || "";
@@ -264,7 +272,7 @@ export function RegionalCascadedPeriodsSection({
   onViewReceipt,
   onViewHistory,
 }: Props) {
-  const thresholds = usePerformanceColorThresholds();
+  const thresholds = usePerformanceColorThresholds(assignment.region_id);
   const todayStr = getEthiopiaTodayStr();
   const frequency = String(assignment.frequency_override || req?.frequency || "monthly")
     .toLowerCase()
@@ -368,6 +376,21 @@ export function RegionalCascadedPeriodsSection({
   };
 
   const rootApp = getCardAppearance(rootTree);
+  const currentParentApp = getCardAppearance(currentParent);
+  const activePeriodNode = useMemo(
+    () => currentLevelNodes.find((n) => n.isCurrentActive) || null,
+    [currentLevelNodes]
+  );
+  const focusPeriodNode = pathIds.length > 0 ? currentParent : activePeriodNode;
+  const focusPeriodApp = focusPeriodNode ? getCardAppearance(focusPeriodNode) : null;
+  const annualVariance =
+    rootTree.target != null && rootTree.actual != null
+      ? Math.round((rootTree.actual - rootTree.target) * 100) / 100
+      : null;
+  const focusVariance =
+    focusPeriodNode && focusPeriodNode.target != null && focusPeriodNode.actual != null
+      ? Math.round((focusPeriodNode.actual - focusPeriodNode.target) * 100) / 100
+      : null;
 
   return (
     <div className="space-y-4">
@@ -414,7 +437,7 @@ export function RegionalCascadedPeriodsSection({
         </div>
       </div>
 
-      {/* Top Annual Target & Selected Period Target Summary Card (Plan Draft Style) */}
+      {/* Top Annual Target & Selected/Active Period Target Summary Card (Plan Draft Style) */}
       <Card
         className="border"
         style={{
@@ -423,10 +446,10 @@ export function RegionalCascadedPeriodsSection({
         }}
       >
         <CardContent className="py-4">
-          <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
             <div>
-              <p className="text-xs text-muted-foreground">Annual Target &amp; Achievement</p>
-              <div className="flex items-baseline gap-3 mt-0.5">
+              <p className="text-xs text-muted-foreground">Annual Target &amp; Cumulative Achievement</p>
+              <div className="flex flex-wrap items-baseline gap-3 mt-0.5">
                 <p className="text-2xl font-bold font-mono" style={{ color: rootApp.color }}>
                   {rootTree.achievementPercent != null ? `${rootTree.achievementPercent}%` : "0%"}
                 </p>
@@ -434,6 +457,16 @@ export function RegionalCascadedPeriodsSection({
                   Target: <strong>{rootTree.target != null ? `${rootTree.target.toLocaleString()} ${unitLabel}` : "—"}</strong>
                   {" • "}
                   Reported: <strong>{rootTree.actual != null ? `${rootTree.actual.toLocaleString()} ${unitLabel}` : "0"}</strong>
+                  {annualVariance != null && (
+                    <>
+                      {" • "}
+                      Variance:{" "}
+                      <strong className={annualVariance >= 0 ? "text-emerald-700" : "text-rose-600"}>
+                        {annualVariance >= 0 ? "+" : ""}
+                        {annualVariance.toLocaleString()} {unitLabel}
+                      </strong>
+                    </>
+                  )}
                 </span>
               </div>
               {rootApp.hasBadge && (
@@ -445,16 +478,39 @@ export function RegionalCascadedPeriodsSection({
               )}
             </div>
 
-            {pathIds.length > 0 && (
-              <div className="rounded-lg border bg-white/90 dark:bg-slate-950/60 px-3.5 py-2 text-xs font-mono">
-                <span className="text-[10px] font-sans text-muted-foreground block">
-                  Selected Division ({currentParent.label})
-                </span>
-                <span className="font-bold text-slate-900 dark:text-slate-100">
-                  Target: {currentParent.target != null ? `${currentParent.target.toLocaleString()} ${unitLabel}` : "—"}
-                  {" • "}
-                  Reported: {currentParent.actual != null ? `${currentParent.actual.toLocaleString()} ${unitLabel}` : "0"}
-                </span>
+            {focusPeriodNode && focusPeriodApp && (
+              <div
+                className="rounded-lg border bg-white/90 dark:bg-slate-950/60 px-3.5 py-2.5 text-xs"
+                style={{ borderColor: `${focusPeriodApp.color}55` }}
+              >
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <span className="text-[11px] font-semibold text-muted-foreground">
+                    {pathIds.length > 0 ? `Selected Division (${focusPeriodNode.label})` : `Active Period (${focusPeriodNode.label})`} — vs Period Target
+                  </span>
+                  <PerformanceColorBadge
+                    color={focusPeriodApp.color}
+                    label={
+                      focusPeriodNode.achievementPercent != null
+                        ? `${focusPeriodNode.achievementPercent}% · ${focusPeriodApp.label}`
+                        : focusPeriodApp.label
+                    }
+                    className="text-[10px] py-0 h-5"
+                  />
+                </div>
+                <div className="font-mono font-bold text-slate-900 dark:text-slate-100 flex flex-wrap gap-x-3 gap-y-0.5">
+                  <span>
+                    Target: {focusPeriodNode.target != null ? `${focusPeriodNode.target.toLocaleString()} ${unitLabel}` : "—"}
+                  </span>
+                  <span>
+                    Reported: {focusPeriodNode.actual != null ? `${focusPeriodNode.actual.toLocaleString()} ${unitLabel}` : "0"}
+                  </span>
+                  {focusVariance != null && (
+                    <span className={focusVariance >= 0 ? "text-emerald-700" : "text-rose-600"}>
+                      Var: {focusVariance >= 0 ? "+" : ""}
+                      {focusVariance.toLocaleString()} {unitLabel}
+                    </span>
+                  )}
+                </div>
               </div>
             )}
           </div>
@@ -472,6 +528,11 @@ export function RegionalCascadedPeriodsSection({
           const showProgress = node.hasActual && node.achievementPercent != null;
           const progressColor = showProgress ? app.color : LOCKED_STATUS_COLOR;
 
+          const nodeVariance =
+            node.target != null && node.actual != null
+              ? Math.round((node.actual - node.target) * 100) / 100
+              : null;
+
           return (
             <Card
               key={node.id}
@@ -479,13 +540,16 @@ export function RegionalCascadedPeriodsSection({
               className={cn(
                 "relative flex flex-col overflow-hidden transition-shadow hover:shadow-md",
                 hasChildren && "cursor-pointer",
-                node.isLocked && !node.isCurrentActive && "bg-muted/40 border-muted-foreground/30"
+                node.isLocked && !node.isCurrentActive && !showProgress && "bg-muted/40 border-muted-foreground/30"
               )}
               style={
-                node.isLocked && !node.isCurrentActive
-                  ? { borderColor: LOCKED_STATUS_COLOR }
-                  : showProgress
-                    ? { borderColor: `${progressColor}55` }
+                showProgress
+                  ? {
+                      borderColor: `${progressColor}66`,
+                      backgroundColor: `${progressColor}08`,
+                    }
+                  : node.isLocked && !node.isCurrentActive
+                    ? { borderColor: LOCKED_STATUS_COLOR }
                     : undefined
               }
             >
@@ -533,7 +597,7 @@ export function RegionalCascadedPeriodsSection({
               <CardContent className="flex-1 space-y-3">
                 <div className="grid grid-cols-3 gap-2 text-xs bg-slate-50/80 dark:bg-slate-900/50 rounded-lg border p-2">
                   <div>
-                    <span className="text-muted-foreground block text-[10px]">Target</span>
+                    <span className="text-muted-foreground block text-[10px]">Period Target</span>
                     <span className="font-semibold font-mono">
                       {node.target != null ? node.target.toLocaleString() : "—"}
                     </span>
@@ -545,12 +609,21 @@ export function RegionalCascadedPeriodsSection({
                     </span>
                   </div>
                   <div>
-                    <span className="text-muted-foreground block text-[10px]">Achieved</span>
+                    <span className="text-muted-foreground block text-[10px]">vs Period</span>
                     <span className="font-semibold font-mono" style={{ color: app.color }}>
                       {node.achievementPercent != null ? `${node.achievementPercent}%` : "—"}
                     </span>
                   </div>
                 </div>
+                {nodeVariance != null && (
+                  <div className="flex items-center justify-between text-[11px] font-mono px-0.5">
+                    <span className="text-muted-foreground font-sans">Variance:</span>
+                    <span className={nodeVariance >= 0 ? "font-semibold text-emerald-700" : "font-semibold text-rose-600"}>
+                      {nodeVariance >= 0 ? "+" : ""}
+                      {nodeVariance.toLocaleString()} {unitLabel}
+                    </span>
+                  </div>
+                )}
 
                 {/* Progress Bar */}
                 <div className="space-y-1">
