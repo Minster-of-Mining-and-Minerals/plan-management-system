@@ -145,6 +145,8 @@ export const ROUTE_PERMISSION_RULES: RoutePermissionRule[] = [
   // Company Administration
   { pattern: "/admin/company-managers", anyPermissions: ["COMPANY_SUPPORT:READ", "COMPANY_SUPPORT:MANAGE"] },
   { pattern: "/admin/company-support", anyPermissions: ["COMPANY_SUPPORT:READ", "COMPANY_SUPPORT:MANAGE"] },
+  { pattern: "/admin/licenses/[id]", anyPermissions: ["COMPANIES:READ", "COMPANIES:MANAGE", "COMPANY_LICENSES:READ", "COMPANY_LICENSES:MANAGE"] },
+  { pattern: "/admin/licenses", anyPermissions: ["COMPANIES:READ", "COMPANIES:MANAGE", "COMPANY_LICENSES:READ", "COMPANY_LICENSES:MANAGE"] },
   { pattern: "/admin/companies/[id]", anyPermissions: ["COMPANIES:READ", "COMPANIES:MANAGE", "COMPANIES:UPDATE"] },
   { pattern: "/admin/companies", anyPermissions: ["COMPANIES:READ", "COMPANIES:MANAGE"] },
 
@@ -156,6 +158,7 @@ export const ROUTE_PERMISSION_RULES: RoutePermissionRule[] = [
   { pattern: "/admin/production/dashboard", anyPermissions: ["PRODUCTION_DASHBOARD:READ", "PRODUCTION_ITEMS:READ"] },
   { pattern: "/admin/production/items", anyPermissions: ["PRODUCTION_ITEMS:READ", "PRODUCTION_ITEMS:MANAGE"] },
   { pattern: "/admin/production/frequencies", anyPermissions: ["PRODUCTION_FREQUENCIES:READ", "PRODUCTION_FREQUENCIES:MANAGE"] },
+  { pattern: "/admin/production/configuration", anyPermissions: ["PRODUCTION_FREQUENCIES:READ", "PRODUCTION_FREQUENCIES:MANAGE", "COMPANY_PRODUCTION:MANAGE"] },
   { pattern: "/admin/production/assignments", anyPermissions: ["COMPANY_PRODUCTION:READ", "COMPANY_PRODUCTION:ASSIGN", "COMPANY_PRODUCTION:MANAGE"] },
   { pattern: "/admin/production/reports", anyPermissions: ["COMPANY_PRODUCTION_REPORTS:READ", "COMPANY_PRODUCTION_REPORTS:MANAGE", "COMPANY_PRODUCTION:READ"] },
   { pattern: "/admin/production", anyPermissions: ["PRODUCTION_DASHBOARD:READ", "PRODUCTION_ITEMS:READ", "COMPANY_PRODUCTION:READ"] },
