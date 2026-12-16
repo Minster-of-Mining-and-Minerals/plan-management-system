@@ -52,6 +52,41 @@ export interface Region {
   branding?: RegionalBrandingData | null;
   structures_count?: number;
   active_users_count?: number;
+  /** Administrative level: region (default), zone or woreda */
+  unit_level?: UnitLevel;
+  unit_level_label?: string;
+  parent_region_id?: string | null;
+  /** Level of the units this unit can create (null for woredas) */
+  child_unit_level?: UnitLevel | null;
+  child_units_count?: number;
+  /** Units above this one, nearest first */
+  ancestors?: { region_id: string; name: string; code?: string; unit_level: UnitLevel }[];
+}
+
+export type UnitLevel = "region" | "zone" | "woreda";
+
+/** Node of the external structure tree (region -> zone -> woreda) */
+export interface ExternalUnitNode {
+  region_id: string;
+  name: string;
+  code: string;
+  description?: string | null;
+  unit_level: UnitLevel;
+  unit_level_label: string;
+  child_unit_level: UnitLevel | null;
+  parent_region_id: string | null;
+  is_active: boolean;
+  created_at?: string;
+  users_count: number;
+  departments_count: number;
+  descendants_count: number;
+  children: ExternalUnitNode[];
+}
+
+export interface ExternalUnitPayload {
+  name?: string;
+  code?: string;
+  description?: string | null;
 }
 
 export interface RegionalStructure {

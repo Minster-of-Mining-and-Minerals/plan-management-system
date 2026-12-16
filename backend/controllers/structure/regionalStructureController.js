@@ -1,20 +1,24 @@
 "use strict";
 
 const regionalStructureService = require("../../services/regionalStructureService");
-const { assertRegionAccessible } = require("../../utils/structureScopeUtils");
+const { assertRegionAccessible, canReadDescendantRegion } = require("../../utils/structureScopeUtils");
 
 async function listStructures(req, res) {
   try {
     let regionId = req.query.region_id;
 
     if (req.user?.is_regional) {
-      if (req.query.region_id && req.query.region_id !== req.user.region_id) {
+      const isDrillDown =
+        req.query.region_id &&
+        req.query.region_id !== req.user.region_id &&
+        canReadDescendantRegion(req, req.query.region_id);
+      if (req.query.region_id && req.query.region_id !== req.user.region_id && !isDrillDown) {
         return res.status(403).json({
           success: false,
           message: "Access denied. Cannot access departments of another region.",
         });
       }
-      regionId = req.user.region_id;
+      regionId = isDrillDown ? req.query.region_id : req.user.region_id;
     }
 
     if (!regionId) {

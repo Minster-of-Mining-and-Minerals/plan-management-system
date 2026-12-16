@@ -52,6 +52,7 @@ import {
 import { format } from "date-fns";
 import { useAuth } from "@/hooks/use-auth";
 import { RegionalEscalateIssueModal } from "./RegionalEscalateIssueModal";
+import { useGetRegionByIdQuery } from "@/redux/api/regionApi";
 import { RegionalEscalationTrackingCard } from "./RegionalEscalationTrackingCard";
 
 interface RegionalIssueDetailViewProps {
@@ -78,7 +79,12 @@ export function RegionalIssueDetailView({
   const canResolve = isSuperAdmin || hasAnyPermission("REGIONAL_ISSUES:RESOLVE", "REGIONAL_ISSUES:MANAGE");
   const canClose = isSuperAdmin || hasAnyPermission("REGIONAL_ISSUES:CLOSE", "REGIONAL_ISSUES:MANAGE");
   const canComment = isSuperAdmin || hasAnyPermission("REGIONAL_ISSUES:COMMENT", "REGIONAL_ISSUES:MANAGE");
-  const canEscalate = isSuperAdmin || hasAnyPermission("REGIONAL_ISSUES:ESCALATE", "REGIONAL_ISSUES:MANAGE");
+  // Only regions escalate to Federal; zones and woredas keep issues in their unit
+  const { data: issueUnit } = useGetRegionByIdQuery(regionId, { skip: !regionId });
+  const isRegionLevel = !issueUnit || (issueUnit.unit_level || "region") === "region";
+  const canEscalate =
+    isRegionLevel &&
+    (isSuperAdmin || hasAnyPermission("REGIONAL_ISSUES:ESCALATE", "REGIONAL_ISSUES:MANAGE"));
 
   // RTK Mutations
   const [startReview, { isLoading: isStartingReview }] = useStartRegionalIssueReviewMutation();

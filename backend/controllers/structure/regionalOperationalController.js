@@ -5,6 +5,7 @@ const { Region, RegionalStructure, User, Role, RolePermission, Permission } = re
 const regionalBrandingService = require("../../services/regionalBrandingService");
 const {
   assertRegionAccessible,
+  canReadDescendantRegion,
   ROLE_SCOPE,
 } = require("../../utils/structureScopeUtils");
 const { STRUCTURE_ASSIGNABLE_GLOBAL_ROLE_IDS } = require("../../constants/systemRoles");
@@ -19,13 +20,17 @@ async function getRegionalDashboard(req, res) {
     let regionId = req.query.region_id;
 
     if (req.user?.is_regional) {
-      if (req.query.region_id && req.query.region_id !== req.user.region_id) {
+      const isDrillDown =
+        req.query.region_id &&
+        req.query.region_id !== req.user.region_id &&
+        canReadDescendantRegion(req, req.query.region_id);
+      if (req.query.region_id && req.query.region_id !== req.user.region_id && !isDrillDown) {
         return res.status(403).json({
           success: false,
           message: "Access denied. Cannot access a different region's dashboard.",
         });
       }
-      regionId = req.user.region_id;
+      regionId = isDrillDown ? req.query.region_id : req.user.region_id;
     }
 
     if (!regionId) {

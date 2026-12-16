@@ -5,6 +5,16 @@ const { Model } = require("sequelize");
 module.exports = (sequelize, DataTypes) => {
   class Region extends Model {
     static associate(models) {
+      // External structure: region -> zone -> woreda (all stored in this table)
+      Region.belongsTo(models.Region, {
+        foreignKey: "parent_region_id",
+        as: "parentUnit",
+      });
+      Region.hasMany(models.Region, {
+        foreignKey: "parent_region_id",
+        as: "childUnits",
+      });
+
       // 🔗 A region has many regional internal departments / structures
       Region.hasMany(models.RegionalStructure, {
         foreignKey: "region_id",
@@ -88,7 +98,15 @@ module.exports = (sequelize, DataTypes) => {
       name: {
         type: DataTypes.STRING(255),
         allowNull: false,
-        unique: true,
+      },
+      unit_level: {
+        type: DataTypes.STRING(20),
+        allowNull: false,
+        defaultValue: "region", // region | zone | woreda
+      },
+      parent_region_id: {
+        type: DataTypes.UUID,
+        allowNull: true,
       },
       code: {
         type: DataTypes.STRING(50),
@@ -145,8 +163,7 @@ module.exports = (sequelize, DataTypes) => {
           fields: ["code"],
         },
         {
-          unique: true,
-          fields: ["name"],
+          fields: ["parent_region_id"],
         },
         {
           fields: ["is_active"],

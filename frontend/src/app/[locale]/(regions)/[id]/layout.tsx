@@ -86,6 +86,18 @@ export default function DynamicRegionalLayout({
     router,
   ]);
 
+  // Annual / period plan management is hidden for zones and woredas
+  const unitLevel = region?.unit_level || "region";
+  const isPlansPath = /\/plans(\/|$)/.test(pathname);
+  useEffect(() => {
+    if (region && unitLevel !== "region" && isPlansPath && requestedRegionId) {
+      const isRegionsPrefixed = pathname.includes("/regions/");
+      router.replace(
+        (isRegionsPrefixed ? `/regions/${requestedRegionId}` : `/${requestedRegionId}`) as any
+      );
+    }
+  }, [region, unitLevel, isPlansPath, requestedRegionId, pathname, router]);
+
   if (
     status === "loading" ||
     status === "unauthenticated" ||
@@ -152,7 +164,14 @@ export default function DynamicRegionalLayout({
     .split("/")
     .filter(Boolean)
     .filter((segment) => segment !== requestedRegionId && segment !== "regions")
-    .map((item) => item.charAt(0).toUpperCase() + item.slice(1));
+    // Hide raw ids (e.g. drill-down unit ids) from the title
+    .filter((segment) => !/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(segment))
+    .map((item) =>
+      item
+        .split("-")
+        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+        .join(" ")
+    );
 
   const pageTitle = breadcrumb.length > 0 ? breadcrumb.join(" / ") : "Dashboard";
 
@@ -162,7 +181,13 @@ export default function DynamicRegionalLayout({
       {!isFirstLogin && <RegionalAppSidebar regionId={requestedRegionId} />}
       <SocketNotificationProvider>
         <SidebarInset>
-          <Header title={`${region?.name ? `${region.name} — ` : ""}${pageTitle}`} />
+          <Header
+            title={`${
+              region?.name
+                ? `${region.name}${unitLevel !== "region" ? ` ${region.unit_level_label || ""}` : ""} — `
+                : ""
+            }${pageTitle}`}
+          />
           <div className="p-6">
             <RoutePermissionGuard>{children}</RoutePermissionGuard>
           </div>

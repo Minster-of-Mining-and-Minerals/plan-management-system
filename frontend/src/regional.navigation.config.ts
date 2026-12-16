@@ -15,6 +15,7 @@ import {
   Palette,
   BarChart3,
   AlertCircle,
+  Network,
 } from "lucide-react";
 
 export type NavItem = {
@@ -24,8 +25,12 @@ export type NavItem = {
   anyPermissions?: PermissionKey[];
   allPermissions?: PermissionKey[];
   onlyPermissions?: PermissionKey[];
+  /** Show only for these unit levels (region / zone / woreda). Default: all. */
+  unitLevels?: UnitLevel[];
   children?: NavItem[];
 };
+
+export type UnitLevel = "region" | "zone" | "woreda";
 
 export type NavCategory = {
   category: string;
@@ -51,6 +56,8 @@ export const REGIONAL_CATEGORIZED_NAVIGATION: NavCategory[] = [
         title: "Plan Management",
         url: "/regional/plans",
         icon: ListTree,
+        // Annual / period plan management is hidden for zones and woredas for now
+        unitLevels: ["region"],
         anyPermissions: [
           "REGIONAL_PLANS:READ",
           "REGIONAL_PLANS:MANAGE",
@@ -134,6 +141,17 @@ export const REGIONAL_CATEGORIZED_NAVIGATION: NavCategory[] = [
   {
     category: "ORGANIZATION",
     items: [
+      {
+        title: "External Structure",
+        url: "/regional/external-structure",
+        icon: Network,
+        // Regions manage zones, zones manage woredas; woredas have no external structure
+        unitLevels: ["region", "zone"],
+        anyPermissions: [
+          "REGIONAL_EXTERNAL_STRUCTURE:READ",
+          "REGIONAL_EXTERNAL_STRUCTURE:MANAGE",
+        ],
+      },
       {
         title: "Departments",
         url: "/regional/departments",

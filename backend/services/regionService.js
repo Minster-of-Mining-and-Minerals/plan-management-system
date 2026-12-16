@@ -3,9 +3,11 @@
 const { Op } = require("sequelize");
 const { Region, RegionalStructure, RegionalBrandingSetting, User, sequelize } = require("../models");
 const regionalPlanService = require("./regionalPlanService");
+const { getAncestors, levelLabel, childLevelOf } = require("../utils/unitHierarchy");
 
 async function listRegions(query = {}) {
-  const where = {};
+  // Zones and woredas are stored in the same table; federal region lists only show regions.
+  const where = { unit_level: "region" };
 
   if (query.is_active !== undefined && query.is_active !== "") {
     where.is_active = query.is_active === "true" || query.is_active === true;
@@ -104,9 +106,21 @@ async function getRegionById(regionId) {
   const userCount = await User.count({
     where: { region_id: regionId, is_active: true },
   });
+  const childUnitsCount = await Region.count({ where: { parent_region_id: regionId } });
+  const ancestors = (await getAncestors(regionId)).map((a) => ({
+    region_id: a.region_id,
+    name: a.name,
+    code: a.code,
+    unit_level: a.unit_level,
+  }));
 
   return {
     ...plain,
+    unit_level: plain.unit_level || "region",
+    unit_level_label: levelLabel(plain.unit_level),
+    child_unit_level: childLevelOf(plain.unit_level),
+    child_units_count: childUnitsCount,
+    ancestors,
     active_users_count: userCount,
   };
 }
@@ -129,12 +143,12 @@ async function createRegion(payload) {
   const cleanCode = code.trim().toUpperCase();
   const cleanName = name.trim();
 
-  // Check unique code and name
+  // Check unique code (everywhere) and name (among regions)
   const existing = await Region.findOne({
     where: {
       [Op.or]: [
         { code: cleanCode },
-        { name: { [Op.iLike]: cleanName } },
+        { name: { [Op.iLike]: cleanName }, parent_region_id: null },
       ],
     },
   });
@@ -209,6 +223,7 @@ async function updateRegion(regionId, payload) {
     const duplicate = await Region.findOne({
       where: {
         name: { [Op.iLike]: cleanName },
+        parent_region_id: region.parent_region_id || null,
         region_id: { [Op.ne]: regionId },
       },
     });
@@ -282,6 +297,15 @@ async function deleteRegion(regionId) {
   if (userCount > 0) {
     const error = new Error(
       `Cannot delete region '${region.name}' because it has ${userCount} associated user account(s). Deactivate the region instead or reassign users.`
+    );
+    error.status = 400;
+    throw error;
+  }
+
+  const childCount = await Region.count({ where: { parent_region_id: regionId } });
+  if (childCount > 0) {
+    const error = new Error(
+      `Cannot delete '${region.name}' because it has ${childCount} zone/woreda unit(s) under it.`
     );
     error.status = 400;
     throw error;

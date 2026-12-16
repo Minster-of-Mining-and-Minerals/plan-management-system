@@ -25,6 +25,7 @@ router.get("/public", async (req, res) => {
 });
 
 const { isSuperAdminActor } = require("../../utils/structureScopeUtils");
+const externalStructureController = require("../../controllers/structure/externalStructureController");
 
 // Authorization middleware: regional users can access their assigned region; federal users require REGIONS:READ
 const authorizeRegionRead = (req, res, next) => {
@@ -34,6 +35,10 @@ const authorizeRegionRead = (req, res, next) => {
 
   if (req.user?.is_regional) {
     if (req.user.region_id && req.user.region_id === req.params.id) {
+      return next();
+    }
+    // Read-only drill-down into zones / woredas below the user's unit
+    if ((req.user.descendant_region_ids || []).includes(req.params.id)) {
       return next();
     }
     return res.status(403).json({
@@ -80,10 +85,39 @@ router.get(
   regionController.listRegions
 );
 
+// Federal: merged tree of every region with its zones and woredas (read-only)
+router.get(
+  "/external-structure/federal-tree",
+  externalStructureController.getFederalTree
+);
+
 router.get(
   "/:id",
   authorizeRegionRead,
   regionController.getRegionById
+);
+
+// External structure (zones / woredas) of a unit
+router.get(
+  "/:id/external-structure",
+  authorizeRegionRead,
+  externalStructureController.getTree
+);
+router.post(
+  "/:id/external-structure",
+  externalStructureController.createChildUnit
+);
+router.put(
+  "/:id/external-structure/:unitId",
+  externalStructureController.updateChildUnit
+);
+router.patch(
+  "/:id/external-structure/:unitId/status",
+  externalStructureController.setChildUnitStatus
+);
+router.delete(
+  "/:id/external-structure/:unitId",
+  externalStructureController.deleteChildUnit
 );
 
 router.post(

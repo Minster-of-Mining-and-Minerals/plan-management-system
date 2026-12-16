@@ -43,6 +43,7 @@ const {
   assertPurchasingCenterUserManageable,
   assertFederalAccessible,
   sendScopeError,
+  canReadDescendantRegion,
 } = require("../../utils/structureScopeUtils");
 
 async function loadGovernmentStructureIndex() {
@@ -382,16 +383,28 @@ const createUser = async (req, res) => {
     if (hasRegional || req.user?.is_regional) {
       let targetRegionId = region_id;
       if (req.user?.is_regional) {
+        // A region/zone may create accounts (e.g. the administrator) for units directly below it
+        let isChildUnitAccount = false;
         if (region_id && region_id !== req.user.region_id) {
-          await t.rollback();
-          return res.status(403).json({
-            success: false,
-            message: "Regional users cannot create accounts for other regions.",
-          });
+          const childUnit = await Region.findByPk(region_id, { transaction: t });
+          const perms = req.user.permissions || [];
+          isChildUnitAccount =
+            Boolean(childUnit) &&
+            childUnit.parent_region_id === req.user.region_id &&
+            (perms.includes("regional_external_structure:create") ||
+              perms.includes("regional_external_structure:manage"));
+          if (!isChildUnitAccount) {
+            await t.rollback();
+            return res.status(403).json({
+              success: false,
+              message: "Regional users cannot create accounts for other regions.",
+            });
+          }
         }
-        targetRegionId = req.user.region_id;
+        targetRegionId = isChildUnitAccount ? region_id : req.user.region_id;
 
         const hasRegionalCreatePerm =
+          isChildUnitAccount ||
           req.user.permissions?.includes("regional_users:create") ||
           req.user.permissions?.includes("regional_users:manage") ||
           isSuperAdminActor(req);
@@ -1334,7 +1347,9 @@ const getUsers = async (req, res) => {
         whereClause.company_structure_id = company_structure_id || internal_structure_id;
       }
     } else if (req.user?.is_regional) {
-      if (region_id && region_id !== req.user.region_id) {
+      const isUnitDrillDown =
+        region_id && region_id !== req.user.region_id && canReadDescendantRegion(req, region_id);
+      if (region_id && region_id !== req.user.region_id && !isUnitDrillDown) {
         return res.status(403).json({
           success: false,
           message: "Access denied: cannot access users of another region.",
@@ -1353,7 +1368,7 @@ const getUsers = async (req, res) => {
         });
       }
 
-      whereClause.region_id = req.user.region_id;
+      whereClause.region_id = isUnitDrillDown ? region_id : req.user.region_id;
       if (regional_structure_id || internal_structure_id) {
         whereClause.regional_structure_id = regional_structure_id || internal_structure_id;
       }

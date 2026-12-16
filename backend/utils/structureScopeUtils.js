@@ -1041,6 +1041,18 @@ function assertCompanyUserManageable(targetUser, req, action = "read") {
   }
 }
 
+/**
+ * Regional-domain users may READ (GET only) data of units below their own unit
+ * (region -> its zones and woredas, zone -> its woredas). Never write.
+ */
+function canReadDescendantRegion(req, regionId, requiredAction = "read") {
+  if (!isRegionalActor(req) || !regionId) return false;
+  if (String(requiredAction || "read").toLowerCase() !== "read") return false;
+  if (req.method && req.method.toUpperCase() !== "GET") return false;
+  const ids = req.user?.descendant_region_ids || [];
+  return ids.includes(regionId);
+}
+
 function assertRegionAccessible(req, regionId, requiredAction = "read") {
   if (!regionId) {
     const error = new Error("Region ID is required.");
@@ -1054,6 +1066,8 @@ function assertRegionAccessible(req, regionId, requiredAction = "read") {
 
   if (isRegionalActor(req)) {
     if (req.user.region_id !== regionId) {
+      // Read-only drill-down into zones / woredas below the user's own unit
+      if (canReadDescendantRegion(req, regionId, requiredAction)) return;
       const error = new Error("Access denied: you do not have permission to access another region.");
       error.status = 403;
       throw error;
@@ -1314,6 +1328,7 @@ function assertUserManageable(targetUser, req, structureIndex, action = "update"
 }
 
 module.exports = {
+  canReadDescendantRegion,
   isSuperAdminActor,
   isRegionalActor,
   isCompanyActor,

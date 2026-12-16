@@ -326,6 +326,8 @@ export const ROUTE_PERMISSION_RULES: RoutePermissionRule[] = [
   { pattern: "/regions/[id]/issues/new", anyPermissions: ["REGIONAL_ISSUES:CREATE", "REGIONAL_ISSUES:MANAGE"] },
   { pattern: "/regions/[id]/issues/[issueId]", anyPermissions: ["REGIONAL_ISSUES:READ", "REGIONAL_ISSUES:READ_ALL", "REGIONAL_ISSUES:MANAGE"] },
   { pattern: "/regions/[id]/issues", anyPermissions: ["REGIONAL_ISSUES:READ", "REGIONAL_ISSUES:READ_ALL", "REGIONAL_ISSUES:CREATE", "REGIONAL_ISSUES:VIEW_DASHBOARD", "REGIONAL_ISSUES:MANAGE"] },
+  { pattern: "/regions/[id]/external-structure/[unitId]", anyPermissions: ["REGIONAL_EXTERNAL_STRUCTURE:READ", "REGIONAL_EXTERNAL_STRUCTURE:MANAGE"] },
+  { pattern: "/regions/[id]/external-structure", anyPermissions: ["REGIONAL_EXTERNAL_STRUCTURE:READ", "REGIONAL_EXTERNAL_STRUCTURE:MANAGE"] },
   { pattern: "/regions/[id]", anyPermissions: ["REGIONAL_DASHBOARD:VIEW"] },
 
   { pattern: "/[id]/issues/new", anyPermissions: ["REGIONAL_ISSUES:CREATE", "REGIONAL_ISSUES:MANAGE"] },
@@ -357,6 +359,8 @@ export const ROUTE_PERMISSION_RULES: RoutePermissionRule[] = [
   { pattern: "/[id]/users/sessions", anyPermissions: ["USER_SESSION:VIEW", "REGIONAL_USERS:READ", "REGIONAL_USERS:MANAGE"] },
   { pattern: "/[id]/users", anyPermissions: ["REGIONAL_USERS:READ", "REGIONAL_USERS:MANAGE"] },
   { pattern: "/[id]/settings", anyPermissions: ["REGIONAL_BRANDING:READ", "REGIONAL_BRANDING:MANAGE"] },
+  { pattern: "/[id]/external-structure/[unitId]", anyPermissions: ["REGIONAL_EXTERNAL_STRUCTURE:READ", "REGIONAL_EXTERNAL_STRUCTURE:MANAGE"] },
+  { pattern: "/[id]/external-structure", anyPermissions: ["REGIONAL_EXTERNAL_STRUCTURE:READ", "REGIONAL_EXTERNAL_STRUCTURE:MANAGE"] },
   { pattern: "/[id]", anyPermissions: ["REGIONAL_DASHBOARD:VIEW"] },
 
   // Regional Workspace fallback aliases

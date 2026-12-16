@@ -34,6 +34,8 @@ export interface RegionalStructureHierarchyProps {
   onViewDetails?: (structureId: string) => void;
   canAddChild?: boolean;
   canUpdate?: boolean;
+  /** Hide the "View Details" button (e.g. read-only drill-down of a zone) */
+  canViewDetails?: boolean;
 }
 
 /**
@@ -67,6 +69,7 @@ interface RegionalCustomNodeProps {
   onViewDetails?: (structureId: string) => void;
   canAddChild?: boolean;
   canUpdate?: boolean;
+  canViewDetails?: boolean;
 }
 
 const RegionalCustomNode: React.FC<RegionalCustomNodeProps> = ({
@@ -77,6 +80,7 @@ const RegionalCustomNode: React.FC<RegionalCustomNodeProps> = ({
   onViewDetails,
   canAddChild = true,
   canUpdate = true,
+  canViewDetails = true,
 }) => {
   const hasChildren = !!nodeDatum.children?.length;
   const isActive = Boolean(nodeDatum.attributes.is_active);
@@ -185,6 +189,7 @@ const RegionalCustomNode: React.FC<RegionalCustomNodeProps> = ({
             </div>
 
             {/* Detail action button for viewing the detail of the department on the card below the two actions taking full width */}
+            {canViewDetails && (
             <button
               type="button"
               onClick={handleViewDetails}
@@ -194,6 +199,7 @@ const RegionalCustomNode: React.FC<RegionalCustomNodeProps> = ({
               <Eye className="h-3.5 w-3.5" />
               <span>View Details</span>
             </button>
+            )}
           </div>
         </div>
       </foreignObject>
@@ -210,6 +216,7 @@ export default function RegionalStructureHierarchy({
   onViewDetails,
   canAddChild = true,
   canUpdate = true,
+  canViewDetails = true,
 }: RegionalStructureHierarchyProps) {
   const router = useRouter();
   const params = useParams<{ id: string }>();
@@ -349,6 +356,7 @@ export default function RegionalStructureHierarchy({
                   onViewDetails={handleDefaultViewDetails}
                   canAddChild={canAddChild}
                   canUpdate={canUpdate}
+                  canViewDetails={canViewDetails}
                 />
               )}
             />

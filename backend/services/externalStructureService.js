@@ -1,0 +1,205 @@
+"use strict";
+
+/**
+ * External structure: zones under a region, woredas under a zone.
+ * A unit can only create / change units directly below it, and woredas can't have any.
+ */
+
+const { Op } = require("sequelize");
+const { Region, RegionalStructure, RegionalBrandingSetting, User, sequelize } = require("../models");
+const regionalPlanService = require("./regionalPlanService");
+const { childLevelOf, levelLabel, clearHierarchyCache } = require("../utils/unitHierarchy");
+
+function httpError(status, message) {
+  const e = new Error(message);
+  e.status = status;
+  return e;
+}
+
+/**
+ * Tree of units below rootId (rootId included as the root node).
+ * Each node: { region_id, name, code, unit_level, parent_region_id, is_active,
+ *   users_count, departments_count, children: [...] }
+ */
+async function getTree(rootId, { includeRoot = true } = {}) {
+  const [rows] = await sequelize.query(
+    `WITH RECURSIVE t AS (
+        SELECT region_id, name, code, description, unit_level, parent_region_id, is_active, created_at
+          FROM regions WHERE region_id = :rootId AND deleted_at IS NULL
+        UNION ALL
+        SELECT r.region_id, r.name, r.code, r.description, r.unit_level, r.parent_region_id, r.is_active, r.created_at
+          FROM regions r JOIN t ON r.parent_region_id = t.region_id
+         WHERE r.deleted_at IS NULL
+     )
+     SELECT t.*,
+       (SELECT COUNT(*) FROM users u WHERE u.region_id = t.region_id AND u.is_active = true)::int AS users_count,
+       (SELECT COUNT(*) FROM regional_structures s WHERE s.region_id = t.region_id AND s.deleted_at IS NULL)::int AS departments_count
+       FROM t ORDER BY t.name ASC`,
+    { replacements: { rootId } }
+  );
+  if (!rows.length) throw httpError(404, "Unit not found.");
+  return buildTree(rows, rootId, includeRoot);
+}
+
+function buildTree(rows, rootId, includeRoot) {
+  const byId = new Map();
+  rows.forEach((r) =>
+    byId.set(r.region_id, {
+      ...r,
+      unit_level: r.unit_level || "region",
+      unit_level_label: levelLabel(r.unit_level),
+      child_unit_level: childLevelOf(r.unit_level),
+      children: [],
+    })
+  );
+  let root = null;
+  for (const node of byId.values()) {
+    if (node.region_id === rootId) root = node;
+    else if (byId.has(node.parent_region_id)) byId.get(node.parent_region_id).children.push(node);
+  }
+  const countDesc = (n) => n.children.reduce((acc, c) => acc + 1 + countDesc(c), 0);
+  for (const node of byId.values()) node.descendants_count = countDesc(node);
+  return includeRoot ? root : root?.children || [];
+}
+
+/** Federal view: every region with its zones and woredas. */
+async function getFederalTree() {
+  const [rows] = await sequelize.query(
+    `SELECT r.region_id, r.name, r.code, r.description, r.unit_level, r.parent_region_id, r.is_active, r.created_at,
+       (SELECT COUNT(*) FROM users u WHERE u.region_id = r.region_id AND u.is_active = true)::int AS users_count,
+       (SELECT COUNT(*) FROM regional_structures s WHERE s.region_id = r.region_id AND s.deleted_at IS NULL)::int AS departments_count
+       FROM regions r WHERE r.deleted_at IS NULL ORDER BY r.name ASC`
+  );
+  const virtualRoot = "__all__";
+  const patched = rows.map((r) => ({ ...r, parent_region_id: r.parent_region_id || virtualRoot }));
+  patched.push({ region_id: virtualRoot, name: "All Regions", unit_level: "root", parent_region_id: null, is_active: true });
+  const root = buildTree(patched, virtualRoot, true);
+  return root.children;
+}
+
+async function assertDirectChild(parentId, unitId) {
+  const unit = await Region.findByPk(unitId);
+  if (!unit || unit.parent_region_id !== parentId) {
+    throw httpError(404, "Unit not found under this region/zone.");
+  }
+  return unit;
+}
+
+async function createChildUnit(parentId, payload = {}) {
+  const parent = await Region.findByPk(parentId);
+  if (!parent) throw httpError(404, "Parent unit not found.");
+  if (!parent.is_active) throw httpError(400, "Cannot add units under an inactive unit.");
+
+  const level = childLevelOf(parent.unit_level);
+  if (!level) throw httpError(400, "Woredas cannot have an external structure.");
+
+  const name = String(payload.name || "").trim();
+  const code = String(payload.code || "").trim().toUpperCase();
+  if (!name) throw httpError(400, `${levelLabel(level)} name is required.`);
+  if (!code) throw httpError(400, `${levelLabel(level)} code is required.`);
+
+  const dupCode = await Region.findOne({ where: { code } });
+  if (dupCode) throw httpError(400, `The code '${code}' is already used by '${dupCode.name}'.`);
+  const dupName = await Region.findOne({
+    where: { parent_region_id: parentId, name: { [Op.iLike]: name } },
+  });
+  if (dupName) throw httpError(400, `A ${levelLabel(level).toLowerCase()} named '${name}' already exists here.`);
+
+  const parentBranding = await RegionalBrandingSetting.findOne({ where: { region_id: parentId } });
+
+  const unit = await sequelize.transaction(async (t) => {
+    const created = await Region.create(
+      {
+        name,
+        code,
+        description: payload.description?.trim() || null,
+        unit_level: level,
+        parent_region_id: parentId,
+        is_active: true,
+        national_reporting_method: "form_based",
+        form_reporting_active: true,
+      },
+      { transaction: t }
+    );
+
+    await RegionalBrandingSetting.create(
+      {
+        region_id: created.region_id,
+        system_name_full: `${name} ${levelLabel(level)} PMS`,
+        system_name_short: `${code} PMS`,
+        system_tagline: `${levelLabel(level)} Planning and Reporting — ${name}`,
+        logo_primary_path: parentBranding?.logo_primary_path || "/logo-only.png",
+        primary_color: parentBranding?.primary_color || "#0C4A6E",
+        secondary_color: parentBranding?.secondary_color || "#64748B",
+        accent_color: parentBranding?.accent_color || "#CA8A04",
+      },
+      { transaction: t }
+    );
+
+    // Same defaults as a region (plan management is hidden for zones/woredas for now)
+    await regionalPlanService.initializeRegionalPlanningDefaults(created.region_id, t);
+    return created;
+  });
+
+  clearHierarchyCache();
+  return unit;
+}
+
+async function updateChildUnit(parentId, unitId, payload = {}) {
+  const unit = await assertDirectChild(parentId, unitId);
+  const updates = {};
+  if (payload.name !== undefined) {
+    const name = String(payload.name).trim();
+    if (!name) throw httpError(400, "Name cannot be empty.");
+    const dup = await Region.findOne({
+      where: { parent_region_id: parentId, name: { [Op.iLike]: name }, region_id: { [Op.ne]: unitId } },
+    });
+    if (dup) throw httpError(400, `'${name}' already exists here.`);
+    updates.name = name;
+  }
+  if (payload.code !== undefined) {
+    const code = String(payload.code).trim().toUpperCase();
+    if (!code) throw httpError(400, "Code cannot be empty.");
+    const dup = await Region.findOne({ where: { code, region_id: { [Op.ne]: unitId } } });
+    if (dup) throw httpError(400, `The code '${code}' is already used by '${dup.name}'.`);
+    updates.code = code;
+  }
+  if (payload.description !== undefined) updates.description = payload.description?.trim() || null;
+  await unit.update(updates);
+  clearHierarchyCache();
+  return unit;
+}
+
+async function setChildUnitStatus(parentId, unitId, isActive) {
+  const unit = await assertDirectChild(parentId, unitId);
+  await unit.update({ is_active: Boolean(isActive) });
+  clearHierarchyCache();
+  return unit;
+}
+
+async function deleteChildUnit(parentId, unitId) {
+  const unit = await assertDirectChild(parentId, unitId);
+  const [users, children, departments] = await Promise.all([
+    User.count({ where: { region_id: unitId } }),
+    Region.count({ where: { parent_region_id: unitId } }),
+    RegionalStructure.count({ where: { region_id: unitId } }),
+  ]);
+  if (users || children || departments) {
+    throw httpError(
+      400,
+      `Cannot delete '${unit.name}': it still has ${users} user(s), ${children} unit(s) below it and ${departments} department(s). Deactivate it instead.`
+    );
+  }
+  await unit.destroy();
+  clearHierarchyCache();
+  return { success: true };
+}
+
+module.exports = {
+  getTree,
+  getFederalTree,
+  createChildUnit,
+  updateChildUnit,
+  setChildUnitStatus,
+  deleteChildUnit,
+};

@@ -97,6 +97,14 @@ async function escalateIssue(regionId, issueId, payload, actor) {
 
   assertCanEscalateRegionalIssue(issue, actor);
 
+  // Only regions escalate to Federal; zones and woredas keep issues in their unit
+  const unit = await Region.findByPk(regionId, { attributes: ["unit_level"] });
+  if (unit && unit.unit_level && unit.unit_level !== "region") {
+    const error = new Error("Only regions can escalate issues to Federal.");
+    error.status = 400;
+    throw error;
+  }
+
   if (!payload.escalation_reason || !payload.escalation_reason.trim()) {
     const error = new Error("Escalation reason is required.");
     error.status = 400;

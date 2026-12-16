@@ -36,7 +36,9 @@ import {
   useUpdateRegionMutation,
   useToggleRegionStatusMutation,
   useDeleteRegionMutation,
+  useGetFederalExternalStructureQuery,
 } from "@/redux/api/regionApi";
+import ExternalStructureTree from "@/features/external-structure/ExternalStructureTree";
 import { actionFeedback } from "@/components/action-feedback";
 import { LogoUploadField } from "@/components/common/LogoUploadField";
 import { usePermissions } from "@/hooks/usePermissions";
@@ -51,6 +53,11 @@ export function RegionList() {
   const searchQuery = searchParams.get("search") || "";
 
   const [statusFilter, setStatusFilter] = useState<string>("");
+  // Merged organogram: every region with its zones and woredas (read-only)
+  const [showHierarchy, setShowHierarchy] = useState(false);
+  const { data: federalTree = [] } = useGetFederalExternalStructureQuery(undefined, {
+    skip: !showHierarchy,
+  });
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingRegion, setEditingRegion] = useState<Region | null>(null);
 
@@ -389,13 +396,24 @@ export function RegionList() {
         filters={filters}
         filterColumnsPerRow={1}
         showSearch={true}
+        showToggleHierarchyNode={true}
+        toggleHierarchyNode={showHierarchy}
+        setToggleHierarchyNode={setShowHierarchy}
       >
-        <DataTable
-          columns={columns}
-          data={filteredData}
-          isLoading={isLoading}
-          resetKey={`${searchQuery}-${statusFilter}`}
-        />
+        {showHierarchy ? (
+          <ExternalStructureTree
+            roots={federalTree}
+            onView={(u) => router.push(`/admin/regions/${u.region_id}`)}
+            emptyText="No regions yet."
+          />
+        ) : (
+          <DataTable
+            columns={columns}
+            data={filteredData}
+            isLoading={isLoading}
+            resetKey={`${searchQuery}-${statusFilter}`}
+          />
+        )}
       </TableLayout>
 
       {/* Registration & Edit Modal */}

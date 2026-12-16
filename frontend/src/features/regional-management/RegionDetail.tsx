@@ -32,6 +32,7 @@ import {
   Paintbrush,
   MapPin,
   Info,
+  Network,
 } from "lucide-react";
 import { PermissionStats as StatsComponent } from "@/features/template/component/permissionList/Stats";
 import { ResourceGroup as ResourceGroupComponent } from "@/features/template/component/permissionList/ResourceGroup";
@@ -60,6 +61,7 @@ import {
   useGetRegionalBrandingQuery,
   useUpdateRegionalBrandingMutation,
   useGetRegionalRolesQuery,
+  useGetExternalStructureQuery,
 } from "@/redux/api/regionApi";
 import {
   useGetUsersQuery,
@@ -83,10 +85,11 @@ import { cn } from "@/lib/utils";
 import { matchesActiveInactiveFilter } from "@/utils/tableUtils";
 import { sortStructuresByTreeDepth } from "@/utils/structureTreeOrderUtils";
 import RegionalStructureHierarchy from "./RegionalStructureHierarchy";
+import ExternalStructureTree from "@/features/external-structure/ExternalStructureTree";
 import type { RegionalStructure } from "@/redux/types/region";
 import type { FilterField, ActionButton } from "@/types/tableLayout";
 
-type TabType = "departments" | "users" | "roles" | "permissions" | "branding";
+type TabType = "departments" | "users" | "roles" | "permissions" | "branding" | "external";
 
 export function RegionDetail({ regionId }: { regionId: string }) {
   const router = useRouter();
@@ -95,7 +98,7 @@ export function RegionDetail({ regionId }: { regionId: string }) {
   const tabParam = searchParams.get("tab") as TabType | null;
 
   const [activeTab, setActiveTabState] = useState<TabType>(
-    tabParam && ["departments", "users", "roles", "permissions", "branding"].includes(tabParam)
+    tabParam && ["departments", "users", "roles", "permissions", "branding", "external"].includes(tabParam)
       ? tabParam
       : "departments"
   );
@@ -131,6 +134,7 @@ export function RegionDetail({ regionId }: { regionId: string }) {
 
   // Queries
   const { data: region, isLoading: isRegionLoading, refetch: refetchRegion } = useGetRegionByIdQuery(regionId);
+  const { data: externalTree } = useGetExternalStructureQuery(regionId, { skip: !regionId });
   const { data: structures = [], isLoading: isStructuresLoading, refetch: refetchStructures } =
     useGetRegionalStructuresQuery({ region_id: regionId });
   const { data: brandingData, isLoading: isBrandingLoading, refetch: refetchBranding } =
@@ -523,6 +527,16 @@ export function RegionDetail({ regionId }: { regionId: string }) {
       variant: activeTab === "branding" ? "default" : "outline",
       onClick: () => setActiveTab("branding"),
     },
+    ...(region.child_unit_level
+      ? [
+          {
+            label: region.child_unit_level === "zone" ? "Zones & Woredas" : "Woredas",
+            icon: <Network className="h-4 w-4" />,
+            variant: (activeTab === "external" ? "default" : "outline") as ActionButton["variant"],
+            onClick: () => setActiveTab("external"),
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -557,12 +571,25 @@ export function RegionDetail({ regionId }: { regionId: string }) {
                 <ArrowLeft className="h-3 w-3" />
                 Regions
               </Link>
+              {[...(region.ancestors || [])].reverse().map((a) => (
+                <span key={a.region_id} className="flex items-center gap-2">
+                  <span className="text-gray-300">/</span>
+                  <Link href={`/admin/regions/${a.region_id}`} className="hover:text-primary transition-colors">
+                    {a.name}
+                  </Link>
+                </span>
+              ))}
               <span className="text-gray-300">/</span>
               <span className="text-foreground font-medium">{region.name}</span>
             </nav>
 
             <div className="flex items-center gap-3">
               <h1 className="text-2xl font-bold tracking-tight text-foreground">{region.name}</h1>
+              {region.unit_level && region.unit_level !== "region" && (
+                <span className="text-xs font-semibold px-2 py-0.5 rounded bg-amber-100 text-amber-800">
+                  {region.unit_level_label || region.unit_level}
+                </span>
+              )}
               <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-primary/10 text-primary">
                 {region.code}
               </span>
@@ -1128,6 +1155,21 @@ export function RegionDetail({ regionId }: { regionId: string }) {
               )}
             </div>
           </div>
+        </div>
+      )}
+
+      {/* ===================== TAB 6: EXTERNAL STRUCTURE (read-only) ===================== */}
+      {activeTab === "external" && (
+        <div className="space-y-3">
+          <p className="text-sm text-muted-foreground">
+            Units created by {region.name} and the units below them. View only; each unit manages its own structure.
+          </p>
+          <ExternalStructureTree
+            roots={externalTree ? [externalTree] : []}
+            fixedRootId={regionId}
+            onView={(u) => router.push(`/admin/regions/${u.region_id}`)}
+            emptyText="No zones or woredas yet."
+          />
         </div>
       )}
 

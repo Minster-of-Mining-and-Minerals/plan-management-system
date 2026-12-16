@@ -55,7 +55,7 @@ async function getRegionById(req, res) {
 
     // Cross-region isolation: regional users can only view their own region
     if (isRegionalActor(req)) {
-      if (req.user.region_id !== id) {
+      if (req.user.region_id !== id && !(req.user.descendant_region_ids || []).includes(id)) {
         return res.status(403).json({
           success: false,
           message: "Access denied. Cannot access a different region's details.",

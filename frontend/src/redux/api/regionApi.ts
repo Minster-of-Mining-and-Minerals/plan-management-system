@@ -8,6 +8,8 @@ import type {
   UpdateRegionPayload,
   CreateRegionalStructurePayload,
   UpdateRegionalStructurePayload,
+  ExternalUnitNode,
+  ExternalUnitPayload,
 } from "../types/region";
 import type { Role } from "../types/user";
 
@@ -78,6 +80,75 @@ export const regionApi = baseApi.injectEndpoints({
         method: "DELETE",
       }),
       invalidatesTags: [{ type: "Regions", id: "LIST" }],
+    }),
+
+    // External structure (zones / woredas)
+    getExternalStructure: builder.query<ExternalUnitNode, string>({
+      query: (id) => `/regions/${id}/external-structure`,
+      transformResponse: (res: { data: ExternalUnitNode }) => res.data,
+      providesTags: (_res, _err, id) => [{ type: "Regions", id: `EXT-${id}` }],
+    }),
+
+    getFederalExternalStructure: builder.query<ExternalUnitNode[], void>({
+      query: () => `/regions/external-structure/federal-tree`,
+      transformResponse: (res: { data: ExternalUnitNode[] }) => res.data,
+      providesTags: [{ type: "Regions", id: "EXT-FEDERAL" }],
+    }),
+
+    createExternalUnit: builder.mutation<Region, { parentId: string; data: ExternalUnitPayload }>({
+      query: ({ parentId, data }) => ({
+        url: `/regions/${parentId}/external-structure`,
+        method: "POST",
+        body: data,
+      }),
+      transformResponse: (res: { data: Region }) => res.data,
+      invalidatesTags: (_res, _err, { parentId }) => [
+        { type: "Regions", id: `EXT-${parentId}` },
+        { type: "Regions", id: parentId },
+      ],
+    }),
+
+    updateExternalUnit: builder.mutation<
+      Region,
+      { parentId: string; unitId: string; data: ExternalUnitPayload }
+    >({
+      query: ({ parentId, unitId, data }) => ({
+        url: `/regions/${parentId}/external-structure/${unitId}`,
+        method: "PUT",
+        body: data,
+      }),
+      transformResponse: (res: { data: Region }) => res.data,
+      invalidatesTags: (_res, _err, { parentId, unitId }) => [
+        { type: "Regions", id: `EXT-${parentId}` },
+        { type: "Regions", id: unitId },
+      ],
+    }),
+
+    setExternalUnitStatus: builder.mutation<
+      Region,
+      { parentId: string; unitId: string; is_active: boolean }
+    >({
+      query: ({ parentId, unitId, is_active }) => ({
+        url: `/regions/${parentId}/external-structure/${unitId}/status`,
+        method: "PATCH",
+        body: { is_active },
+      }),
+      transformResponse: (res: { data: Region }) => res.data,
+      invalidatesTags: (_res, _err, { parentId, unitId }) => [
+        { type: "Regions", id: `EXT-${parentId}` },
+        { type: "Regions", id: unitId },
+      ],
+    }),
+
+    deleteExternalUnit: builder.mutation<{ success: boolean }, { parentId: string; unitId: string }>({
+      query: ({ parentId, unitId }) => ({
+        url: `/regions/${parentId}/external-structure/${unitId}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: (_res, _err, { parentId }) => [
+        { type: "Regions", id: `EXT-${parentId}` },
+        { type: "Regions", id: parentId },
+      ],
     }),
 
     // Regional Structures
@@ -263,4 +334,10 @@ export const {
   useUpdateRegionalBrandingMutation,
   useGetRegionalDashboardQuery,
   useGetRegionalRolesQuery,
+  useGetExternalStructureQuery,
+  useGetFederalExternalStructureQuery,
+  useCreateExternalUnitMutation,
+  useUpdateExternalUnitMutation,
+  useSetExternalUnitStatusMutation,
+  useDeleteExternalUnitMutation,
 } = regionApi;

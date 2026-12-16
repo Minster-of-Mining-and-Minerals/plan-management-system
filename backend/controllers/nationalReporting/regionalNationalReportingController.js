@@ -1,7 +1,7 @@
 "use strict";
 
 const regionalNationalReportingService = require("../../services/regionalNationalReportingService");
-const { isRegionalActor, isSuperAdminActor, isFederalActor } = require("../../utils/structureScopeUtils");
+const { isRegionalActor, isSuperAdminActor, isFederalActor, canReadDescendantRegion } = require("../../utils/structureScopeUtils");
 
 function resolveAndVerifyRegionId(req) {
   const paramRegionId = req.params.regionId || req.params.id;
@@ -16,6 +16,10 @@ function resolveAndVerifyRegionId(req) {
   if (isRegionalActor(req) || userRegionId) {
     if (paramRegionId && userRegionId && paramRegionId !== userRegionId) {
       if (isSuperAdminActor(req) || isFederalActor(req)) {
+        return paramRegionId;
+      }
+      // Read-only drill-down into zones / woredas below the user's unit
+      if (canReadDescendantRegion(req, paramRegionId)) {
         return paramRegionId;
       }
       const err = new Error("Cross-region access denied. You may only access your own regional domain.");

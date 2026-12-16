@@ -3,6 +3,7 @@ const db = require("../models");
 const { sendPermissionDenied, toPermissionKey } = require("../utils/permissionDeniedUtils");
 const { loadUserAccessGraphs } = require("../utils/userAccessGraphLoader");
 const { validateSession } = require("../services/sessionSecurityService");
+const { getUnitInfo, getAncestors, getDescendantIds } = require("../utils/unitHierarchy");
 
 const authenticateToken = async (req, res, next) => {
   const authHeader = req.headers["authorization"];
@@ -125,6 +126,24 @@ const authenticateToken = async (req, res, next) => {
       ? "company"
       : "federal";
 
+    // Administrative unit (region / zone / woreda) context for regional-domain users
+    let unitLevel = null;
+    let parentRegionId = null;
+    let descendantRegionIds = [];
+    if (isRegional) {
+      const unit = await getUnitInfo(user.region_id);
+      unitLevel = unit?.unit_level || "region";
+      parentRegionId = unit?.parent_region_id || null;
+      const ancestors = await getAncestors(user.region_id);
+      if (ancestors.some((a) => !a.is_active)) {
+        return res.status(403).json({
+          success: false,
+          message: "The unit above your account is inactive. Access denied.",
+        });
+      }
+      descendantRegionIds = await getDescendantIds(user.region_id);
+    }
+
     req.sessionId = decoded.session_id || null;
     req.session = activeSession;
     req.user = {
@@ -140,6 +159,9 @@ const authenticateToken = async (req, res, next) => {
       internal_structure_id: user.internal_structure_id,
       region_id: user.region_id,
       regional_structure_id: user.regional_structure_id,
+      unit_level: unitLevel,
+      parent_region_id: parentRegionId,
+      descendant_region_ids: descendantRegionIds,
       company_id: user.company_id,
       company_structure_id: user.company_structure_id,
       purchasing_center_id: user.purchasing_center_id,
@@ -230,9 +252,13 @@ const checkAnyPermission = (checks) => {
       });
     }
 
-    const hasAny = checks.some(({ resource, action }) => {
-      const resLower = resource.toLowerCase();
-      const actLower = action.toLowerCase();
+    // Accept both { resource, action } objects and [resource, action] pairs
+    const normalized = (checks || []).map((c) =>
+      Array.isArray(c) ? { resource: c[0], action: c[1] } : c
+    );
+    const hasAny = normalized.some(({ resource, action }) => {
+      const resLower = String(resource || "").toLowerCase();
+      const actLower = String(action || "").toLowerCase();
       return (
         req.user.permissions.includes(`${resLower}:${actLower}`) ||
         req.user.permissions.includes(`${resLower}:manage`)
@@ -240,7 +266,7 @@ const checkAnyPermission = (checks) => {
     });
 
     if (!hasAny) {
-      const required = checks.map(({ resource, action }) =>
+      const required = normalized.map(({ resource, action }) =>
         toPermissionKey(resource, action)
       );
       return sendPermissionDenied(res, {

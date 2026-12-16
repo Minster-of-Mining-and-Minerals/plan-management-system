@@ -31,6 +31,7 @@ import { RegionalPlanDashboardView } from "@/features/regional-plan-management/R
 import {
   useGetRegionalDashboardQuery,
   useGetRegionalRolesQuery,
+  useGetRegionByIdQuery,
 } from "@/redux/api/regionApi";
 import {
   useGetRegionalExecutionDashboardSummaryQuery,
@@ -289,11 +290,15 @@ export function RegionalDashboardView({
   const activeRegionId = overrideRegionId || params?.id || user?.region_id;
   const basePath = activeRegionId ? `/regions/${activeRegionId}` : "/regional";
 
+  // Plan-based "Strategic Execution" is hidden for zones and woredas (plan management is region-only for now)
+  const { data: dashUnit } = useGetRegionByIdQuery(activeRegionId as string, { skip: !activeRegionId });
+  const isRegionLevel = !dashUnit || (dashUnit.unit_level || "region") === "region";
+
   const [localTab, setLocalTab] = useState<DashboardTab>("overview");
   const requestedTab = searchParams.get("tab") as DashboardTab | null;
   const activeTab: DashboardTab = hideHeaderNavigation
-    ? localTab
-    : requestedTab === "strategic-preview"
+    ? (localTab === "strategic-preview" && !isRegionLevel ? "overview" : localTab)
+    : requestedTab === "strategic-preview" && isRegionLevel
     ? "strategic-preview"
     : requestedTab === "issues-preview"
     ? "issues-preview"
@@ -464,7 +469,11 @@ export function RegionalDashboardView({
     { id: "overview", label: "Overview", icon: ListTree },
     { id: "strategic-preview", label: "Strategic Execution", icon: Layers },
     { id: "issues-preview", label: "Operational Issues", icon: AlertCircle },
-  ];
+  ].filter((t) => isRegionLevel || t.id !== "strategic-preview") as Array<{
+    id: DashboardTab;
+    label: string;
+    icon: LucideIcon;
+  }>;
 
   return (
     <div className="-m-6 min-h-full space-y-6 bg-slate-100/70 p-6 animate-in fade-in-50 duration-300 dark:bg-transparent">

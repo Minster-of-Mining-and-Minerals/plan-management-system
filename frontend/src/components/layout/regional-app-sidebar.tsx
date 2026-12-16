@@ -15,6 +15,7 @@ import {
   type NavItem,
 } from "@/regional.navigation.config";
 import { isNavChildActive } from "@/lib/navigationActive";
+import { useGetRegionByIdQuery } from "@/redux/api/regionApi";
 
 import {
   Sidebar,
@@ -37,6 +38,11 @@ export function RegionalAppSidebar({ regionId }: { regionId?: string }) {
   }, []);
 
   const activeRegionId = regionId || params?.id;
+  // Unit level (region / zone / woreda) decides which sections apply
+  const { data: activeUnit } = useGetRegionByIdQuery(activeRegionId as string, {
+    skip: !activeRegionId,
+  });
+  const unitLevel = activeUnit?.unit_level || "region";
   const isRegionsPrefixed = pathname.includes("/regions/");
   const basePath = activeRegionId
     ? isRegionsPrefixed
@@ -79,6 +85,9 @@ export function RegionalAppSidebar({ regionId }: { regionId?: string }) {
       .map((cat) => {
         const visibleItems = cat.items
           .map((item) => {
+            if (item.unitLevels && !item.unitLevels.includes(unitLevel)) {
+              return null;
+            }
             if (item.children && item.children.length > 0) {
               const visibleChildren = item.children.filter((child) =>
                 canAccessItem(child, userPermissions)
@@ -108,7 +117,7 @@ export function RegionalAppSidebar({ regionId }: { regionId?: string }) {
         };
       })
       .filter((cat) => cat.items.length > 0);
-  }, [categorizedNav, userPermissions]);
+  }, [categorizedNav, userPermissions, unitLevel]);
 
   // Active check helper
   const isDashboardUrl = (url: string) =>

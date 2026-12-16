@@ -47,6 +47,15 @@ const login = async (req, res) => {
           message: "Assigned region is inactive or deleted. Access denied.",
         });
       }
+      // Zones / woredas: every unit above must be active too
+      const { getAncestors } = require("../../utils/unitHierarchy");
+      const ancestors = await getAncestors(user.region_id);
+      if (ancestors.some((a) => !a.is_active)) {
+        return res.status(403).json({
+          success: false,
+          message: "The unit above your account is inactive. Access denied.",
+        });
+      }
     }
 
     // Company account domain check: if user belongs to a company, company must be active
