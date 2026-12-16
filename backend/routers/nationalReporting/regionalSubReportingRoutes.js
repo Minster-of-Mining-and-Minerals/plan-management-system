@@ -11,7 +11,7 @@
 const { buildNationalReportingRouter } = require("./nationalReportingRoutes");
 const { reportingScopeMiddleware } = require("../../utils/reportingScope");
 const { sendPermissionDenied } = require("../../utils/permissionDeniedUtils");
-const { getUnitInfo, getAncestors } = require("../../utils/unitHierarchy");
+const { getUnitInfo } = require("../../utils/unitHierarchy");
 const { isSuperAdminActor } = require("../../utils/structureScopeUtils");
 
 const READ_ACTIONS = new Set(["read_requirement", "read_dashboard", "read_published", "read_assignment"]);
@@ -89,18 +89,6 @@ const accessGuard = async (req, res, next) => {
   }
 };
 
-/** Units, period settings and measurement categories are shared and stay federal-managed. */
-const sharedConfigGuard = (req, res, next) => {
-  const path = req.path || "";
-  if (req.method !== "GET" && (path.startsWith("/period-configs") || path.startsWith("/units-catalog"))) {
-    return res.status(403).json({
-      success: false,
-      message: "Reporting periods and measurement units are managed by the federal level.",
-    });
-  }
-  return next();
-};
-
 /** :regionId in /regions/:regionId/config must be the unit itself (read) or a unit directly below it. */
 const unitParam = (mode) => async (req, res, next) => {
   try {
@@ -118,17 +106,16 @@ const unitParam = (mode) => async (req, res, next) => {
 
 const scope = reportingScopeMiddleware(async (req) => {
   const ownerId = req.params.ownerRegionId;
-  const ancestors = await getAncestors(ownerId);
   return {
     ownerId,
-    // Categories of federal, the units above and this unit are visible
-    categoryOwnerIds: [null, ...ancestors.map((a) => a.region_id), ownerId],
+    // Each region's categories, plans, KPIs, and configs are independent
+    categoryOwnerIds: [ownerId],
   };
 });
 
 module.exports = buildNationalReportingRouter({
   checkPermission,
   checkAnyPermission,
-  before: [accessGuard, sharedConfigGuard, scope],
+  before: [accessGuard, scope],
   unitParam,
 });

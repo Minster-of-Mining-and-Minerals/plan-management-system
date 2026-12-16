@@ -17,6 +17,8 @@ const SCOPED = [
   "NationalReportingRequirement",
   "NationalReportingAssignment",
   "NationalPublishedRecord",
+  "NationalReportingPeriodConfig",
+  "NationalReportingCustomUnit",
 ];
 const CATEGORY = "NationalReportingCustomCategory";
 
@@ -65,8 +67,14 @@ module.exports = function registerReportingOwnerScope(db) {
     cat.addHook("beforeCount", "reportingOwnerScopeCount", scopeFinder(categoryOwners));
   }
 
-  // Stamp the owner on create (plans, KPIs, categories: from the scope)
-  for (const name of ["NationalReportingPlan", "NationalReportingRequirement", CATEGORY]) {
+  // Stamp the owner on create (plans, KPIs, categories, period configs, custom units: from the scope)
+  for (const name of [
+    "NationalReportingPlan",
+    "NationalReportingRequirement",
+    CATEGORY,
+    "NationalReportingPeriodConfig",
+    "NationalReportingCustomUnit",
+  ]) {
     const model = db[name];
     if (!model || !model.rawAttributes.owner_region_id) continue;
     const stamp = (instance) => {

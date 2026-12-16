@@ -157,15 +157,15 @@ export const REGIONAL_CATEGORIZED_NAVIGATION: NavCategory[] = [
         anyPermissions: ["REGIONAL_SUB_REPORTING:READ", "REGIONAL_SUB_REPORTING:MANAGE"],
         children: [
           {
-            title: "Plans & KPIs",
-            url: "/regional/our-reporting",
-            icon: ClipboardList,
-            anyPermissions: ["REGIONAL_SUB_REPORTING:READ", "REGIONAL_SUB_REPORTING:MANAGE"],
-          },
-          {
             title: "Dashboard",
             url: "/regional/our-reporting/dashboard",
             icon: LayoutDashboard,
+            anyPermissions: ["REGIONAL_SUB_REPORTING:READ", "REGIONAL_SUB_REPORTING:MANAGE"],
+          },
+          {
+            title: "Plan",
+            url: "/regional/our-reporting",
+            icon: ClipboardList,
             anyPermissions: ["REGIONAL_SUB_REPORTING:READ", "REGIONAL_SUB_REPORTING:MANAGE"],
           },
           {

@@ -26,7 +26,6 @@ module.exports = (sequelize, DataTypes) => {
       code: {
         type: DataTypes.STRING(100),
         allowNull: false,
-        unique: true,
       },
       label: {
         type: DataTypes.STRING(255),

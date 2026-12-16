@@ -286,6 +286,41 @@ function loadCustomUnitsIntoTable(customUnits = []) {
   });
 }
 
+function buildSupportedUnitsCatalog(customUnits = []) {
+  const result = {};
+  for (const [category, data] of Object.entries(UNIT_CONVERSION_TABLE)) {
+    result[category] = {
+      base: data.base,
+      units: [...Object.keys(data.units)],
+      factors: { ...data.units },
+    };
+  }
+  if (Array.isArray(customUnits)) {
+    for (const u of customUnits) {
+      const normCat = normalizeUnit(u.category);
+      const normUnit = normalizeUnit(u.unit_code);
+      const normBase = normalizeUnit(u.base_unit);
+      const mult = Number(u.multiplier) || 1.0;
+      if (!normCat || !normUnit) continue;
+      if (!result[normCat]) {
+        result[normCat] = {
+          base: normBase || normUnit,
+          units: [],
+          factors: {},
+        };
+      }
+      if (u.is_base) {
+        result[normCat].base = normUnit;
+      }
+      if (!result[normCat].units.includes(normUnit)) {
+        result[normCat].units.push(normUnit);
+      }
+      result[normCat].factors[normUnit] = mult;
+    }
+  }
+  return result;
+}
+
 module.exports = {
   UNIT_CONVERSION_TABLE,
   normalizeUnit,
@@ -294,6 +329,7 @@ module.exports = {
   getConversionFactor,
   convertValue,
   getSupportedUnitsCatalog,
+  buildSupportedUnitsCatalog,
   registerCustomUnitInTable,
   loadCustomUnitsIntoTable,
 };

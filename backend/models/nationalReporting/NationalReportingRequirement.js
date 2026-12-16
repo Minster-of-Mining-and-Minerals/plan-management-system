@@ -56,7 +56,6 @@ module.exports = (sequelize, DataTypes) => {
       code: {
         type: DataTypes.STRING(60),
         allowNull: false,
-        unique: true,
       },
       title: {
         type: DataTypes.STRING(255),

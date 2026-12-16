@@ -31,6 +31,7 @@ const {
 
 const {
   getSupportedUnitsCatalog,
+  buildSupportedUnitsCatalog,
   loadCustomUnitsIntoTable,
   registerCustomUnitInTable,
   normalizeUnit,
@@ -604,7 +605,6 @@ class NationalReportingService {
   async createRequirement(data, userId) {
     const existing = await NationalReportingRequirement.findOne({
       where: { code: data.code.trim().toUpperCase() },
-      skipOwnerScope: true, // codes are unique across federal and all units
     });
     const linkedRequirementId = await resolveLinkedRequirement(data.linked_requirement_id);
     if (existing) {
@@ -2090,10 +2090,9 @@ class NationalReportingService {
       throw err;
     }
 
-    // Check collision with existing DB custom category
+    // Check collision with existing DB custom category within the same owner scope
     const existing = await NationalReportingCustomCategory.findOne({
       where: { code: cleanCode },
-      skipOwnerScope: true,
     });
     if (existing) {
       const err = new Error(`Reporting category '${cleanCode}' already exists`);
@@ -2176,16 +2175,16 @@ class NationalReportingService {
    * Get supported units catalog enriched with user-defined custom measurement units from DB
    */
   async getUnitsCatalogWithCustom() {
+    let customUnits = [];
     try {
       if (NationalReportingCustomUnit) {
-        const customUnits = await NationalReportingCustomUnit.findAll();
-        loadCustomUnitsIntoTable(customUnits);
+        customUnits = await NationalReportingCustomUnit.findAll();
       }
     } catch (e) {
       console.warn("Could not query NationalReportingCustomUnit:", e.message);
     }
 
-    return getSupportedUnitsCatalog();
+    return buildSupportedUnitsCatalog(customUnits);
   }
 
   /**
@@ -2223,14 +2222,17 @@ class NationalReportingService {
       created_by: userId || null,
     });
 
-    // Register in live runtime memory table immediately
-    registerCustomUnitInTable({
-      unitCode: cleanUnit,
-      category: cleanCat,
-      baseUnit: cleanBase,
-      multiplier: mult,
-      isBase,
-    });
+    // Only register in shared runtime memory table for federal scope
+    const scope = getReportingScope();
+    if (!scope?.ownerId) {
+      registerCustomUnitInTable({
+        unitCode: cleanUnit,
+        category: cleanCat,
+        baseUnit: cleanBase,
+        multiplier: mult,
+        isBase,
+      });
+    }
 
     return newUnit;
   }
