@@ -7,6 +7,7 @@ import {
 } from "@/redux/types/nationalReporting";
 import { RegionalDirectFormModal } from "./RegionalDirectFormModal";
 import { RegionalCascadedPeriodsSection } from "./RegionalCascadedPeriodsSection";
+import { RegionalPlannedTargetsSection } from "./RegionalPlannedTargetsSection";
 import { PeriodCountdownProgressBar } from "./PeriodCountdownProgressBar";
 import { SubmissionVersionHistoryModal } from "../national-reporting/SubmissionVersionHistoryModal";
 import { RegionalPublicationModal } from "./RegionalPublicationModal";
@@ -90,7 +91,7 @@ export function RegionalKpiDetailView({
   // Selected period for direct form modal
   const [activePeriodForForm, setActivePeriodForForm] = useState<ReportingPeriod | null>(null);
   const [isFormModalOpen, setIsFormModalOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<"overview" | "assignments">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "planned" | "assignments">("overview");
   const [isDelegationModalOpen, setIsDelegationModalOpen] = useState(false);
 
   // Modals state
@@ -522,13 +523,17 @@ export function RegionalKpiDetailView({
       {/* View Tabs: Reporting Window & Cascaded Periods vs Internal Delegation */}
       <Tabs
         value={activeTab}
-        onValueChange={(val) => setActiveTab(val as "overview" | "assignments")}
+        onValueChange={(val) => setActiveTab(val as "overview" | "planned" | "assignments")}
         className="w-full space-y-4"
       >
         <TabsList className="bg-slate-100 dark:bg-slate-800 p-1">
           <TabsTrigger value="overview" className="flex items-center gap-1.5 text-xs">
             <Layers className="h-4 w-4" />
             Reporting Window &amp; Cascaded Periods
+          </TabsTrigger>
+          <TabsTrigger value="planned" className="flex items-center gap-1.5 text-xs">
+            <Target className="h-4 w-4" />
+            Planned Target
           </TabsTrigger>
           <TabsTrigger value="assignments" className="flex items-center gap-1.5 text-xs">
             <Share2 className="h-4 w-4" />
@@ -668,6 +673,15 @@ export function RegionalKpiDetailView({
                 titleHint: req?.title,
               })
             }
+          />
+        </TabsContent>
+
+        <TabsContent value="planned" className="space-y-4">
+          <RegionalPlannedTargetsSection
+            assignment={assignment}
+            req={req}
+            recurringPeriods={recurringPeriods}
+            divisionCustomNameMap={divisionCustomNameMap}
           />
         </TabsContent>
 

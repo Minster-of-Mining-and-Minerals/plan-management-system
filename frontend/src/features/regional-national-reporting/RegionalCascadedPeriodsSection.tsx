@@ -77,7 +77,7 @@ function isPeriodReported(p: ReportingPeriod): boolean {
   );
 }
 
-function resolveLeafTarget(p: ReportingPeriod, assignment: NationalReportingAssignment): number | null {
+export function resolveLeafTarget(p: ReportingPeriod, assignment: NationalReportingAssignment): number | null {
   if (p.monthly_target != null && !isNaN(Number(p.monthly_target))) return Number(p.monthly_target);
   if (p.planned_target != null && !isNaN(Number(p.planned_target))) return Number(p.planned_target);
   const pt = assignment.period_targets || {};
