@@ -884,7 +884,9 @@ class NationalReportingService {
   }
 
   /**
-   * Assign requirement to one or multiple regions with optional per-region annual target presets
+   * Synchronize regional assignments for a requirement:
+   * - Creates/restores/updates assignments for `regionIds`
+   * - Removes/withdraws assignments for regions omitted from `regionIds` (supports `regionIds = []` to clear all)
    */
   async assignRequirementToRegions(requirementId, assignmentPayload, userId) {
     const {
@@ -906,19 +908,43 @@ class NationalReportingService {
       throw err;
     }
 
-    if (!Array.isArray(regionIds) || regionIds.length === 0) {
-      const err = new Error("At least one region must be selected for assignment");
+    if (!Array.isArray(regionIds)) {
+      const err = new Error("regionIds must be an array");
       err.status = 400;
       throw err;
+    }
+
+    const desiredSet = new Set(regionIds);
+    const existingAll = await NationalReportingAssignment.findAll({
+      where: { requirement_id: requirementId },
+      paranoid: false,
+    });
+
+    // 1. Deassign / remove any active (non-deleted) assignments whose region is no longer selected
+    for (const existing of existingAll) {
+      if (!desiredSet.has(existing.region_id) && !existing.deleted_at) {
+        const publishedCount = await NationalPublishedRecord.count({
+          where: { assignment_id: existing.assignment_id },
+        });
+        if (publishedCount > 0) {
+          existing.status = "withdrawn";
+          await existing.save();
+          await existing.destroy();
+        } else {
+          await existing.destroy({ force: true });
+        }
+      }
     }
 
     const createdAssignments = [];
     for (const regionId of regionIds) {
       // Determine per-region annual target
       let targetForRegion = null;
-      if (regionTargets && regionTargets[regionId] !== undefined && regionTargets[regionId] !== "" && regionTargets[regionId] !== null) {
+      const hasExplicitRegionTarget =
+        regionTargets && Object.prototype.hasOwnProperty.call(regionTargets, regionId);
+      if (hasExplicitRegionTarget && regionTargets[regionId] !== "" && regionTargets[regionId] !== null && regionTargets[regionId] !== undefined) {
         targetForRegion = Number(regionTargets[regionId]);
-      } else if (annualTarget !== null && annualTarget !== undefined && annualTarget !== "") {
+      } else if (!hasExplicitRegionTarget && annualTarget !== null && annualTarget !== undefined && annualTarget !== "") {
         targetForRegion = Number(annualTarget);
       }
 
@@ -943,14 +969,11 @@ class NationalReportingService {
         }
       }
 
-      const existing = await NationalReportingAssignment.findOne({
-        where: {
-          requirement_id: requirementId,
-          region_id: regionId,
-        },
-      });
-
+      let existing = existingAll.find((a) => a.region_id === regionId) || null;
       if (existing) {
+        if (existing.deleted_at) {
+          await existing.restore();
+        }
         existing.status = "active";
         existing.is_mandatory = isMandatory;
         existing.effective_start_date = effectiveStartDate;
@@ -958,6 +981,8 @@ class NationalReportingService {
         existing.frequency_override = frequencyOverride;
         if (targetForRegion !== null && !isNaN(targetForRegion)) {
           existing.annual_target = targetForRegion;
+        } else if (hasExplicitRegionTarget && regionTargets[regionId] === "") {
+          existing.annual_target = null;
         }
         if (Object.keys(periodTargetsForRegion).length > 0) {
           existing.period_targets = periodTargetsForRegion;
@@ -1069,6 +1094,36 @@ class NationalReportingService {
 
     await assignment.save();
     return assignment;
+  }
+
+  /**
+   * Remove / delete a regional assignment.
+   * Preserves historical published records by soft-deleting + marking withdrawn if records exist.
+   */
+  async deleteAssignment(assignmentId) {
+    const assignment = await NationalReportingAssignment.findByPk(assignmentId);
+    if (!assignment) {
+      const err = new Error("Assignment not found");
+      err.status = 404;
+      throw err;
+    }
+
+    const publishedCount = await NationalPublishedRecord.count({
+      where: { assignment_id: assignmentId },
+    });
+    if (publishedCount > 0) {
+      assignment.status = "withdrawn";
+      await assignment.save();
+      await assignment.destroy();
+      return {
+        deleted: true,
+        withdrawn: true,
+        message: "Assignment has published records and was removed from active assignments.",
+      };
+    }
+
+    await assignment.destroy({ force: true });
+    return { deleted: true, message: "Assignment removed successfully." };
   }
 
   /**

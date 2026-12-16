@@ -45,6 +45,7 @@ interface DataTableBaseProps<TData, TValue> {
   resetKey?: string | number;
   defaultPageSize?: number;
   tableClassName?: string;
+  getRowClassName?: (row: TData) => string | undefined;
 }
 
 interface ClientDataTableProps<TData, TValue> extends DataTableBaseProps<TData, TValue> {
@@ -74,6 +75,7 @@ export function DataTable<TData, TValue>(props: DataTableProps<TData, TValue>) {
     resetKey,
     defaultPageSize = 10,
     tableClassName,
+    getRowClassName,
   } = props;
 
   const isServerMode = props.paginationMode === "server";
@@ -193,11 +195,12 @@ export function DataTable<TData, TValue>(props: DataTableProps<TData, TValue>) {
               <TableRow
                 key={row.id}
                 data-state={row.getIsSelected() ? "selected" : undefined}
-                className={`bg-white shadow-sm transition-shadow duration-200 even:bg-[#F7F9FF] ${
-                  i === 0 ? "first:rounded-t-lg" : "rounded-lg"
-                } ${
-                  i === rows.length - 1 ? "last:rounded-b-lg" : "rounded-xl"
-                }`}
+                className={cn(
+                  "bg-white shadow-sm transition-shadow duration-200 even:bg-[#F7F9FF]",
+                  i === 0 ? "first:rounded-t-lg" : "rounded-lg",
+                  i === rows.length - 1 ? "last:rounded-b-lg" : "rounded-xl",
+                  getRowClassName?.(row.original)
+                )}
               >
                 {row.getVisibleCells().map((cell) => (
                   <TableCell

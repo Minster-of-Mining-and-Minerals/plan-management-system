@@ -110,6 +110,12 @@ router.put(
   nationalReportingController.updateAssignment
 );
 
+router.delete(
+  "/assignments/:assignmentId",
+  checkPermission("national_reporting", "assign_region"),
+  nationalReportingController.deleteAssignment
+);
+
 router.post(
   "/assignments/:assignmentId/lock-override",
   checkPermission("national_reporting", "assign_region"),

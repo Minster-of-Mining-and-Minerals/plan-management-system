@@ -250,6 +250,19 @@ export const nationalReportingApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: [
         { type: "NationalAssignment", id: "LIST" },
+        { type: "NationalRequirement", id: "LIST" },
+        "NationalDashboard",
+      ],
+    }),
+
+    deleteNationalAssignment: builder.mutation<any, string>({
+      query: (assignmentId) => ({
+        url: `/national-reporting/assignments/${assignmentId}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: [
+        { type: "NationalAssignment", id: "LIST" },
+        { type: "NationalRequirement", id: "LIST" },
         "NationalDashboard",
       ],
     }),
@@ -638,6 +651,7 @@ export const {
   useAssignRequirementToRegionsMutation,
   useGetNationalAssignmentsQuery,
   useUpdateNationalAssignmentMutation,
+  useDeleteNationalAssignmentMutation,
   useTogglePeriodLockOverrideMutation,
   useGetNationalPublishedRecordsQuery,
   useGetNationalPublishedRecordByIdQuery,

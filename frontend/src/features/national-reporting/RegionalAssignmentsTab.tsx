@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import {
   useGetNationalAssignmentsQuery,
   useUpdateNationalAssignmentMutation,
+  useDeleteNationalAssignmentMutation,
   useGetNationalCategoriesQuery,
 } from "@/redux/api/nationalReportingApi";
 import { useGetRegionsQuery } from "@/redux/api/regionApi";
@@ -46,6 +47,7 @@ import {
   FileText,
   Lock,
   CalendarRange,
+  Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -85,6 +87,7 @@ export function RegionalAssignmentsTab() {
   const { data: regions = [] } = useGetRegionsQuery({ is_active: true });
   const { data: customCategories = [] } = useGetNationalCategoriesQuery();
   const [updateAssignment, { isLoading: isUpdating }] = useUpdateNationalAssignmentMutation();
+  const [deleteAssignment, { isLoading: isDeleting }] = useDeleteNationalAssignmentMutation();
 
   const categoryMap = useMemo(() => {
     const map = new Map<string, { code: string; label: string; icon?: string }>();
@@ -147,6 +150,17 @@ export function RegionalAssignmentsTab() {
       setEditingAssignment(null);
     } catch (err: any) {
       toast.error(err?.data?.message || "Failed to update assignment");
+    }
+  };
+
+  const handleDeleteAssignment = async (a: NationalReportingAssignment) => {
+    const label = `${a.requirement?.code || "KPI"} — ${a.region?.name || "Region"}`;
+    if (!confirm(`Remove regional assignment '${label}'?`)) return;
+    try {
+      const res = await deleteAssignment(a.assignment_id).unwrap();
+      toast.success(res?.message || "Assignment removed successfully");
+    } catch (err: any) {
+      toast.error(err?.data?.message || "Failed to remove assignment");
     }
   };
 
@@ -436,6 +450,16 @@ export function RegionalAssignmentsTab() {
               title="Edit Assignment Rules"
             >
               <Edit className="h-4 w-4" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              disabled={isDeleting}
+              onClick={() => handleDeleteAssignment(a)}
+              className="h-8 w-8 text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+              title="Remove Assignment"
+            >
+              <Trash2 className="h-4 w-4" />
             </Button>
           </div>
         );

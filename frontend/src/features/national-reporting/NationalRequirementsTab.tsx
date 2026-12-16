@@ -306,8 +306,13 @@ export function NationalRequirementsTab({ planId, activePlan, onBackToPlans }: N
 
   const handleSaveAssignment = async () => {
     if (!assigningReq) return;
-    if (selectedRegionIds.length === 0) {
-      toast.error("Please select at least one regional state");
+    if (
+      selectedRegionIds.length === 0 &&
+      (assigningReq.assignments?.length || 0) > 0 &&
+      !confirm(
+        `Remove all ${assigningReq.assignments?.length} regional assignment(s) for '${assigningReq.code}'?`
+      )
+    ) {
       return;
     }
 
@@ -320,10 +325,14 @@ export function NationalRequirementsTab({ planId, activePlan, onBackToPlans }: N
         isMandatory,
         notes: assignNotes,
       }).unwrap();
-      toast.success("Requirement assigned with regional annual targets successfully");
+      toast.success(
+        selectedRegionIds.length === 0
+          ? "All regional assignments removed successfully"
+          : "Regional assignments and targets updated successfully"
+      );
       setAssigningReq(null);
     } catch (err: any) {
-      toast.error(err?.data?.message || "Failed to assign requirement");
+      toast.error(err?.data?.message || "Failed to update regional assignments");
     }
   };
 
@@ -447,10 +456,22 @@ export function NationalRequirementsTab({ planId, activePlan, onBackToPlans }: N
         const req = row.original;
         return (
           <div className="space-y-0.5 max-w-sm">
-            <div className="font-semibold text-slate-900 dark:text-slate-100">
+            <div
+              className={`font-semibold ${
+                req.is_active
+                  ? "text-slate-900 dark:text-slate-100"
+                  : "text-rose-800 dark:text-rose-200 line-through"
+              }`}
+            >
               {req.title}
             </div>
-            <div className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400">
+            <div
+              className={`text-xs font-mono font-bold ${
+                req.is_active
+                  ? "text-emerald-600 dark:text-emerald-400"
+                  : "text-rose-600 dark:text-rose-400"
+              }`}
+            >
               {req.code}
             </div>
             {req.description && (
@@ -577,7 +598,17 @@ export function NationalRequirementsTab({ planId, activePlan, onBackToPlans }: N
     {
       accessorKey: "is_active",
       header: "Status",
-      cell: ({ row }) => <ActiveStatusBadge isActive={row.original.is_active} />,
+      cell: ({ row }) =>
+        row.original.is_active ? (
+          <ActiveStatusBadge isActive={true} />
+        ) : (
+          <Badge
+            variant="outline"
+            className="bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-950 dark:text-rose-300 dark:border-rose-800 font-semibold"
+          >
+            Deactivated
+          </Badge>
+        ),
     },
     {
       id: "actions",
@@ -922,6 +953,11 @@ export function NationalRequirementsTab({ planId, activePlan, onBackToPlans }: N
                           data={group.requirements}
                           defaultPageSize={10}
                           resetKey={`${searchQuery}-${categoryFilter}-${statusFilter}-${frequencyFilter}-${regionFilter}-${group.code}`}
+                          getRowClassName={(req) =>
+                            !req.is_active
+                              ? "bg-rose-50/90 even:bg-rose-50/90 hover:bg-rose-100/80 dark:bg-rose-950/35 dark:even:bg-rose-950/35 dark:hover:bg-rose-950/50 border-l-4 border-rose-500"
+                              : undefined
+                          }
                         />
                       </div>
                     )}
@@ -1357,7 +1393,9 @@ export function NationalRequirementsTab({ planId, activePlan, onBackToPlans }: N
 
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <Label className="text-sm font-semibold">Select Regional States & Annual Targets *</Label>
+                  <Label className="text-sm font-semibold">
+                    Select Regional States &amp; Annual Targets (Uncheck to Remove)
+                  </Label>
                   <Button
                     type="button"
                     variant="link"

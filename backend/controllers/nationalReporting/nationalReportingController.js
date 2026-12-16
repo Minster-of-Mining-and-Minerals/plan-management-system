@@ -100,6 +100,7 @@ async function getRequirementById(req, res) {
 async function assignRequirementToRegions(req, res) {
   try {
     const { id } = req.params;
+    const regionIds = Array.isArray(req.body?.regionIds) ? req.body.regionIds : [];
     const assignments = await nationalReportingService.assignRequirementToRegions(
       id,
       req.body,
@@ -107,7 +108,10 @@ async function assignRequirementToRegions(req, res) {
     );
     return res.status(200).json({
       success: true,
-      message: "Requirement assigned to regional states successfully.",
+      message:
+        regionIds.length === 0
+          ? "All regional assignments removed successfully."
+          : "Regional assignments updated successfully.",
       data: assignments,
     });
   } catch (error) {
@@ -133,6 +137,24 @@ async function updateAssignment(req, res) {
     return res.status(error.status || 500).json({
       success: false,
       message: error.message || "Failed to update assignment.",
+    });
+  }
+}
+
+async function deleteAssignment(req, res) {
+  try {
+    const { assignmentId } = req.params;
+    const result = await nationalReportingService.deleteAssignment(assignmentId);
+    return res.status(200).json({
+      success: true,
+      message: result.message || "Assignment removed successfully.",
+      data: result,
+    });
+  } catch (error) {
+    console.error("Error removing assignment:", error);
+    return res.status(error.status || 500).json({
+      success: false,
+      message: error.message || "Failed to remove assignment.",
     });
   }
 }
@@ -546,6 +568,7 @@ module.exports = {
   getRequirementById,
   assignRequirementToRegions,
   updateAssignment,
+  deleteAssignment,
   listAssignments,
   listPublishedRecords,
   getPublishedRecordById,
