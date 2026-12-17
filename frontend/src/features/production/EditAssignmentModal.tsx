@@ -33,6 +33,9 @@ import {
   useUpdateAssignmentMutation,
 } from "@/redux/api/productionApi";
 import type { CompanyProductionAssignment } from "@/redux/types/production";
+import { CalendarSystemSelector } from "@/components/ui/calendar-system-selector";
+import { DualCalendarDatePicker } from "@/components/ui/dual-calendar-date-picker";
+import { type CalendarSystem } from "@/utils/calendarUtils";
 import { toast } from "sonner";
 
 interface EditAssignmentModalProps {
@@ -245,19 +248,16 @@ export function EditAssignmentModal({
           {/* Calendar System */}
           <div className="space-y-1.5">
             <Label className="text-xs font-semibold">Calendar System</Label>
-            <Select
-              value={calendarSystemOverride || "INHERIT"}
-              onValueChange={(val) => setCalendarSystemOverride(val === "INHERIT" ? "" : val)}
-            >
-              <SelectTrigger className="text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="INHERIT" className="text-xs">Inherit from Frequency (Ethiopian EC default)</SelectItem>
-                <SelectItem value="EC" className="text-xs">Ethiopian Calendar (EC — 12 months, Nehase &amp; Pagume merged)</SelectItem>
-                <SelectItem value="GC" className="text-xs">Gregorian Calendar (GC)</SelectItem>
-              </SelectContent>
-            </Select>
+            <CalendarSystemSelector
+              value={
+                ((calendarSystemOverride ||
+                  (String(assignment.reportingFrequency?.calendar_basis || "").toLowerCase() === "gregorian"
+                    ? "GC"
+                    : "EC")) as CalendarSystem)
+              }
+              onChange={(cal) => setCalendarSystemOverride(cal)}
+              size="sm"
+            />
           </div>
 
           {/* Configuration Explanation Badge */}
@@ -351,12 +351,15 @@ export function EditAssignmentModal({
                 <Calendar className="h-3.5 w-3.5 text-slate-400" />
                 Effective From *
               </Label>
-              <Input
-                type="date"
-                className="text-xs font-mono"
+              <DualCalendarDatePicker
                 value={effectiveFrom}
-                onChange={(e) => setEffectiveFrom(e.target.value)}
-                required
+                onChange={setEffectiveFrom}
+                calendarSystem={
+                  ((calendarSystemOverride ||
+                    (String(assignment.reportingFrequency?.calendar_basis || "").toLowerCase() === "gregorian"
+                      ? "GC"
+                      : "EC")) as CalendarSystem)
+                }
               />
             </div>
 
@@ -365,11 +368,15 @@ export function EditAssignmentModal({
                 <Calendar className="h-3.5 w-3.5 text-slate-400" />
                 Effective To
               </Label>
-              <Input
-                type="date"
-                className="text-xs font-mono"
+              <DualCalendarDatePicker
                 value={effectiveTo}
-                onChange={(e) => setEffectiveTo(e.target.value)}
+                onChange={setEffectiveTo}
+                calendarSystem={
+                  ((calendarSystemOverride ||
+                    (String(assignment.reportingFrequency?.calendar_basis || "").toLowerCase() === "gregorian"
+                      ? "GC"
+                      : "EC")) as CalendarSystem)
+                }
               />
             </div>
           </div>

@@ -145,10 +145,20 @@ export function BackReportingTab({
     () => Object.fromEntries(openings.filter((o) => o.is_active).map((o) => [o.period_start_date, o])),
     [openings]
   );
-  // Past periods whose normal window has closed (kept open until admin closes on demand)
-  const closedPast = periods.filter(
-    (p) => p.classification.status === "LOCKED_PAST" || activeByStart[p.startDate]
-  );
+  // Past periods whose normal window has closed (can be opened and closed as many times as needed)
+  const closedPast = periods.filter((p) => {
+    if (activeByStart[p.startDate] || p.classification.status === "LOCKED_PAST") return true;
+    const isCustom = Boolean(selected?.is_custom_reporting_window);
+    const freq = selected?.reportingFrequency as any;
+    const closeDaysAfter = isCustom
+      ? Number(selected?.reporting_phase_close_days_after ?? 0)
+      : Number(freq?.reporting_phase_close_days_after ?? 0);
+    const allowGrace = isCustom
+      ? selected?.allow_grace_period !== false
+      : freq?.allow_grace_period !== false;
+    const closeDate = allowGrace ? addDays(p.endDate, closeDaysAfter) : p.endDate;
+    return today() > closeDate;
+  });
 
   const [dialog, setDialog] = useState<ReportingHierarchyNode | null>(null);
   const [openUntil, setOpenUntil] = useState(addDays(today(), 7));

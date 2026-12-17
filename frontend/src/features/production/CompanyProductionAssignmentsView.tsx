@@ -32,6 +32,9 @@ import { ColumnDef } from "@tanstack/react-table";
 import type { ActionButton, FilterField } from "@/types/tableLayout";
 import { useSearchParams } from "next/navigation";
 import { matchesSearchQuery } from "@/utils/tableUtils";
+import { CalendarSystemSelector } from "@/components/ui/calendar-system-selector";
+import { DualCalendarDatePicker } from "@/components/ui/dual-calendar-date-picker";
+import { calculateCalendarAnnualEndDate, type CalendarSystem } from "@/utils/calendarUtils";
 
 import {
   useGetAssignmentsQuery,
@@ -65,9 +68,10 @@ export function CompanyProductionAssignmentsView() {
   );
   const [selectedFrequencyId, setSelectedFrequencyId] = useState("");
   const [allocationDepth, setAllocationDepth] = useState<string>("quarterly");
-  const [effectiveFrom, setEffectiveFrom] = useState("2026-07-08");
-  const [effectiveTo, setEffectiveTo] = useState("2027-07-07");
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const [effectiveFrom, setEffectiveFrom] = useState(todayStr);
   const [calendarSystemOverride, setCalendarSystemOverride] = useState<string>("EC");
+  const [effectiveTo, setEffectiveTo] = useState(() => calculateCalendarAnnualEndDate(todayStr, "EC"));
   const [requiresReview, setRequiresReview] = useState(false);
   const [notes, setNotes] = useState("");
   const [assignError, setAssignError] = useState("");
@@ -925,37 +929,46 @@ export function CompanyProductionAssignmentsView() {
                 </div>
               </div>
 
+              <div>
+                <label className="block text-xs font-medium mb-1">Calendar System</label>
+                <CalendarSystemSelector
+                  value={(calendarSystemOverride as CalendarSystem) || "EC"}
+                  onChange={(cal) => {
+                    setCalendarSystemOverride(cal);
+                    if (effectiveFrom) {
+                      setEffectiveTo(calculateCalendarAnnualEndDate(effectiveFrom, cal));
+                    }
+                  }}
+                  size="sm"
+                />
+                <p className="text-[11px] text-muted-foreground mt-1">
+                  Ethiopian (EC — 12 months, Nehase &amp; Pagume merged) or Gregorian (GC).
+                </p>
+              </div>
+
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium mb-1">Effective From *</label>
-                  <Input
-                    type="date"
-                    required
+                  <DualCalendarDatePicker
                     value={effectiveFrom}
-                    onChange={(e) => setEffectiveFrom(e.target.value)}
+                    onChange={(val) => {
+                      setEffectiveFrom(val);
+                      if (val) {
+                        const cal = ((calendarSystemOverride as CalendarSystem) || "EC");
+                        setEffectiveTo(calculateCalendarAnnualEndDate(val, cal));
+                      }
+                    }}
+                    calendarSystem={(calendarSystemOverride as CalendarSystem) || "EC"}
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-medium mb-1">Effective To</label>
-                  <Input
-                    type="date"
+                  <DualCalendarDatePicker
                     value={effectiveTo}
-                    onChange={(e) => setEffectiveTo(e.target.value)}
+                    onChange={setEffectiveTo}
+                    calendarSystem={(calendarSystemOverride as CalendarSystem) || "EC"}
                   />
                 </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium mb-1">Calendar System</label>
-                <select
-                  value={calendarSystemOverride}
-                  onChange={(e) => setCalendarSystemOverride(e.target.value)}
-                  className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
-                >
-                  <option value="EC">Ethiopian Calendar (EC — 12 months, Nehase &amp; Pagume merged)</option>
-                  <option value="GC">Gregorian Calendar (GC)</option>
-                  <option value="">Inherit from Frequency</option>
-                </select>
               </div>
 
               <div className="flex items-center gap-2 pt-1">
@@ -1258,37 +1271,47 @@ export function CompanyProductionAssignmentsView() {
                 );
               })()}
 
+              <div>
+                <label className="block text-xs font-medium mb-1">Calendar System</label>
+                <CalendarSystemSelector
+                  value={
+                    ((editCalendarSystemOverride ||
+                      (String(editingAssignment.reportingFrequency?.calendar_basis || "").toLowerCase() === "gregorian"
+                        ? "GC"
+                        : "EC")) as CalendarSystem)
+                  }
+                  onChange={(cal) => setEditCalendarSystemOverride(cal)}
+                  size="sm"
+                />
+              </div>
+
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium mb-1">Effective From *</label>
-                  <Input
-                    type="date"
-                    required
+                  <DualCalendarDatePicker
                     value={editEffectiveFrom}
-                    onChange={(e) => setEditEffectiveFrom(e.target.value)}
+                    onChange={setEditEffectiveFrom}
+                    calendarSystem={
+                      ((editCalendarSystemOverride ||
+                        (String(editingAssignment.reportingFrequency?.calendar_basis || "").toLowerCase() === "gregorian"
+                          ? "GC"
+                          : "EC")) as CalendarSystem)
+                    }
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-medium mb-1">Effective To</label>
-                  <Input
-                    type="date"
+                  <DualCalendarDatePicker
                     value={editEffectiveTo}
-                    onChange={(e) => setEditEffectiveTo(e.target.value)}
+                    onChange={setEditEffectiveTo}
+                    calendarSystem={
+                      ((editCalendarSystemOverride ||
+                        (String(editingAssignment.reportingFrequency?.calendar_basis || "").toLowerCase() === "gregorian"
+                          ? "GC"
+                          : "EC")) as CalendarSystem)
+                    }
                   />
                 </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium mb-1">Calendar System</label>
-                <select
-                  value={editCalendarSystemOverride}
-                  onChange={(e) => setEditCalendarSystemOverride(e.target.value)}
-                  className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
-                >
-                  <option value="">Inherit from Frequency (Ethiopian EC default)</option>
-                  <option value="EC">Ethiopian Calendar (EC — Pagume merged to Nehase)</option>
-                  <option value="GC">Gregorian Calendar (GC)</option>
-                </select>
               </div>
 
               <div className="space-y-2 pt-1 border-t">

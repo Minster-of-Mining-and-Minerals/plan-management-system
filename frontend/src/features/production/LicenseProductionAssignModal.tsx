@@ -37,6 +37,9 @@ import {
 import { NO_LICENSE_ITEMS_MESSAGE } from "./useLicenseProductionItems";
 import type { CompanyLicense } from "@/redux/types/license";
 import type { ProductionReportingFrequency } from "@/redux/types/production";
+import { CalendarSystemSelector } from "@/components/ui/calendar-system-selector";
+import { DualCalendarDatePicker } from "@/components/ui/dual-calendar-date-picker";
+import { calculateCalendarAnnualEndDate, type CalendarSystem } from "@/utils/calendarUtils";
 import { toast } from "sonner";
 
 interface LicenseProductionAssignModalProps {
@@ -86,9 +89,12 @@ export function LicenseProductionAssignModal({
 
   useEffect(() => {
     if (open) {
-      // Default to license start and end dates
-      setEffectiveFrom(licenseStart || new Date().toISOString().slice(0, 10));
-      setEffectiveTo(licenseEnd || "");
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const startIso = licenseStart && licenseStart > todayIso ? licenseStart : todayIso;
+      const annualEnd = calculateCalendarAnnualEndDate(startIso, "EC");
+      const endIso = licenseEnd && annualEnd > licenseEnd ? licenseEnd : annualEnd;
+      setEffectiveFrom(startIso);
+      setEffectiveTo(endIso);
       setCalendarSystemOverride("EC");
       setSelectedItemId("");
       setSelectedFrequencyId("");
@@ -327,19 +333,22 @@ export function LicenseProductionAssignModal({
           {/* Calendar System Selection */}
           <div>
             <Label className="text-xs font-semibold">Calendar System</Label>
-            <Select
-              value={calendarSystemOverride || "INHERIT"}
-              onValueChange={(val) => setCalendarSystemOverride(val === "INHERIT" ? "" : val)}
-            >
-              <SelectTrigger className="mt-1">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="EC">Ethiopian Calendar (EC — 12 months, Nehase &amp; Pagume merged)</SelectItem>
-                <SelectItem value="GC">Gregorian Calendar (GC)</SelectItem>
-                <SelectItem value="INHERIT">Inherit from Frequency</SelectItem>
-              </SelectContent>
-            </Select>
+            <div className="mt-1.5">
+              <CalendarSystemSelector
+                value={(calendarSystemOverride as CalendarSystem) || "EC"}
+                onChange={(cal) => {
+                  setCalendarSystemOverride(cal);
+                  if (effectiveFrom) {
+                    const annualEnd = calculateCalendarAnnualEndDate(effectiveFrom, cal);
+                    setEffectiveTo(licenseEnd && annualEnd > licenseEnd ? licenseEnd : annualEnd);
+                  }
+                }}
+                size="sm"
+              />
+            </div>
+            <p className="text-[11px] text-muted-foreground mt-1">
+              Ethiopian (EC — 12 months, Nehase &amp; Pagume merged) or Gregorian (GC).
+            </p>
           </div>
 
           {/* Configuration Explanation Badge */}
@@ -516,30 +525,34 @@ export function LicenseProductionAssignModal({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 border-t border-slate-200 dark:border-slate-800 pt-3">
             <div>
               <Label className="text-xs font-semibold">
-                Effective Start Date <span className="text-red-500">*</span>
+                Effective From <span className="text-red-500">*</span>
               </Label>
-              <Input
-                type="date"
-                min={licenseStart || undefined}
-                max={licenseEnd || undefined}
-                value={effectiveFrom}
-                onChange={(e) => setEffectiveFrom(e.target.value)}
-                required
-                className="mt-1"
-              />
+              <div className="mt-1">
+                <DualCalendarDatePicker
+                  value={effectiveFrom}
+                  onChange={(val) => {
+                    setEffectiveFrom(val);
+                    if (val) {
+                      const cal = ((calendarSystemOverride as CalendarSystem) || "EC");
+                      const annualEnd = calculateCalendarAnnualEndDate(val, cal);
+                      setEffectiveTo(licenseEnd && annualEnd > licenseEnd ? licenseEnd : annualEnd);
+                    }
+                  }}
+                  calendarSystem={(calendarSystemOverride as CalendarSystem) || "EC"}
+                />
+              </div>
               <span className="text-[10px] text-slate-500">Min date: {licenseStart || "None"}</span>
             </div>
 
             <div>
-              <Label className="text-xs font-semibold">Effective End Date</Label>
-              <Input
-                type="date"
-                min={effectiveFrom || licenseStart || undefined}
-                max={licenseEnd || undefined}
-                value={effectiveTo}
-                onChange={(e) => setEffectiveTo(e.target.value)}
-                className="mt-1"
-              />
+              <Label className="text-xs font-semibold">Effective To</Label>
+              <div className="mt-1">
+                <DualCalendarDatePicker
+                  value={effectiveTo}
+                  onChange={setEffectiveTo}
+                  calendarSystem={(calendarSystemOverride as CalendarSystem) || "EC"}
+                />
+              </div>
               <span className="text-[10px] text-slate-500">Max date: {licenseEnd || "None"}</span>
             </div>
           </div>
