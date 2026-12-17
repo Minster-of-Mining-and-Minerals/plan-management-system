@@ -464,6 +464,8 @@ export function RegionalDirectFormModal({
     };
   }, [effectivePeriodTargetNum, presetAnnualTarget, numActual, expectedFederalUnit]);
 
+  const isNarrativeRequired = Boolean(performanceAnalytics?.isOver || performanceAnalytics?.isUnder);
+
   // Annual Target Contribution Rate (against full annual preset target)
   const annualContributionRate = useMemo(() => {
     if (isNaN(numActual)) return null;
@@ -495,22 +497,24 @@ export function RegionalDirectFormModal({
       return false;
     }
 
-    // Required Amharic character validation for narrative
+    // Narrative is required (in Amharic) only when there is over-achievement or under-achievement
     const cleanNarrative = narrative.trim();
-    if (!cleanNarrative) {
-      setAmharicValidationError("የሪፖርት ማብራሪያ በአማርኛ ፊደላት መፃፍ ግዴታ ነው / Reporting narrative in Amharic is required.");
-      toast.error("Please provide an executive summary/narrative in Amharic.");
-      return false;
-    }
+    if (isNarrativeRequired) {
+      if (!cleanNarrative) {
+        setAmharicValidationError("የሪፖርት ማብራሪያ በአማርኛ ፊደላት መፃፍ ግዴታ ነው / Reporting narrative in Amharic is required for over/under achievement.");
+        toast.error("Please provide an executive summary/narrative in Amharic.");
+        return false;
+      }
 
-    // Check for Ethiopic Unicode characters (range \u1200-\u137F)
-    const hasAmharicScript = /[\u1200-\u137F]/.test(cleanNarrative);
-    if (!hasAmharicScript) {
-      setAmharicValidationError(
-        "ማብራሪያው ቢያንስ ጥቂት የአማርኛ ፊደላት ሊኖሩት ይገባል / Narrative must contain Amharic (Ethiopic) characters."
-      );
-      toast.error("Reporting narrative must include Amharic characters.");
-      return false;
+      // Check for Ethiopic Unicode characters (range \u1200-\u137F)
+      const hasAmharicScript = /[\u1200-\u137F]/.test(cleanNarrative);
+      if (!hasAmharicScript) {
+        setAmharicValidationError(
+          "ማብራሪያው ቢያንስ ጥቂት የአማርኛ ፊደላት ሊኖሩት ይገባል / Narrative must contain Amharic (Ethiopic) characters."
+        );
+        toast.error("Reporting narrative must include Amharic characters.");
+        return false;
+      }
     }
 
     // Check mandatory evidence if required at requirement or assignment level
@@ -734,14 +738,20 @@ export function RegionalDirectFormModal({
               </div>
 
               {/* Amharic Narrative Review */}
-              <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-xs">
-                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block mb-1">
-                  Verified Narrative in Amharic / የተረጋገጠ ማብራሪያ:
-                </span>
-                <p className="p-2.5 rounded-lg bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 whitespace-pre-wrap font-sans">
-                  {narrative}
-                </p>
-              </div>
+              {narrative.trim() ? (
+                <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-xs">
+                  <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block mb-1">
+                    Verified Narrative in Amharic / የተረጋገጠ ማብራሪያ:
+                  </span>
+                  <p className="p-2.5 rounded-lg bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 whitespace-pre-wrap font-sans">
+                    {narrative}
+                  </p>
+                </div>
+              ) : (
+                <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 italic">
+                  No narrative provided (optional when achievement is on target).
+                </div>
+              )}
             </div>
 
             <DialogFooter className="gap-2 pt-2">
@@ -1266,14 +1276,21 @@ export function RegionalDirectFormModal({
                   </div>
                 )}
 
-                {/* Executive Summary in Amharic (Ethiopic Script Required) */}
+                {/* Executive Summary in Amharic (Required only for over/under achievement) */}
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
                     <Label htmlFor="rep-narrative" className="font-semibold">
-                      Executive Summary & Justification / ሪፖርት ማጠቃለያና ማብራሪያ (በአማርኛ) *
+                      Executive Summary & Justification / ሪፖርት ማጠቃለያና ማብራሪያ (በአማርኛ)
+                      {isNarrativeRequired ? " *" : " (Optional)"}
                     </Label>
-                    <Badge className="bg-emerald-100 text-emerald-800 text-[10px]">
-                      Amharic Script Required
+                    <Badge
+                      className={
+                        isNarrativeRequired
+                          ? "bg-amber-100 text-amber-800 text-[10px]"
+                          : "bg-slate-100 text-slate-700 text-[10px]"
+                      }
+                    >
+                      {isNarrativeRequired ? "Amharic Script Required (Variance)" : "Optional (On Target)"}
                     </Badge>
                   </div>
                   <Textarea
@@ -1285,7 +1302,7 @@ export function RegionalDirectFormModal({
                       setNarrative(e.target.value);
                       if (amharicValidationError) setAmharicValidationError(null);
                     }}
-                    required
+                    required={isNarrativeRequired}
                     className="font-sans text-sm resize-none"
                   />
                   {amharicValidationError ? (
@@ -1295,7 +1312,9 @@ export function RegionalDirectFormModal({
                     </p>
                   ) : (
                     <p className="text-[11px] text-slate-400">
-                      ማስታወሻ፦ ይፋዊ የፌዴራል ሪፖርት ግዴታ ስላለበት ጽሑፉ የአማርኛ ፊደላት ማካተት አለበት።
+                      {isNarrativeRequired
+                        ? "ማስታወሻ፦ ከዕቅድ በላይ ወይም በታች አፈጻጸም ስላለ የአማርኛ ማብራሪያ ግዴታ ነው።"
+                        : "ማስታወሻ፦ አፈጻጸሙ ከዕቅዱ ጋር እኩል ስለሆነ ማብራሪያ መፃፍ አማራጭ ነው።"}
                     </p>
                   )}
                 </div>
