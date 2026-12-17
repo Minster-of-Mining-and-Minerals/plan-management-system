@@ -4,8 +4,12 @@ import { useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useRouter } from "@/i18n/navigation";
-import { Network, Plus, ListTree, Table2, UserPlus, Eye, Pencil, Settings2 } from "lucide-react";
+import { Network, Plus, ListTree, Table2, UserPlus, Eye, Pencil, Settings2, Download, Power } from "lucide-react";
+import { ColumnDef } from "@tanstack/react-table";
 import { ActiveStatusBadge } from "@/components/ui/active-status-badge";
+import { Badge } from "@/components/ui/badge";
+import { DataTable } from "@/features/template/component/tableList/DataTable";
+import { TableLayout } from "@/features/template/component/tableList/TableLayout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -96,7 +100,10 @@ export default function ExternalStructureManagement() {
     return roles.filter((r: any) => !r.region_id && r.is_active !== false);
   }, [childScopedRoles, roles]);
 
-  const [view, setView] = useState<"tree" | "table">("table");
+  const [view, setView] = useState<"tree" | "table">("tree");
+  const [tableSearch, setTableSearch] = useState("");
+  const [tableStatusFilter, setTableStatusFilter] = useState("");
+  const [tableLevelFilter, setTableLevelFilter] = useState("");
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<ExternalUnitNode | null>(null);
   const [name, setName] = useState("");
@@ -123,6 +130,19 @@ export default function ExternalStructureManagement() {
   const unitLabel = getUnitLevelLabel(unit?.unit_level || "region", prefs);
   const rows = useMemo(() => flatten(tree).filter((r) => r.region_id !== unitId), [tree, unitId]);
   const directChildren = tree?.children || [];
+  const filteredRows = useMemo(() => {
+    const q = tableSearch.trim().toLowerCase();
+    return rows.filter((r) => {
+      if (tableStatusFilter === "active" && !r.is_active) return false;
+      if (tableStatusFilter === "inactive" && r.is_active) return false;
+      if (tableLevelFilter && r.unit_level !== tableLevelFilter) return false;
+      if (!q) return true;
+      return (
+        String(r.name || "").toLowerCase().includes(q) ||
+        String(r.code || "").toLowerCase().includes(q)
+      );
+    });
+  }, [rows, tableSearch, tableStatusFilter, tableLevelFilter]);
 
   if (!unitId || isLoading) return <Loading01 />;
 
@@ -272,6 +292,122 @@ export default function ExternalStructureManagement() {
 
   const goView = (u: ExternalUnitNode) => router.push(`/${unitId}/external-structure/${u.region_id}` as any);
 
+  const handleToggleUnitStatus = async (r: ExternalUnitNode) => {
+    try {
+      await setStatus({ parentId: unitId, unitId: r.region_id, is_active: !r.is_active }).unwrap();
+      actionFeedback.success(`${r.name} ${!r.is_active ? "activated" : "deactivated"}.`);
+    } catch (err: any) {
+      actionFeedback.error(err?.data?.message || "Failed to update status.");
+    }
+  };
+
+  const handleExportUnits = () => {
+    const headers = ["Name", "Level", "Code", "Users", "Departments", "Status"];
+    const csvRows = filteredRows.map((r) => [
+      `"${(r.name || "").replace(/"/g, '""')}"`,
+      `"${getUnitLevelLabel(r.unit_level, prefs)}"`,
+      `"${r.code || ""}"`,
+      r.users_count || 0,
+      r.departments_count || 0,
+      r.is_active ? "Active" : "Inactive",
+    ]);
+    const csv = [headers.join(","), ...csvRows.map((x) => x.join(","))].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${unit?.code || "external-structure"}-units.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const unitColumns: ColumnDef<ExternalUnitNode & { depth: number }>[] = [
+    {
+      accessorKey: "name",
+      header: "Unit Name",
+      cell: ({ row }) => {
+        const r = row.original;
+        return (
+          <div style={{ paddingLeft: `${Math.max(0, r.depth - 1) * 20}px` }} className="flex items-center gap-2">
+            <div className="h-8 w-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
+              <Network className="h-4 w-4" />
+            </div>
+            <div>
+              <div className="font-semibold text-foreground">{r.name}</div>
+              <div className="text-[11px] font-mono text-muted-foreground">{r.code}</div>
+            </div>
+          </div>
+        );
+      },
+    },
+    {
+      accessorKey: "unit_level",
+      header: "Level",
+      cell: ({ row }) => (
+        <Badge variant="outline" className="text-xs">
+          {getUnitLevelLabel(row.original.unit_level, prefs)}
+        </Badge>
+      ),
+    },
+    {
+      accessorKey: "users_count",
+      header: "Users",
+      cell: ({ row }) => <span className="font-medium">{row.original.users_count || 0}</span>,
+    },
+    {
+      accessorKey: "departments_count",
+      header: "Departments",
+      cell: ({ row }) => <span className="font-medium">{row.original.departments_count || 0}</span>,
+    },
+    {
+      accessorKey: "is_active",
+      header: "Status",
+      cell: ({ row }) => <ActiveStatusBadge isActive={row.original.is_active !== false} />,
+    },
+    {
+      id: "actions",
+      header: () => <div className="text-right">Actions</div>,
+      cell: ({ row }) => {
+        const r = row.original;
+        const direct = r.parent_region_id === unitId;
+        return (
+          <div className="flex justify-end gap-1">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => goView(r)}
+              title={`Manage ${getUnitLevelLabel(r.unit_level, prefs)}`}
+              className="h-8 gap-1 text-xs"
+            >
+              <Eye className="h-3.5 w-3.5" />
+              Manage
+            </Button>
+            {direct && canUpdate && (
+              <>
+                <Button size="sm" variant="ghost" onClick={() => openEdit(r)} title="Edit">
+                  <Pencil className="h-4 w-4" />
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => handleToggleUnitStatus(r)}
+                  title={r.is_active ? "Deactivate" : "Activate"}
+                >
+                  <Power className="h-4 w-4" />
+                </Button>
+              </>
+            )}
+            {direct && canCreate && r.is_active && (
+              <Button size="sm" variant="ghost" onClick={() => openAdmin(r)} title="Add administrator">
+                <UserPlus className="h-4 w-4" />
+              </Button>
+            )}
+          </div>
+        );
+      },
+    },
+  ];
+
   return (
     <div className="space-y-6">
       <Card>
@@ -286,7 +422,7 @@ export default function ExternalStructureManagement() {
               {childLevel === "zone" && labels.allowSubUnits
                 ? ` ${pluralizeUnitLabel(labels.zoneLabel)} add their own ${pluralizeUnitLabel(labels.woredaLabel).toLowerCase()}.`
                 : ""}{" "}
-              Units below you are view only.
+              Click Manage on any unit to configure its departments, users, roles, permissions, and UI branding.
             </CardDescription>
           </div>
           <div className="flex shrink-0 items-center gap-2">
@@ -339,67 +475,57 @@ export default function ExternalStructureManagement() {
           emptyText={`No ${pluralizeUnitLabel(childLabel).toLowerCase()} yet.`}
         />
       ) : (
-        <Card>
-          <CardContent className="pt-6">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Level</TableHead>
-                  <TableHead>Code</TableHead>
-                  <TableHead className="text-right">Users</TableHead>
-                  <TableHead className="text-right">Departments</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">
-                      No {pluralizeUnitLabel(childLabel).toLowerCase()} yet.
-                    </TableCell>
-                  </TableRow>
-                )}
-                {rows.map((r) => {
-                  const direct = r.parent_region_id === unitId;
-                  return (
-                    <TableRow key={r.region_id}>
-                      <TableCell style={{ paddingLeft: `${(r.depth - 1) * 24 + 16}px` }} className="font-medium">
-                        {r.name}
-                      </TableCell>
-                      <TableCell>{getUnitLevelLabel(r.unit_level, prefs)}</TableCell>
-                      <TableCell className="font-mono text-xs">{r.code}</TableCell>
-                      <TableCell className="text-right">{r.users_count}</TableCell>
-                      <TableCell className="text-right">{r.departments_count}</TableCell>
-                      <TableCell>
-                        <ActiveStatusBadge isActive={r.is_active !== false} />
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex justify-end gap-1">
-                          <Button size="sm" variant="outline" onClick={() => goView(r)} title={`Manage ${getUnitLevelLabel(r.unit_level, prefs)}`} className="h-8 gap-1 text-xs">
-                            <Eye className="h-3.5 w-3.5" />
-                            Manage
-                          </Button>
-                          {direct && canUpdate && (
-                            <Button size="sm" variant="ghost" onClick={() => openEdit(r)} title="Edit">
-                              <Pencil className="h-4 w-4" />
-                            </Button>
-                          )}
-                          {direct && canCreate && r.is_active && (
-                            <Button size="sm" variant="ghost" onClick={() => openAdmin(r)} title="Add administrator">
-                              <UserPlus className="h-4 w-4" />
-                            </Button>
-                          )}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
+        <TableLayout
+          title={`${labels.externalStructureLabel} Directory`}
+          description={`Manage ${pluralizeUnitLabel(childLabel).toLowerCase()} and sub-units under ${unit?.name}.`}
+          actions={[
+            ...(canCreate && unit?.is_active !== false
+              ? [
+                  {
+                    label: `Add ${childLabel}`,
+                    icon: <Plus className="h-4 w-4" />,
+                    variant: "default" as const,
+                    onClick: openCreate,
+                  },
+                ]
+              : []),
+            {
+              label: "Export",
+              icon: <Download className="h-4 w-4" />,
+              variant: "outline" as const,
+              onClick: handleExportUnits,
+            },
+          ]}
+          showSearch={false}
+        >
+          <div className="flex flex-wrap items-center gap-3 mb-4">
+            <Input
+              value={tableSearch}
+              onChange={(e) => setTableSearch(e.target.value)}
+              placeholder="Search by unit name or code..."
+              className="h-9 max-w-sm text-xs"
+            />
+            <select
+              value={tableLevelFilter}
+              onChange={(e) => setTableLevelFilter(e.target.value)}
+              className="h-9 rounded-md border border-input bg-background px-3 text-xs"
+            >
+              <option value="">All Levels</option>
+              <option value="zone">{labels.zoneLabel}</option>
+              {labels.allowSubUnits && <option value="woreda">{labels.woredaLabel}</option>}
+            </select>
+            <select
+              value={tableStatusFilter}
+              onChange={(e) => setTableStatusFilter(e.target.value)}
+              className="h-9 rounded-md border border-input bg-background px-3 text-xs"
+            >
+              <option value="">All Statuses</option>
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+            </select>
+          </div>
+          <DataTable columns={unitColumns} data={filteredRows} isLoading={isLoading} />
+        </TableLayout>
       )}
 
       {/* Create / edit unit */}
