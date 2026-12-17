@@ -9,6 +9,8 @@ import {
   CheckCircle2,
   Clock,
   Eye,
+  Lock,
+  Unlock,
   MessageSquare,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -44,6 +46,18 @@ import {
 } from "@/redux/api/licenseApi";
 import { toast } from "sonner";
 
+export interface DocumentPeriodOption {
+  label: string;
+  start?: string;
+  end?: string;
+  status?: "OPEN" | "GRACE_PERIOD" | "OPEN_ON_DEMAND" | "LOCKED_FUTURE" | "LOCKED_PAST";
+  isAccessible?: boolean;
+  openDate?: string;
+  closeDate?: string;
+  openingReason?: string;
+  openUntil?: string;
+}
+
 interface LicenseDocumentReportingPanelProps {
   licenseId: string;
   licenseNumber: string;
@@ -51,7 +65,7 @@ interface LicenseDocumentReportingPanelProps {
   isCurrentlyValid: boolean;
   assignmentId?: string;
   productionItemName?: string;
-  periodOptions?: Array<{ label: string; start?: string; end?: string }>;
+  periodOptions?: DocumentPeriodOption[];
 }
 
 export function LicenseDocumentReportingPanel({
@@ -77,29 +91,52 @@ export function LicenseDocumentReportingPanel({
   const [createReport, { isLoading: isSubmitting }] =
     useCreateLicenseDocumentReportMutation();
 
+  const accessiblePeriods = React.useMemo(
+    () => (periodOptions || []).filter((p) => p.isAccessible !== false),
+    [periodOptions]
+  );
+  const hasSchedulePeriods = Boolean(periodOptions && periodOptions.length > 0);
+  const hasOpenPeriod = !hasSchedulePeriods || accessiblePeriods.length > 0;
+
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [reportDate, setReportDate] = useState(
     () => new Date().toISOString().slice(0, 10)
   );
   const [periodLabel, setPeriodLabel] = useState(
-    () => periodOptions?.[0]?.label || ""
+    () => accessiblePeriods[0]?.label || ""
   );
   const [notes, setNotes] = useState("");
   const [attachments, setAttachments] = useState<LabeledAttachmentItem[]>([]);
   const [previewAttachment, setPreviewAttachment] =
     useState<PreviewableAttachment | null>(null);
 
-  const resetForm = () => {
+  const resetForm = (preferredPeriod?: string) => {
     setTitle("");
     setReportDate(new Date().toISOString().slice(0, 10));
-    setPeriodLabel(periodOptions?.[0]?.label || "");
+    setPeriodLabel(preferredPeriod ?? accessiblePeriods[0]?.label ?? "");
     setNotes("");
     setAttachments([]);
   };
 
+  const openSubmitModal = (preferredPeriod?: string) => {
+    resetForm(preferredPeriod);
+    setIsModalOpen(true);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (hasSchedulePeriods) {
+      if (!periodLabel.trim()) {
+        toast.error("Please select an open reporting period.");
+        return;
+      }
+      const chosen = accessiblePeriods.find((p) => p.label === periodLabel.trim());
+      if (!chosen) {
+        toast.error("The selected reporting period is locked.");
+        return;
+      }
+    }
     if (!title.trim()) {
       toast.error("Please enter a report title.");
       return;
@@ -157,9 +194,10 @@ export function LicenseDocumentReportingPanel({
               </span>
               <Button
                 size="sm"
-                onClick={() => setIsModalOpen(true)}
-                disabled={!isCurrentlyValid}
+                onClick={() => openSubmitModal()}
+                disabled={!isCurrentlyValid || !hasOpenPeriod}
                 className="gap-1.5 text-xs"
+                title={!hasOpenPeriod ? "No reporting period is currently open" : undefined}
               >
                 <Plus className="h-3.5 w-3.5" />
                 Submit Document Report
@@ -169,6 +207,104 @@ export function LicenseDocumentReportingPanel({
         </CardHeader>
 
         <CardContent className="p-0">
+          {hasSchedulePeriods && (
+            <div className="p-4 border-b bg-muted/10 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                  <Calendar className="h-3.5 w-3.5 text-indigo-600" />
+                  Configured Reporting Periods
+                </div>
+                <span className="text-[11px] text-muted-foreground">
+                  {accessiblePeriods.length} of {periodOptions!.length} period(s) currently open
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                {periodOptions!.map((p) => {
+                  const isAccessible = p.isAccessible !== false;
+                  const periodReportCount = reports.filter(
+                    (r) => r.reporting_period_label === p.label
+                  ).length;
+                  return (
+                    <div
+                      key={p.label}
+                      className={`rounded-lg border p-3 flex flex-col justify-between gap-2 text-xs ${
+                        isAccessible
+                          ? "bg-card border-emerald-500/30 shadow-xs"
+                          : "bg-muted/30 border-border/70 opacity-80"
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="font-semibold text-foreground">{p.label}</div>
+                          {p.start && p.end && (
+                            <div className="text-[11px] font-mono text-muted-foreground mt-0.5">
+                              {p.start} → {p.end}
+                            </div>
+                          )}
+                        </div>
+                        {p.status === "OPEN_ON_DEMAND" ? (
+                          <Badge className="bg-indigo-500/15 text-indigo-700 border-indigo-500/30 text-[10px] gap-1 shrink-0">
+                            <Unlock className="h-2.5 w-2.5" />
+                            Opened On-Demand
+                          </Badge>
+                        ) : p.status === "GRACE_PERIOD" ? (
+                          <Badge className="bg-amber-500/15 text-amber-700 border-amber-500/30 text-[10px] gap-1 shrink-0">
+                            <Clock className="h-2.5 w-2.5" />
+                            Grace Period
+                          </Badge>
+                        ) : p.status === "LOCKED_FUTURE" ? (
+                          <Badge variant="outline" className="text-[10px] text-slate-500 gap-1 shrink-0">
+                            <Lock className="h-2.5 w-2.5" />
+                            Locked Future
+                          </Badge>
+                        ) : p.status === "LOCKED_PAST" ? (
+                          <Badge variant="outline" className="text-[10px] text-destructive border-destructive/30 gap-1 shrink-0">
+                            <Lock className="h-2.5 w-2.5" />
+                            Locked Past
+                          </Badge>
+                        ) : (
+                          <Badge className="bg-emerald-500/15 text-emerald-700 border-emerald-500/30 text-[10px] gap-1 shrink-0">
+                            <Unlock className="h-2.5 w-2.5" />
+                            Open
+                          </Badge>
+                        )}
+                      </div>
+                      {p.openingReason && (
+                        <div className="text-[10px] text-indigo-600">
+                          Reopened{p.openUntil ? ` until ${p.openUntil}` : ""}: {p.openingReason}
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between pt-1 border-t border-border/50">
+                        <span className="text-[11px] text-muted-foreground font-mono">
+                          {periodReportCount} report(s)
+                        </span>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={isAccessible ? "default" : "outline"}
+                          disabled={!isAccessible || !isCurrentlyValid}
+                          onClick={() => openSubmitModal(p.label)}
+                          className="h-7 px-2.5 text-[11px] gap-1"
+                        >
+                          {isAccessible ? (
+                            <>
+                              <Plus className="h-3 w-3" />
+                              Submit Report
+                            </>
+                          ) : (
+                            <>
+                              <Lock className="h-3 w-3" />
+                              Locked
+                            </>
+                          )}
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           {isLoading ? (
             <div className="p-8 text-center text-xs text-muted-foreground">
               Loading document reports...
@@ -322,15 +458,16 @@ export function LicenseDocumentReportingPanel({
                 <Label htmlFor="docPeriodLabel" className="text-xs font-semibold">
                   Reporting Period {periodOptions && periodOptions.length > 0 ? "" : "(Optional)"}
                 </Label>
-                {periodOptions && periodOptions.length > 0 ? (
+                {hasSchedulePeriods ? (
                   <select
                     id="docPeriodLabel"
                     value={periodLabel}
                     onChange={(e) => setPeriodLabel(e.target.value)}
+                    required
                     className="mt-1 flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-xs shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                   >
-                    <option value="">Select period...</option>
-                    {periodOptions.map((opt) => (
+                    <option value="">Select open period...</option>
+                    {accessiblePeriods.map((opt) => (
                       <option key={opt.label} value={opt.label}>
                         {opt.label}
                         {opt.start && opt.end ? ` (${opt.start} to ${opt.end})` : ""}

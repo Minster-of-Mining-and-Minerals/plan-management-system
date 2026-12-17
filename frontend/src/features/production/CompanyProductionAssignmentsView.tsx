@@ -581,34 +581,37 @@ export function CompanyProductionAssignmentsView() {
       header: "Actions",
       cell: ({ row }) => {
         const rootTarget = row.original.targets?.find((t) => t.target_period_type === "year");
+        const isDocOnly = row.original.license?.licenseType?.reporting_mode === "document_only";
         return (
           <div className="text-right flex items-center justify-end gap-2">
-            {pendingAmendmentsMap.has(row.original.assignment_id) ? (
-              <Button
-                variant="default"
-                size="sm"
-                onClick={() => {
-                  setReviewMode("amendment");
-                  setReviewAssignmentId(row.original.assignment_id);
-                }}
-                className="h-8 text-xs flex items-center gap-1.5 font-medium bg-amber-600 hover:bg-amber-700 text-white"
-              >
-                <Scale className="h-3.5 w-3.5" />
-                Review Amendment
-              </Button>
-            ) : (
-              <Button
-                variant="default"
-                size="sm"
-                onClick={() => {
-                  setReviewMode("submission");
-                  setReviewAssignmentId(row.original.assignment_id);
-                }}
-                className="h-8 text-xs flex items-center gap-1.5 font-medium bg-amber-600 hover:bg-amber-700 text-white"
-              >
-                <ShieldCheck className="h-3.5 w-3.5" />
-                Review Targets
-              </Button>
+            {!isDocOnly && (
+              pendingAmendmentsMap.has(row.original.assignment_id) ? (
+                <Button
+                  variant="default"
+                  size="sm"
+                  onClick={() => {
+                    setReviewMode("amendment");
+                    setReviewAssignmentId(row.original.assignment_id);
+                  }}
+                  className="h-8 text-xs flex items-center gap-1.5 font-medium bg-amber-600 hover:bg-amber-700 text-white"
+                >
+                  <Scale className="h-3.5 w-3.5" />
+                  Review Amendment
+                </Button>
+              ) : (
+                <Button
+                  variant="default"
+                  size="sm"
+                  onClick={() => {
+                    setReviewMode("submission");
+                    setReviewAssignmentId(row.original.assignment_id);
+                  }}
+                  className="h-8 text-xs flex items-center gap-1.5 font-medium bg-amber-600 hover:bg-amber-700 text-white"
+                >
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  Review Targets
+                </Button>
+              )
             )}
             <Button
               variant="outline"
@@ -619,15 +622,17 @@ export function CompanyProductionAssignmentsView() {
               <Settings2 className="h-3.5 w-3.5 text-muted-foreground" />
               Edit Settings
             </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => handleOpenTargetModal(row.original)}
-              className="h-8 text-xs flex items-center gap-1.5 font-medium bg-teal-50 text-teal-800 hover:bg-teal-100 dark:bg-teal-950 dark:text-teal-200"
-            >
-              <Target className="h-3.5 w-3.5 text-teal-600" />
-              {rootTarget ? "Reallocate / Revise" : "Configure Targets"}
-            </Button>
+            {!isDocOnly && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => handleOpenTargetModal(row.original)}
+                className="h-8 text-xs flex items-center gap-1.5 font-medium bg-teal-50 text-teal-800 hover:bg-teal-100 dark:bg-teal-950 dark:text-teal-200"
+              >
+                <Target className="h-3.5 w-3.5 text-teal-600" />
+                {rootTarget ? "Reallocate / Revise" : "Configure Targets"}
+              </Button>
+            )}
             <Button
               variant="outline"
               size="sm"
@@ -1169,52 +1174,64 @@ export function CompanyProductionAssignmentsView() {
                 </select>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Reporting Frequency *</label>
-                  <select
-                    value={editFrequencyId}
-                    onChange={(e) => setEditFrequencyId(e.target.value)}
-                    className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
-                  >
-                    {frequencies.map((f) => (
-                      <option key={f.frequency_id} value={f.frequency_id}>
-                        {f.name} ({f.code})
-                      </option>
-                    ))}
-                  </select>
-                </div>
+              {(() => {
+                const selectedEditLic = editCompanyLicenses.find((l) => l.license_id === editLicenseId) || editingAssignment.license;
+                const isEditDocOnly = selectedEditLic?.licenseType?.reporting_mode === "document_only";
+                return (
+                  <>
+                    <div className={isEditDocOnly ? "" : "grid grid-cols-2 gap-3"}>
+                      <div>
+                        <label className="block text-xs font-semibold mb-1">Reporting Frequency *</label>
+                        <select
+                          value={editFrequencyId}
+                          onChange={(e) => setEditFrequencyId(e.target.value)}
+                          className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+                        >
+                          {frequencies.map((f) => (
+                            <option key={f.frequency_id} value={f.frequency_id}>
+                              {f.name} ({f.code})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
 
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Target Allocation Depth *</label>
-                  <select
-                    value={editAllocationDepth}
-                    onChange={(e) => setEditAllocationDepth(e.target.value)}
-                    className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
-                  >
-                    <option value="annual">Annual Target Only</option>
-                    <option value="semi_annual">Annual → Semiannual</option>
-                    <option value="quarterly">Annual → Quarterly</option>
-                    <option value="monthly">Annual → Monthly</option>
-                  </select>
-                </div>
-              </div>
+                      {!isEditDocOnly && (
+                        <div>
+                          <label className="block text-xs font-semibold mb-1">Target Allocation Depth *</label>
+                          <select
+                            value={editAllocationDepth}
+                            onChange={(e) => setEditAllocationDepth(e.target.value)}
+                            className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+                          >
+                            <option value="annual">Annual Target Only</option>
+                            <option value="semi_annual">Annual → Semiannual</option>
+                            <option value="quarterly">Annual → Quarterly</option>
+                            <option value="monthly">Annual → Monthly</option>
+                          </select>
+                        </div>
+                      )}
+                    </div>
 
-              <div>
-                <label className="block text-xs font-medium mb-1">Default Reporting Unit</label>
-                <select
-                  value={editDefaultUnitId}
-                  onChange={(e) => setEditDefaultUnitId(e.target.value)}
-                  className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
-                >
-                  <option value="">Standard (Base Unit)</option>
-                  {(editingAssignment.productionItem?.supportedUnits || []).map((u: any) => (
-                    <option key={u.unit_id} value={u.unit_id}>
-                      {u.measurementUnit?.name || u.unit?.name || "Unit"} ({u.measurementUnit?.symbol || u.unit?.symbol || ""})
-                    </option>
-                  ))}
-                </select>
-              </div>
+                    {!isEditDocOnly && (
+                      <div>
+                        <label className="block text-xs font-medium mb-1">Default Reporting Unit</label>
+                        <select
+                          value={editDefaultUnitId}
+                          onChange={(e) => setEditDefaultUnitId(e.target.value)}
+                          className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+                        >
+                          <option value="">Standard (Base Unit)</option>
+                          {(editingAssignment.productionItem?.supportedUnits || []).map((u: any) => (
+                            <option key={u.unit_id} value={u.unit_id}>
+                              {u.measurementUnit?.name || u.unit?.name || "Unit"} ({u.measurementUnit?.symbol || u.unit?.symbol || ""})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
 
               <div className="grid grid-cols-2 gap-3">
                 <div>

@@ -87,6 +87,7 @@ export function EditAssignmentModal({
 
   if (!assignment) return null;
 
+  const isDocOnly = assignment.license?.licenseType?.reporting_mode === "document_only";
   const item = assignment.productionItem;
   const unitsFromSupported = item?.supportedUnits?.map((u) => u.measurementUnit).filter(Boolean) || [];
   const directUnits = [
@@ -171,7 +172,7 @@ export function EditAssignmentModal({
             </Badge>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className={isDocOnly ? "" : "grid grid-cols-2 gap-4"}>
             {/* Reporting Frequency */}
             <div className="space-y-1.5">
               <Label className="text-xs font-semibold">Reporting Frequency *</Label>
@@ -194,45 +195,49 @@ export function EditAssignmentModal({
             </div>
 
             {/* Target Allocation Depth */}
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Target Allocation Depth</Label>
-              <Select
-                value={targetDepth}
-                onValueChange={(val: any) => setTargetDepth(val)}
-              >
-                <SelectTrigger className="text-xs capitalize">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="annual" className="text-xs">Annual Target Only</SelectItem>
-                  <SelectItem value="semi_annual" className="text-xs">Annual → Semiannual</SelectItem>
-                  <SelectItem value="quarterly" className="text-xs">Annual → Quarterly</SelectItem>
-                  <SelectItem value="monthly" className="text-xs">Annual → Monthly</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+            {!isDocOnly && (
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold">Target Allocation Depth</Label>
+                <Select
+                  value={targetDepth}
+                  onValueChange={(val: any) => setTargetDepth(val)}
+                >
+                  <SelectTrigger className="text-xs capitalize">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="annual" className="text-xs">Annual Target Only</SelectItem>
+                    <SelectItem value="semi_annual" className="text-xs">Annual → Semiannual</SelectItem>
+                    <SelectItem value="quarterly" className="text-xs">Annual → Quarterly</SelectItem>
+                    <SelectItem value="monthly" className="text-xs">Annual → Monthly</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
           </div>
 
           {/* Default Reporting Unit */}
-          <div className="space-y-1.5">
-            <Label className="text-xs font-semibold">Default Reporting Unit</Label>
-            <Select
-              value={selectedUnitId}
-              onValueChange={setSelectedUnitId}
-              disabled={unitsLoading}
-            >
-              <SelectTrigger className="text-xs">
-                <SelectValue placeholder="Select Measurement Unit" />
-              </SelectTrigger>
-              <SelectContent>
-                {availableUnits.map((u: any) => (
-                  <SelectItem key={u.unit_id} value={u.unit_id} className="text-xs">
-                    {u.name} {u.symbol ? `(${u.symbol})` : ""}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          {!isDocOnly && (
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Default Reporting Unit</Label>
+              <Select
+                value={selectedUnitId}
+                onValueChange={setSelectedUnitId}
+                disabled={unitsLoading}
+              >
+                <SelectTrigger className="text-xs">
+                  <SelectValue placeholder="Select Measurement Unit" />
+                </SelectTrigger>
+                <SelectContent>
+                  {availableUnits.map((u: any) => (
+                    <SelectItem key={u.unit_id} value={u.unit_id} className="text-xs">
+                      {u.name} {u.symbol ? `(${u.symbol})` : ""}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
 
           {/* Configuration Explanation Badge */}
           <div className="p-2.5 rounded-lg border border-primary/20 bg-primary/5 text-[11px] text-muted-foreground flex items-center gap-2">
