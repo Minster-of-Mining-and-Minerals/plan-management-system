@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useRouter } from "@/i18n/navigation";
 import { Network, Plus, ListTree, Table2, UserPlus, Eye, Pencil, Settings2 } from "lucide-react";
+import { ActiveStatusBadge } from "@/components/ui/active-status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -95,7 +96,7 @@ export default function ExternalStructureManagement() {
     return roles.filter((r: any) => !r.region_id && r.is_active !== false);
   }, [childScopedRoles, roles]);
 
-  const [view, setView] = useState<"tree" | "table">("tree");
+  const [view, setView] = useState<"tree" | "table">("table");
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<ExternalUnitNode | null>(null);
   const [name, setName] = useState("");
@@ -372,18 +373,13 @@ export default function ExternalStructureManagement() {
                       <TableCell className="text-right">{r.users_count}</TableCell>
                       <TableCell className="text-right">{r.departments_count}</TableCell>
                       <TableCell>
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                            r.is_active ? "bg-emerald-100 text-emerald-800" : "bg-red-100 text-red-800"
-                          }`}
-                        >
-                          {r.is_active ? "Active" : "Inactive"}
-                        </span>
+                        <ActiveStatusBadge isActive={r.is_active !== false} />
                       </TableCell>
                       <TableCell className="text-right">
                         <div className="flex justify-end gap-1">
-                          <Button size="sm" variant="ghost" onClick={() => goView(r)} title="View (read-only)">
-                            <Eye className="h-4 w-4" />
+                          <Button size="sm" variant="outline" onClick={() => goView(r)} title={`Manage ${getUnitLevelLabel(r.unit_level, prefs)}`} className="h-8 gap-1 text-xs">
+                            <Eye className="h-3.5 w-3.5" />
+                            Manage
                           </Button>
                           {direct && canUpdate && (
                             <Button size="sm" variant="ghost" onClick={() => openEdit(r)} title="Edit">

@@ -1,17 +1,20 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import Image from "next/image";
 import { useParams } from "next/navigation";
 import { ColumnDef } from "@tanstack/react-table";
 import {
   ArrowLeft,
   Building2,
+  Download,
   Edit,
-  Eye,
+  Globe,
   Info,
   KeyRound,
   Layers,
   LayoutDashboard,
+  Loader2,
   Mail,
   MapPin,
   Network,
@@ -19,11 +22,11 @@ import {
   Palette,
   Plus,
   Power,
+  RotateCcw,
   Save,
   Search,
   Shield,
-  Trash2,
-  Users,
+  UserPlus,
   Users2,
 } from "lucide-react";
 import { Link, useRouter } from "@/i18n/navigation";
@@ -58,7 +61,10 @@ import RegionalRoleList from "@/features/template/component/roleList/RegionalRol
 import RegionalStructureHierarchy from "@/features/regional-management/RegionalStructureHierarchy";
 import ExternalStructureTree from "./ExternalStructureTree";
 import Loading01 from "@/features/template/component/Loading/Loading01";
+import { LogoUploadField } from "@/components/common/LogoUploadField";
+import { UserAvatar } from "@/components/common/UserAvatar";
 import { actionFeedback } from "@/components/action-feedback";
+import { getFileUrl } from "@/utils/fileUrl";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useAuth } from "@/hooks/use-auth";
 import {
@@ -75,6 +81,7 @@ import {
   useCreateUserMutation,
   useUpdateUserMutation,
   useToggleUserStatusMutation,
+  useResetUserPasswordMutation,
 } from "@/redux/api/userApi";
 import {
   useGetRolesQuery,
@@ -145,7 +152,7 @@ export default function ExternalUnitDrillDown() {
     { skip: !unitId }
   );
   const { data: allPermissionsData = [], isLoading: isPermissionsLoading } =
-    useGetPermissionsQuery();
+    useGetPermissionsQuery({ scope: unitScope });
   const { data: brandingData } = useGetRegionalBrandingQuery(unitId, { skip: !unitId });
   const { data: assignments = [], isLoading: nrLoading } =
     useGetRegionalAssignedRequirementsQuery(
@@ -163,11 +170,12 @@ export default function ExternalUnitDrillDown() {
   const [createUser, { isLoading: isCreatingUser }] = useCreateUserMutation();
   const [updateUser, { isLoading: isUpdatingUser }] = useUpdateUserMutation();
   const [toggleUserStatus] = useToggleUserStatusMutation();
+  const [resetUserPassword] = useResetUserPasswordMutation();
   const [createRole, { isLoading: isCreatingRole }] = useCreateRoleMutation();
   const [updateRole, { isLoading: isUpdatingRole }] = useUpdateRoleMutation();
   const [togglePermissionMutation, { isLoading: isTogglingPermission }] =
     useTogglePermissionMutation();
-  const [updateBranding, { isLoading: isSavingBranding }] = useUpdateRegionalBrandingMutation();
+  const [updateBranding, { isLoading: isUpdatingBranding }] = useUpdateRegionalBrandingMutation();
 
   // Permissions for actions
   const canManageStructure =
@@ -190,6 +198,12 @@ export default function ExternalUnitDrillDown() {
     can("REGIONAL_ROLES:MANAGE") ||
     can("ZONE_ROLES:MANAGE") ||
     can("WOREDA_ROLES:MANAGE");
+  const canUpdateBranding =
+    !!isSuperAdmin ||
+    can("REGIONAL_EXTERNAL_STRUCTURE:MANAGE") ||
+    can("REGIONAL_BRANDING:UPDATE") ||
+    can("ZONE_BRANDING:UPDATE") ||
+    can("WOREDA_BRANDING:UPDATE");
 
   // Department Modal State
   const [isDeptModalOpen, setIsDeptModalOpen] = useState(false);
@@ -199,6 +213,7 @@ export default function ExternalUnitDrillDown() {
 
   // User Modal State
   const [userSearch, setUserSearch] = useState("");
+  const [userStatusFilter, setUserStatusFilter] = useState<string>("");
   const [isUserModalOpen, setIsUserModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<any | null>(null);
   const [userName, setUserName] = useState("");
@@ -225,6 +240,7 @@ export default function ExternalUnitDrillDown() {
   const [primaryColor, setPrimaryColor] = useState("#0C4A6E");
   const [secondaryColor, setSecondaryColor] = useState("#64748B");
   const [accentColor, setAccentColor] = useState("#CA8A04");
+  const [logoPrimaryPath, setLogoPrimaryPath] = useState<string | null>(null);
 
   useEffect(() => {
     if (brandingData) {
@@ -234,6 +250,7 @@ export default function ExternalUnitDrillDown() {
       setPrimaryColor(brandingData.primary_color || "#0C4A6E");
       setSecondaryColor(brandingData.secondary_color || "#64748B");
       setAccentColor(brandingData.accent_color || "#CA8A04");
+      setLogoPrimaryPath(brandingData.logo_primary_path || null);
     }
   }, [brandingData]);
 
@@ -289,13 +306,27 @@ export default function ExternalUnitDrillDown() {
 
   const filteredUsers = useMemo(() => {
     const q = userSearch.trim().toLowerCase();
-    if (!q) return users as any[];
-    return (users as any[]).filter(
-      (u) =>
+    return (users as any[]).filter((u) => {
+      if (userStatusFilter === "active" && !u.is_active) return false;
+      if (userStatusFilter === "inactive" && u.is_active) return false;
+      if (!q) return true;
+      return (
         String(u.full_name || "").toLowerCase().includes(q) ||
         String(u.email || "").toLowerCase().includes(q)
-    );
-  }, [users, userSearch]);
+      );
+    });
+  }, [users, userSearch, userStatusFilter]);
+
+  const usersByDepartment = useMemo(() => {
+    const map = new Map<string, any[]>();
+    for (const u of users as any[]) {
+      const deptId = u.regional_structure_id || u.regionalStructure?.regional_structure_id;
+      if (!deptId) continue;
+      if (!map.has(deptId)) map.set(deptId, []);
+      map.get(deptId)!.push(u);
+    }
+    return map;
+  }, [users]);
 
   const handleTogglePermission = useCallback(
     async (id: string) => {
@@ -357,12 +388,12 @@ export default function ExternalUnitDrillDown() {
   };
 
   // User handlers
-  const openCreateUser = () => {
+  const openCreateUser = (presetDeptId = "") => {
     setEditingUser(null);
     setUserName("");
     setUserEmail("");
     setUserPhone("");
-    setUserDeptId("");
+    setUserDeptId(presetDeptId);
     const adminRole = (scopedRoles as any[]).find((r) => /admin/i.test(r.name));
     setSelectedRoleIds(adminRole ? [adminRole.role_id] : []);
     setIsUserModalOpen(true);
@@ -428,6 +459,36 @@ export default function ExternalUnitDrillDown() {
     } catch (err: any) {
       actionFeedback.error(err?.data?.message || "Failed to change user status.");
     }
+  };
+
+  const handleResetPassword = async (u: any) => {
+    if (!(await actionFeedback.confirm(`Reset password for ${u.full_name} (${u.email})?`))) return;
+    try {
+      await resetUserPassword(u.user_id).unwrap();
+      actionFeedback.success("Password reset email/notification triggered.");
+    } catch (err: any) {
+      actionFeedback.error(err?.data?.message || "Failed to reset password.");
+    }
+  };
+
+  const handleExportUsers = () => {
+    const headers = ["Full Name", "Email", "Phone", "Department", "Roles", "Status"];
+    const rowsCsv = filteredUsers.map((u: any) => [
+      `"${(u.full_name || "").replace(/"/g, '""')}"`,
+      `"${(u.email || "").replace(/"/g, '""')}"`,
+      `"${(u.phone_number || "").replace(/"/g, '""')}"`,
+      `"${(u.regionalStructure?.name || "").replace(/"/g, '""')}"`,
+      `"${(u.roles || []).map((r: any) => r.name).join("; ")}"`,
+      u.is_active ? "Active" : "Inactive",
+    ]);
+    const csv = [headers.join(","), ...rowsCsv.map((r) => r.join(","))].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${unit?.code || "unit"}-users.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   // Role modal handlers
@@ -499,6 +560,7 @@ export default function ExternalUnitDrillDown() {
           primary_color: primaryColor,
           secondary_color: secondaryColor,
           accent_color: accentColor,
+          logo_primary_path: logoPrimaryPath || undefined,
         },
       }).unwrap();
       actionFeedback.success("UI & Branding configuration saved.");
@@ -522,7 +584,6 @@ export default function ExternalUnitDrillDown() {
   const prefs = unit.structure_preferences || subTree?.structure_preferences || null;
   const labels = resolveStructureLabels(prefs);
   const label = getUnitLevelLabel(unitLevel, prefs);
-  const childLabel = unit.child_unit_level ? getUnitLevelLabel(unit.child_unit_level, prefs) : "";
   const path = [...(unit.ancestors || [])].reverse();
 
   const sideActionTabs: ActionButton[] = [
@@ -584,21 +645,27 @@ export default function ExternalUnitDrillDown() {
     {
       accessorKey: "full_name",
       header: "User",
-      cell: ({ row }) => (
-        <div>
-          <div className="font-semibold text-foreground">{row.original.full_name}</div>
-          <div className="text-xs text-muted-foreground flex items-center gap-1">
-            <Mail className="h-3 w-3" /> {row.original.email}
+      cell: ({ row }) => {
+        const u = row.original;
+        return (
+          <div className="flex items-center gap-3">
+            <UserAvatar name={u.full_name} className="h-9 w-9 shrink-0" />
+            <div>
+              <div className="font-semibold text-foreground">{u.full_name}</div>
+              <div className="text-xs text-muted-foreground flex items-center gap-1">
+                <Mail className="h-3 w-3" /> {u.email}
+              </div>
+            </div>
           </div>
-        </div>
-      ),
+        );
+      },
     },
     {
       id: "department",
-      header: "Department",
+      header: "Organogram / Department",
       cell: ({ row }) => (
         <span className="text-xs text-muted-foreground">
-          {row.original.regionalStructure?.name || "—"}
+          {row.original.regionalStructure?.name || "Unassigned"}
         </span>
       ),
     },
@@ -622,23 +689,29 @@ export default function ExternalUnitDrillDown() {
     },
     {
       id: "actions",
-      header: "Actions",
-      cell: ({ row }) =>
-        canManageUsers ? (
-          <div className="flex items-center gap-1">
-            <Button size="sm" variant="ghost" onClick={() => openEditUser(row.original)}>
+      header: () => <div className="text-right">Actions</div>,
+      cell: ({ row }) => {
+        const u = row.original;
+        if (!canManageUsers) return null;
+        return (
+          <div className="flex items-center justify-end gap-1">
+            <Button size="sm" variant="ghost" onClick={() => openEditUser(u)} title="Edit User">
               <Edit className="h-3.5 w-3.5" />
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => handleResetPassword(u)} title="Reset Password">
+              <RotateCcw className="h-3.5 w-3.5" />
             </Button>
             <Button
               size="sm"
               variant="ghost"
-              onClick={() => handleToggleUserStatus(row.original)}
-              title={row.original.is_active ? "Deactivate" : "Activate"}
+              onClick={() => handleToggleUserStatus(u)}
+              title={u.is_active ? "Deactivate" : "Activate"}
             >
               <Power className="h-3.5 w-3.5" />
             </Button>
           </div>
-        ) : null,
+        );
+      },
     },
   ];
 
@@ -646,106 +719,61 @@ export default function ExternalUnitDrillDown() {
 
   return (
     <div className="space-y-6">
-      {/* Header matching RegionDetail */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Button variant="ghost" size="sm" onClick={() => router.push(`/${ownId}/external-structure` as any)}>
-            <ArrowLeft className="mr-1 h-4 w-4" /> {labels.externalStructureLabel}
-          </Button>
-          {path.map((a) => (
-            <span key={a.region_id} className="flex items-center gap-1">
-              <span>/</span>
-              {a.region_id === ownId ? (
-                <span>{a.name}</span>
-              ) : (
-                <Link className="underline-offset-4 hover:underline" href={`/${ownId}/external-structure/${a.region_id}`}>
-                  {a.name}
-                </Link>
-              )}
-            </span>
-          ))}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {sideActionTabs.map((action, idx) => (
-            <Button
-              key={idx}
-              type="button"
-              variant={action.variant || "outline"}
-              size="sm"
-              onClick={action.onClick}
-              className="gap-1.5 text-xs"
-            >
-              {action.icon}
-              <span>{action.label}</span>
+      {/* Top Breadcrumb & Banner matching RegionDetail */}
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-card p-5 rounded-lg border shadow-xs">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => router.push(`/${ownId}/external-structure` as any)}>
+              <ArrowLeft className="mr-1 h-3.5 w-3.5" /> {labels.externalStructureLabel}
             </Button>
-          ))}
+            {path.map((a) => (
+              <span key={a.region_id} className="flex items-center gap-1">
+                <span>/</span>
+                {a.region_id === ownId ? (
+                  <span>{a.name}</span>
+                ) : (
+                  <Link className="underline-offset-4 hover:underline" href={`/${ownId}/external-structure/${a.region_id}`}>
+                    {a.name}
+                  </Link>
+                )}
+              </span>
+            ))}
+          </div>
+          <div className="flex items-center gap-3">
+            <h1 className="text-2xl font-bold text-primary flex items-center gap-2">
+              <Globe className="h-6 w-6 text-primary" />
+              {unit.name}
+            </h1>
+            <Badge variant="outline">{label}</Badge>
+            <ActiveStatusBadge isActive={unit.is_active !== false} />
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Code: <span className="font-mono">{unit.code}</span> • {departments.length} Department(s) • {users.length} User(s) • {scopedRoles.length} {label} Role(s)
+          </p>
         </div>
       </div>
 
-      {/* Overview Banner */}
-      <Card>
-        <CardHeader>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <CardTitle className="flex items-center gap-2 text-xl">
-                <Network className="h-5 w-5 text-primary" />
-                {unit.name}
-                <Badge variant="outline">{label}</Badge>
-                <ActiveStatusBadge isActive={unit.is_active !== false} />
-              </CardTitle>
-              <CardDescription className="mt-1">
-                Code: <span className="font-mono">{unit.code}</span>
-                {unit.description ? ` — ${unit.description}` : ""}
-              </CardDescription>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <div className="rounded-lg border border-border bg-muted/30 p-3">
-              <p className="text-xs text-muted-foreground">Departments</p>
-              <p className="text-xl font-bold">{departments.length}</p>
-            </div>
-            <div className="rounded-lg border border-border bg-muted/30 p-3">
-              <p className="text-xs text-muted-foreground">Users</p>
-              <p className="text-xl font-bold">{users.length}</p>
-            </div>
-            <div className="rounded-lg border border-border bg-muted/30 p-3">
-              <p className="text-xs text-muted-foreground">Scoped Roles ({unitScope})</p>
-              <p className="text-xl font-bold">{scopedRoles.length}</p>
-            </div>
-            <div className="rounded-lg border border-border bg-muted/30 p-3">
-              <p className="text-xs text-muted-foreground">
-                {childLabel ? pluralizeUnitLabel(childLabel) : "Level"}
-              </p>
-              <p className="text-xl font-bold">
-                {childLabel ? subTree?.children?.length || 0 : label}
-              </p>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* TAB 1: DEPARTMENTS */}
+      {/* TAB 1: DEPARTMENTS & ORGANOGRAM USER ASSIGNMENT */}
       {activeTab === "departments" && (
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between gap-4">
-            <div>
-              <CardTitle className="flex items-center gap-2 text-base">
-                <Building2 className="h-4 w-4 text-primary" />
-                {unit.name} Departments
-              </CardTitle>
-              <CardDescription className="text-xs">
-                Manage internal departments and organizational units for {unit.name}.
-              </CardDescription>
-            </div>
-            {canManageStructure && (
-              <Button size="sm" onClick={() => openAddDept("")} className="gap-1.5 text-xs">
-                <Plus className="h-4 w-4" /> Add Department
-              </Button>
-            )}
-          </CardHeader>
-          <CardContent>
+        <div className="space-y-6">
+          <TableLayout
+            title={`${unit.name} Organogram & Departments`}
+            description={`Manage internal departments and assign staff users to their organogram units in ${unit.name}.`}
+            actions={
+              canManageStructure
+                ? [
+                    {
+                      label: "Add Department",
+                      icon: <Plus className="h-4 w-4" />,
+                      variant: "default",
+                      onClick: () => openAddDept(""),
+                    },
+                  ]
+                : []
+            }
+            sideActions={sideActionTabs}
+            showSearch={false}
+          >
             {deptLoading ? (
               <Loading01 />
             ) : (
@@ -759,36 +787,117 @@ export default function ExternalUnitDrillDown() {
                 onEdit={openEditDept}
               />
             )}
-          </CardContent>
-        </Card>
+          </TableLayout>
+
+          {/* Users-to-Organogram Mapping Table */}
+          <Card className="border shadow-xs">
+            <CardHeader className="flex flex-row items-center justify-between gap-4 border-b pb-4">
+              <div>
+                <CardTitle className="text-base flex items-center gap-2">
+                  <Users2 className="h-4 w-4 text-primary" />
+                  Organogram User Assignments ({unit.name})
+                </CardTitle>
+                <CardDescription className="text-xs">
+                  Assign users directly to departments in the {unit.name} organogram.
+                </CardDescription>
+              </div>
+            </CardHeader>
+            <CardContent className="pt-4">
+              {departments.length === 0 ? (
+                <p className="text-xs text-muted-foreground">Create departments above first to assign users to the organogram.</p>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Department</TableHead>
+                      <TableHead>Assigned Users</TableHead>
+                      <TableHead className="text-right">Action</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {departments.map((d) => {
+                      const deptUsers = usersByDepartment.get(d.regional_structure_id) || [];
+                      return (
+                        <TableRow key={d.regional_structure_id}>
+                          <TableCell className="font-medium">{d.name}</TableCell>
+                          <TableCell>
+                            {deptUsers.length === 0 ? (
+                              <span className="text-xs text-muted-foreground">No users assigned</span>
+                            ) : (
+                              <div className="flex flex-wrap gap-1.5">
+                                {deptUsers.map((u: any) => (
+                                  <Badge key={u.user_id} variant="secondary" className="text-[11px] gap-1">
+                                    {u.full_name}
+                                  </Badge>
+                                ))}
+                              </div>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            {canManageUsers && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-7 text-xs gap-1"
+                                onClick={() => openCreateUser(d.regional_structure_id)}
+                              >
+                                <UserPlus className="h-3.5 w-3.5" /> Assign User
+                              </Button>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          </Card>
+        </div>
       )}
 
       {/* TAB 2: USERS */}
       {activeTab === "users" && (
         <TableLayout
-          title={`${unit.name} Users`}
-          description={`Create and manage ${label.toLowerCase()} user accounts and assign ${unitScope} roles.`}
-          actions={
-            canManageUsers
+          title={`${label} User Accounts`}
+          description={`Staff user accounts strictly isolated to ${unit.name} (${unitScope} permissions).`}
+          actions={[
+            ...(canManageUsers
               ? [
                   {
                     label: `Add ${label} User`,
                     icon: <Plus className="h-4 w-4" />,
-                    variant: "default",
-                    onClick: openCreateUser,
+                    variant: "default" as ActionButton["variant"],
+                    onClick: () => openCreateUser(""),
                   },
                 ]
-              : []
-          }
+              : []),
+            {
+              label: "Export",
+              icon: <Download className="h-4 w-4" />,
+              variant: "outline" as ActionButton["variant"],
+              onClick: handleExportUsers,
+            },
+          ]}
+          sideActions={sideActionTabs}
           showSearch={false}
         >
-          <div className="mb-3 max-w-sm">
+          <div className="flex flex-wrap items-center gap-3 mb-4">
             <Input
               value={userSearch}
               onChange={(e) => setUserSearch(e.target.value)}
               placeholder="Search users by name or email..."
-              className="h-9 text-xs"
+              className="h-9 max-w-sm text-xs"
             />
+            <select
+              value={userStatusFilter}
+              onChange={(e) => setUserStatusFilter(e.target.value)}
+              className="h-9 rounded-md border border-input bg-background px-3 text-xs"
+            >
+              <option value="">All Statuses</option>
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+            </select>
           </div>
           <DataTable columns={userColumns} data={filteredUsers} isLoading={usersLoading} />
         </TableLayout>
@@ -797,6 +906,7 @@ export default function ExternalUnitDrillDown() {
       {/* TAB 3: ROLES */}
       {activeTab === "roles" && (
         <RegionalRoleList
+          sideActions={sideActionTabs}
           regionId={unitId}
           roleScope={unitScope}
           onCreateRole={canManageRoles ? openCreateRoleModal : undefined}
@@ -814,21 +924,36 @@ export default function ExternalUnitDrillDown() {
                 {label} Operational Permissions ({permPrefix}*)
               </p>
               <p className="mt-0.5 opacity-90">
-                Permissions strictly scoped to {label.toLowerCase()} administration, staff, roles, branding, planning, and reporting.
+                These permissions control authority strictly inside {label.toLowerCase()} domains, decoupled from federal and regional permissions.
               </p>
             </div>
           </div>
           <StatsComponent stats={permissionStats} />
-          <div className="w-full bg-card border border-border rounded-lg shadow-xs">
+          <div className="w-full bg-white dark:bg-card border border-border rounded-lg shadow-sm">
             <div className="p-6 border-b flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div>
-                <h2 className="text-lg font-bold text-primary flex items-center gap-2">
+                <h2 className="text-xl font-bold text-primary flex items-center gap-2">
                   <MapPin className="h-5 w-5 text-indigo-600" />
                   {label} Permissions Catalog
                 </h2>
-                <p className="text-xs text-muted-foreground mt-1">
-                  {permissionStats.total} permissions • {permissionStats.active} active
+                <p className="text-sm text-muted-foreground mt-1">
+                  {permissionStats.total} total permissions • {permissionStats.active} active • {permissionStats.inactive} inactive
                 </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                {sideActionTabs.map((action, index) => (
+                  <Button
+                    key={index}
+                    type="button"
+                    variant={action.variant || "default"}
+                    size={action.size || "default"}
+                    onClick={action.onClick}
+                    className="flex items-center space-x-2"
+                  >
+                    {action.icon && <span className="h-4 w-4">{action.icon}</span>}
+                    <span>{action.label}</span>
+                  </Button>
+                ))}
               </div>
               <div className="relative w-full lg:w-72">
                 <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -865,77 +990,189 @@ export default function ExternalUnitDrillDown() {
 
       {/* TAB 5: UI CONFIGURATION & BRANDING */}
       {activeTab === "branding" && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base font-semibold flex items-center gap-2">
-              <Palette className="h-5 w-5 text-primary" />
-              {label} UI &amp; System Branding ({unit.name})
-            </CardTitle>
-            <CardDescription className="text-xs">
-              Configure custom portal names, tagline, and theme colors for {unit.name}.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleSaveBranding} className="space-y-4 max-w-2xl">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold">Full System Name</label>
-                  <Input
-                    value={systemFullName}
-                    onChange={(e) => setSystemFullName(e.target.value)}
-                    placeholder={`${unit.name} ${label} PMS`}
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold">Short System Name</label>
-                  <Input
-                    value={systemShortName}
-                    onChange={(e) => setSystemShortName(e.target.value)}
-                    placeholder={`${unit.code} PMS`}
-                  />
-                </div>
-              </div>
-              <div className="space-y-1">
-                <label className="text-xs font-semibold">System Tagline</label>
-                <Input
-                  value={systemTagline}
-                  onChange={(e) => setSystemTagline(e.target.value)}
-                  placeholder={`${label} Planning and Reporting`}
-                />
-              </div>
-              <div className="grid gap-4 sm:grid-cols-3">
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold">Primary Color</label>
-                  <Input type="color" value={primaryColor} onChange={(e) => setPrimaryColor(e.target.value)} className="h-10 p-1" />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold">Secondary Color</label>
-                  <Input type="color" value={secondaryColor} onChange={(e) => setSecondaryColor(e.target.value)} className="h-10 p-1" />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold">Accent Color</label>
-                  <Input type="color" value={accentColor} onChange={(e) => setAccentColor(e.target.value)} className="h-10 p-1" />
-                </div>
-              </div>
-              <div className="pt-2">
-                <Button type="submit" disabled={isSavingBranding} className="gap-1.5 text-xs">
-                  <Save className="h-4 w-4" />
-                  {isSavingBranding ? "Saving..." : "Save UI Configuration"}
+        <div className="space-y-6">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-card p-6 rounded-lg border shadow-xs">
+            <div>
+              <h2 className="text-xl font-bold text-primary flex items-center gap-2">
+                <Palette className="h-5 w-5 text-primary" />
+                {label} UI &amp; System Branding
+              </h2>
+              <p className="text-sm text-muted-foreground mt-1">
+                Configure custom branding, official authority logo, and theme colors for {unit.name}.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              {sideActionTabs.map((action, index) => (
+                <Button
+                  key={index}
+                  type="button"
+                  variant={action.variant || "default"}
+                  size={action.size || "default"}
+                  onClick={action.onClick}
+                  className="flex items-center space-x-2"
+                >
+                  {action.icon && <span className="h-4 w-4">{action.icon}</span>}
+                  <span>{action.label}</span>
                 </Button>
-              </div>
-            </form>
-          </CardContent>
-        </Card>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid gap-6 lg:grid-cols-3">
+            <div className="lg:col-span-2">
+              <Card className="border shadow-sm">
+                <CardHeader>
+                  <CardTitle className="text-base font-semibold flex items-center gap-2">
+                    <Palette className="h-5 w-5 text-primary" />
+                    System Identity &amp; UI Configuration
+                  </CardTitle>
+                  <CardDescription className="text-xs">
+                    Customize portal display names, logo, and theme palette for {unit.name}.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <form onSubmit={handleSaveBranding} className="space-y-5">
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-semibold">Full System Name</label>
+                        <Input
+                          value={systemFullName}
+                          onChange={(e) => setSystemFullName(e.target.value)}
+                          placeholder={`${unit.name} ${label} PMS`}
+                          disabled={!canUpdateBranding}
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-semibold">Short Name / Initials</label>
+                        <Input
+                          value={systemShortName}
+                          onChange={(e) => setSystemShortName(e.target.value)}
+                          placeholder={`${unit.code} PMS`}
+                          disabled={!canUpdateBranding}
+                        />
+                      </div>
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold">System Tagline</label>
+                      <Input
+                        value={systemTagline}
+                        onChange={(e) => setSystemTagline(e.target.value)}
+                        placeholder={`${label} Planning and Reporting`}
+                        disabled={!canUpdateBranding}
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <LogoUploadField
+                        label={`Official ${label} Logo`}
+                        value={logoPrimaryPath}
+                        onChange={(val) => setLogoPrimaryPath(val)}
+                        disabled={!canUpdateBranding}
+                        successMessage="Logo uploaded successfully"
+                        errorMessage="Failed to upload logo"
+                      />
+                    </div>
+                    <div className="grid gap-4 sm:grid-cols-3 pt-2">
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-semibold">Primary Color</label>
+                        <div className="flex items-center gap-2">
+                          <input type="color" value={primaryColor} onChange={(e) => setPrimaryColor(e.target.value)} disabled={!canUpdateBranding} className="h-9 w-12 rounded cursor-pointer border" />
+                          <Input value={primaryColor} onChange={(e) => setPrimaryColor(e.target.value)} disabled={!canUpdateBranding} className="font-mono text-xs uppercase" />
+                        </div>
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-semibold">Secondary Color</label>
+                        <div className="flex items-center gap-2">
+                          <input type="color" value={secondaryColor} onChange={(e) => setSecondaryColor(e.target.value)} disabled={!canUpdateBranding} className="h-9 w-12 rounded cursor-pointer border" />
+                          <Input value={secondaryColor} onChange={(e) => setSecondaryColor(e.target.value)} disabled={!canUpdateBranding} className="font-mono text-xs uppercase" />
+                        </div>
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-semibold">Accent Color</label>
+                        <div className="flex items-center gap-2">
+                          <input type="color" value={accentColor} onChange={(e) => setAccentColor(e.target.value)} disabled={!canUpdateBranding} className="h-9 w-12 rounded cursor-pointer border" />
+                          <Input value={accentColor} onChange={(e) => setAccentColor(e.target.value)} disabled={!canUpdateBranding} className="font-mono text-xs uppercase" />
+                        </div>
+                      </div>
+                    </div>
+                    {canUpdateBranding && (
+                      <div className="pt-2 flex justify-end">
+                        <Button type="submit" disabled={isUpdatingBranding} className="gap-2">
+                          {isUpdatingBranding ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                          Save UI Configuration
+                        </Button>
+                      </div>
+                    )}
+                  </form>
+                </CardContent>
+              </Card>
+            </div>
+
+            {/* Live Portal Preview Card */}
+            <Card className="border shadow-sm h-fit">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-sm font-semibold">Live Portal Preview</CardTitle>
+                <CardDescription className="text-xs">
+                  Preview of how {unit.name} portal header appears to its users.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="rounded-lg overflow-hidden border">
+                  <div className="p-4 text-white flex items-center gap-3" style={{ backgroundColor: primaryColor }}>
+                    {logoPrimaryPath ? (
+                      <Image
+                        src={getFileUrl(logoPrimaryPath) || "/logo-only.png"}
+                        alt={unit.name}
+                        width={36}
+                        height={36}
+                        className="rounded bg-white/90 p-0.5 object-contain"
+                      />
+                    ) : (
+                      <div className="h-9 w-9 rounded bg-white/20 flex items-center justify-center font-bold text-xs">
+                        {systemShortName || unit.code}
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <div className="font-bold text-sm truncate">
+                        {systemFullName || `${unit.name} ${label} PMS`}
+                      </div>
+                      <div className="text-[11px] opacity-85 truncate">
+                        {systemTagline || `${label} Planning & Reporting`}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="p-3 bg-background flex items-center justify-between text-xs">
+                    <span className="font-medium" style={{ color: secondaryColor }}>
+                      Navigation Theme
+                    </span>
+                    <span className="px-2 py-0.5 rounded text-white text-[11px] font-semibold" style={{ backgroundColor: accentColor }}>
+                      Accent
+                    </span>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        </div>
       )}
 
       {/* TAB 6: EXTERNAL STRUCTURE SUBTREE */}
       {activeTab === "external" && unitLevel === "zone" && (
         <Card>
-          <CardHeader>
-            <CardTitle className="text-base">{pluralizeUnitLabel(labels.woredaLabel)} under {unit.name}</CardTitle>
-            <CardDescription className="text-xs">
-              Oversee and drill down into {pluralizeUnitLabel(labels.woredaLabel).toLowerCase()} managed by {unit.name}.
-            </CardDescription>
+          <CardHeader className="flex flex-row items-center justify-between gap-4">
+            <div>
+              <CardTitle className="text-base">{pluralizeUnitLabel(labels.woredaLabel)} under {unit.name}</CardTitle>
+              <CardDescription className="text-xs">
+                Oversee and drill down into {pluralizeUnitLabel(labels.woredaLabel).toLowerCase()} managed by {unit.name}.
+              </CardDescription>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {sideActionTabs.map((action, index) => (
+                <Button key={index} type="button" variant={action.variant || "outline"} size="sm" onClick={action.onClick} className="gap-1.5 text-xs">
+                  {action.icon}
+                  <span>{action.label}</span>
+                </Button>
+              ))}
+            </div>
           </CardHeader>
           <CardContent>
             {subTree && <ExternalStructureTree roots={[subTree]} onView={goUnit} />}
@@ -945,70 +1182,70 @@ export default function ExternalUnitDrillDown() {
 
       {/* TAB 7: REPORTING OVERSIGHT */}
       {activeTab === "reporting" && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">National Reporting ({assignments.length})</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {nrLoading ? (
-              <Loading01 />
-            ) : !assignments.length ? (
-              <p className="text-sm text-muted-foreground">No national reporting assignments.</p>
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Indicator</TableHead>
-                    <TableHead>Annual Target</TableHead>
-                    <TableHead>Status</TableHead>
+        <TableLayout
+          title={`National Reporting (${assignments.length})`}
+          description={`Assigned national reporting indicators for ${unit.name}.`}
+          sideActions={sideActionTabs}
+          showSearch={false}
+        >
+          {nrLoading ? (
+            <Loading01 />
+          ) : !assignments.length ? (
+            <p className="text-sm text-muted-foreground">No national reporting assignments.</p>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Indicator</TableHead>
+                  <TableHead>Annual Target</TableHead>
+                  <TableHead>Status</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {assignments.map((a: any) => (
+                  <TableRow key={a.assignment_id}>
+                    <TableCell className="font-medium">{a.requirement?.name || a.requirement_id}</TableCell>
+                    <TableCell>{fmt(a.annual_target)}</TableCell>
+                    <TableCell>{a.status}</TableCell>
                   </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {assignments.map((a: any) => (
-                    <TableRow key={a.assignment_id}>
-                      <TableCell className="font-medium">{a.requirement?.name || a.requirement_id}</TableCell>
-                      <TableCell>{fmt(a.annual_target)}</TableCell>
-                      <TableCell>{a.status}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-          </CardContent>
-        </Card>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </TableLayout>
       )}
 
       {/* TAB 8: ISSUES OVERSIGHT */}
       {activeTab === "issues" && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Issues</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {issuesLoading ? (
-              <Loading01 />
-            ) : !(issues as any)?.data?.length ? (
-              <p className="text-sm text-muted-foreground">No issues logged for this unit.</p>
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Title</TableHead>
-                    <TableHead>Status</TableHead>
+        <TableLayout
+          title="Issues Oversight"
+          description={`Issues reported or escalated within ${unit.name}.`}
+          sideActions={sideActionTabs}
+          showSearch={false}
+        >
+          {issuesLoading ? (
+            <Loading01 />
+          ) : !(issues as any)?.data?.length ? (
+            <p className="text-sm text-muted-foreground">No issues logged for this unit.</p>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Title</TableHead>
+                  <TableHead>Status</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {(issues as any).data.map((i: any) => (
+                  <TableRow key={i.issue_id}>
+                    <TableCell className="font-medium">{i.title}</TableCell>
+                    <TableCell>{i.status}</TableCell>
                   </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {(issues as any).data.map((i: any) => (
-                    <TableRow key={i.issue_id}>
-                      <TableCell className="font-medium">{i.title}</TableCell>
-                      <TableCell>{i.status}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-          </CardContent>
-        </Card>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </TableLayout>
       )}
 
       {/* Department Modal */}
@@ -1043,7 +1280,7 @@ export default function ExternalUnitDrillDown() {
           <DialogHeader>
             <DialogTitle>{editingUser ? `Edit ${label} User` : `Create ${label} User`}</DialogTitle>
             <DialogDescription className="text-xs">
-              Assign department and {unitScope}-scoped roles for {unit.name}.
+              Assign department in organogram and {unitScope}-scoped roles for {unit.name}.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSaveUser} className="space-y-3">
@@ -1062,7 +1299,7 @@ export default function ExternalUnitDrillDown() {
               </div>
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-semibold">Department</label>
+              <label className="text-xs font-semibold">Organogram Department</label>
               <select
                 value={userDeptId}
                 onChange={(e) => setUserDeptId(e.target.value)}

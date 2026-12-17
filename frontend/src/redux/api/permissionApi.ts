@@ -3,7 +3,7 @@ import type { Permission } from "../types/permission";
 
 export type GetPermissionsParams = {
   government_structure_id?: string;
-  scope?: "all" | "regional" | "company" | "purchasing_center" | "system";
+  scope?: "all" | "regional" | "zone" | "woreda" | "company" | "purchasing_center" | "system";
   tier?: "standard" | "special";
 };
 

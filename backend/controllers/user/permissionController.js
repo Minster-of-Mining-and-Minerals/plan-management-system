@@ -15,10 +15,38 @@ const getPermissions = async (req, res) => {
     const normalizedTier = tier ? normalizePermissionTier(tier) : null;
     const wantsSpecialTier = normalizedTier === PERMISSION_TIER.SPECIAL;
 
-    // Strict regional separation: return only regional operational permissions when scope=regional or caller is regional
-    if (scope === "regional" || req.user?.is_regional) {
+    // Strict regional/zone/woreda separation
+    if (scope === "regional" || scope === "zone" || scope === "woreda" || req.user?.is_regional) {
+      let resourceFilter;
+      if (scope === "zone") {
+        resourceFilter = { [Op.like]: "zone\\_%" };
+      } else if (scope === "woreda") {
+        resourceFilter = { [Op.like]: "woreda\\_%" };
+      } else if (scope === "regional") {
+        resourceFilter = { [Op.like]: "regional\\_%" };
+      } else {
+        const unitLevel = String(req.user?.unit_level || "region").toLowerCase();
+        if (unitLevel === "woreda") {
+          resourceFilter = { [Op.like]: "woreda\\_%" };
+        } else if (unitLevel === "zone") {
+          resourceFilter = {
+            [Op.or]: [
+              { [Op.like]: "zone\\_%" },
+              { [Op.like]: "woreda\\_%" },
+            ],
+          };
+        } else {
+          resourceFilter = {
+            [Op.or]: [
+              { [Op.like]: "regional\\_%" },
+              { [Op.like]: "zone\\_%" },
+              { [Op.like]: "woreda\\_%" },
+            ],
+          };
+        }
+      }
       const where = {
-        resource: { [Op.like]: "regional\\_%" },
+        ...(Array.isArray(resourceFilter[Op.or]) ? { [Op.or]: resourceFilter[Op.or].map((r) => ({ resource: r })) } : { resource: resourceFilter }),
       };
       if (is_active !== undefined) {
         where.is_active = is_active === "true";
@@ -209,13 +237,23 @@ const getStructureEffectivePermissionsHandler = async (req, res) => {
 
 function canManagePermissionRecord(req, permission) {
   if (isSuperAdminActor(req)) return true;
-  const isRegional = permission.resource.startsWith("regional_");
+  const isRegional =
+    permission.resource.startsWith("regional_") ||
+    permission.resource.startsWith("zone_") ||
+    permission.resource.startsWith("woreda_");
   if (isRegional) {
     const userPerms = (req.user?.permissions || []).map((p) => String(p).toLowerCase());
     return (
       userPerms.includes("regional_permissions:update") ||
       userPerms.includes("regional_permissions:manage") ||
-      userPerms.includes("regional_users:manage")
+      userPerms.includes("regional_users:manage") ||
+      userPerms.includes("zone_permissions:update") ||
+      userPerms.includes("zone_permissions:manage") ||
+      userPerms.includes("zone_users:manage") ||
+      userPerms.includes("woreda_permissions:update") ||
+      userPerms.includes("woreda_permissions:manage") ||
+      userPerms.includes("woreda_users:manage") ||
+      userPerms.includes("regional_external_structure:manage")
     );
   }
   const isPurchasingCenter = permission.resource.startsWith("purchasing_center_");

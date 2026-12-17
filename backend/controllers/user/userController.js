@@ -1369,10 +1369,18 @@ const getUsers = async (req, res) => {
           message: "Access denied: cannot access users of another region.",
         });
       }
-      // Regional users are strictly isolated to their assigned region
+      // Regional users can view their own unit and any descendant unit in their subtree
+      const actorPerms = (req.user.permissions || []).map((p) => String(p).toLowerCase());
       const hasRegionalUserRead =
-        req.user.permissions?.includes("regional_users:read") ||
-        req.user.permissions?.includes("regional_users:manage") ||
+        actorPerms.includes("regional_users:read") ||
+        actorPerms.includes("regional_users:manage") ||
+        actorPerms.includes("zone_users:read") ||
+        actorPerms.includes("zone_users:manage") ||
+        actorPerms.includes("woreda_users:read") ||
+        actorPerms.includes("woreda_users:manage") ||
+        (isUnitDrillDown &&
+          (actorPerms.includes("regional_external_structure:read") ||
+            actorPerms.includes("regional_external_structure:manage"))) ||
         isSuperAdminActor(req);
 
       if (!hasRegionalUserRead) {
