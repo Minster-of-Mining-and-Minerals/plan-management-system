@@ -711,7 +711,6 @@ export function NationalDashboardTab() {
                 <SelectItem value="all">Full Year Aggregated</SelectItem>
                 <SelectItem value="Hamle (2018)">Hamle (2018 EC)</SelectItem>
                 <SelectItem value="Nehase (2018)">Nehase (2018 EC)</SelectItem>
-                <SelectItem value="Pagume (2018)">Pagume (2018 EC)</SelectItem>
                 <SelectItem value="Meskerem (2019)">Meskerem (2019 EC)</SelectItem>
                 <SelectItem value="Tikimt (2019)">Tikimt (2019 EC)</SelectItem>
                 <SelectItem value="Hidar (2019)">Hidar (2019 EC)</SelectItem>

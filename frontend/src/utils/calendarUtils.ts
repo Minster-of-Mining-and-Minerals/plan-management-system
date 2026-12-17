@@ -484,7 +484,13 @@ export function generateCalendarPeriods(
         let pEndMonth = currMonth;
         let pEndDay: number;
         if (currDay === 1) {
-          pEndDay = getEthiopianDaysInMonth(currYear, currMonth);
+          if (currMonth === 12) {
+            // Fold Pagume (13) into Nehase (12) so 12 monthly divisions end at Sene
+            pEndMonth = 13;
+            pEndDay = getEthiopianDaysInMonth(currYear, 13);
+          } else {
+            pEndDay = getEthiopianDaysInMonth(currYear, currMonth);
+          }
         } else {
           const next = addEthiopianMonths(currYear, currMonth, 1);
           pEndYear = next.year;

@@ -701,9 +701,6 @@ export function NationalRegionDetailView({
               <SelectItem value="Nehase (2018)" className="text-xs">
                 Nehase (2018 EC)
               </SelectItem>
-              <SelectItem value="Pagume (2018)" className="text-xs">
-                Pagume (2018 EC)
-              </SelectItem>
               <SelectItem value="Meskerem (2019)" className="text-xs">
                 Meskerem (2019 EC)
               </SelectItem>

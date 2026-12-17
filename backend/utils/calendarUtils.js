@@ -586,12 +586,17 @@ function generateCalendarPeriods(startDateStr, endDateStr, frequencyOrMode, cale
         if (pStartDt > endDt) break;
 
         // End of this EC month (day 30 for 1..12, day 5/6 for Pagume 13)
-        // Or if started mid-month (day > 1), step 1 EC month - 1 day
+        // Fold Pagume (13) into Nehase (12) so 12 monthly divisions end at Sene without a 5-day orphan month
         let pEndYear = currYear;
         let pEndMonth = currMonth;
         let pEndDay;
         if (currDay === 1) {
-          pEndDay = getEthiopianDaysInMonth(currYear, currMonth);
+          if (currMonth === 12) {
+            pEndMonth = 13;
+            pEndDay = getEthiopianDaysInMonth(currYear, 13);
+          } else {
+            pEndDay = getEthiopianDaysInMonth(currYear, currMonth);
+          }
         } else {
           const next = addEthiopianMonths(currYear, currMonth, 1);
           pEndYear = next.year;
