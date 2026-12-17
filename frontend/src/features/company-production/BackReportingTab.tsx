@@ -40,14 +40,32 @@ function reportingPeriods(root?: ReportingHierarchyNode): ReportingHierarchyNode
   );
 }
 
-export function BackReportingTab({ assignments }: { assignments: CompanyProductionAssignment[] }) {
+export function BackReportingTab({
+  assignments,
+  initialAssignmentId,
+  hideSelector = false,
+}: {
+  assignments: CompanyProductionAssignment[];
+  initialAssignmentId?: string;
+  hideSelector?: boolean;
+}) {
   const { canAny } = usePermissions();
-  const canManage = canAny(["COMPANY_PRODUCTION:MANAGE", "COMPANY_PRODUCTION:ASSIGN"] as any);
+  const canManage = canAny([
+    "COMPANY_PRODUCTION:MANAGE",
+    "COMPANY_PRODUCTION:ASSIGN",
+    "COMPANY_PRODUCTION:UPDATE",
+  ] as any);
   const reportable = assignments.filter((a) => a.is_active);
-  const [assignmentId, setAssignmentId] = useState<string>(reportable[0]?.assignment_id || "");
+  const [assignmentId, setAssignmentId] = useState<string>(
+    initialAssignmentId || reportable[0]?.assignment_id || ""
+  );
   useEffect(() => {
-    if (!assignmentId && reportable[0]) setAssignmentId(reportable[0].assignment_id);
-  }, [assignmentId, reportable]);
+    if (initialAssignmentId) {
+      setAssignmentId(initialAssignmentId);
+    } else if (!assignmentId && reportable[0]) {
+      setAssignmentId(reportable[0].assignment_id);
+    }
+  }, [initialAssignmentId, assignmentId, reportable]);
 
   const selected = reportable.find((a) => a.assignment_id === assignmentId);
   const isDaily = selected?.reportingFrequency?.code === "daily";
@@ -125,20 +143,24 @@ export function BackReportingTab({ assignments }: { assignments: CompanyProducti
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="max-w-md space-y-1.5">
-            <Label className="text-xs font-semibold">Production assignment</Label>
-            <select
-              value={assignmentId}
-              onChange={(e) => setAssignmentId(e.target.value)}
-              className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-            >
-              {reportable.map((a) => (
-                <option key={a.assignment_id} value={a.assignment_id}>
-                  {a.productionItem?.name || "Item"} — {a.license?.license_number || "License"} ({a.reportingFrequency?.name || "—"})
-                </option>
-              ))}
-            </select>
-          </div>
+          {!hideSelector && (
+            <div className="max-w-lg space-y-1.5">
+              <Label className="text-xs font-semibold">Production assignment</Label>
+              <select
+                value={assignmentId}
+                onChange={(e) => setAssignmentId(e.target.value)}
+                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+              >
+                {reportable.map((a) => (
+                  <option key={a.assignment_id} value={a.assignment_id}>
+                    {a.company?.name ? `${a.company.name} — ` : ""}
+                    {a.productionItem?.name || "Item"} — {a.license?.license_number || "License"} (
+                    {a.reportingFrequency?.name || "—"})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {isDaily && (
             <p className="text-xs text-muted-foreground">

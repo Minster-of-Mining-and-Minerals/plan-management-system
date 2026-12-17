@@ -1,10 +1,22 @@
+import {
+  generateCalendarPeriods as generateEcCalendarPeriods,
+  calculateCalendarAnnualEndDate,
+} from "@/utils/calendarUtils";
+
 /**
- * Real calendar reporting/target periods, anchored on the schedule start date
- * (e.g. Jul 8 -> Aug 7, Aug 8 -> Sep 7). Must match the backend
- * generateCalendarPeriods() in productionPeriodAccessService.js.
+ * Ethiopian Calendar (EC) reporting/target periods with Pagume merged into Nehase
+ * (12 monthly divisions Hamle–Sene, 4 quarters Q1–Q4, 2 semesters H1–H2, 1 annual).
+ * Matches generateCalendarPeriods() in backend/services/production/productionPeriodAccessService.js.
  */
 
 export const MONTHS_BY_PREFIX: Record<string, number> = { M: 1, Q: 3, H: 6, "": 12, Y: 12 };
+
+const FREQ_BY_MONTHS: Record<number, string> = {
+  1: "monthly",
+  3: "quarterly",
+  6: "semi_annually",
+  12: "annually",
+};
 
 function toIso(d: Date) {
   return d.toISOString().slice(0, 10);
@@ -33,12 +45,38 @@ export interface CalendarPeriod {
 export function generateCalendarPeriods(start: string, end: string, monthsPerPeriod: number, prefix: string): CalendarPeriod[] {
   const out: CalendarPeriod[] = [];
   const pfx = prefix || "Y";
-  for (let i = 0; i < 600; i++) {
-    const pStart = addMonthsAnchored(start, i * monthsPerPeriod);
-    if (pStart > end) break;
-    let pEnd = addDays(addMonthsAnchored(start, (i + 1) * monthsPerPeriod), -1);
-    if (pEnd > end) pEnd = end;
-    out.push({ code: `${pfx}${i + 1}`, label: `${pfx}${i + 1} (${pStart} ~ ${pEnd})`, start: pStart, end: pEnd });
+  const freq = FREQ_BY_MONTHS[monthsPerPeriod];
+
+  if (!freq) {
+    for (let i = 0; i < 600; i++) {
+      const pStart = addMonthsAnchored(start, i * monthsPerPeriod);
+      if (pStart > end) break;
+      let pEnd = addDays(addMonthsAnchored(start, (i + 1) * monthsPerPeriod), -1);
+      if (pEnd > end) pEnd = end;
+      out.push({ code: `${pfx}${i + 1}`, label: `${pfx}${i + 1} (${pStart} ~ ${pEnd})`, start: pStart, end: pEnd });
+    }
+    return out;
+  }
+
+  let cursor = start;
+  let globalIdx = 1;
+  for (let yr = 0; yr < 50 && cursor <= end; yr++) {
+    const yearEnd = calculateCalendarAnnualEndDate(cursor, "EC") || end;
+    const sliceEnd = yearEnd < end ? yearEnd : end;
+    const ecSlices = generateEcCalendarPeriods(cursor, sliceEnd, freq, "EC");
+    if (!ecSlices.length) break;
+    for (const s of ecSlices) {
+      out.push({
+        code: `${pfx}${globalIdx}`,
+        label: `${pfx}${globalIdx} (${s.start_date} ~ ${s.end_date})`,
+        start: s.start_date,
+        end: s.end_date,
+      });
+      globalIdx += 1;
+    }
+    const lastEnd = ecSlices[ecSlices.length - 1].end_date;
+    if (lastEnd >= end) break;
+    cursor = addDays(lastEnd, 1);
   }
   return out;
 }

@@ -13,7 +13,15 @@ import {
   Scale,
   RotateCcw,
   CheckCircle2,
+  LockOpen,
 } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { BackReportingTab } from "@/features/company-production/BackReportingTab";
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -77,6 +85,7 @@ export function CompanyProductionAssignmentsView() {
 
   // Review Modal State
   const [reviewAssignmentId, setReviewAssignmentId] = useState<string | null>(null);
+  const [lockedWindowAssignment, setLockedWindowAssignment] = useState<CompanyProductionAssignment | null>(null);
 
   // Edit Assignment Modal
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -615,6 +624,16 @@ export function CompanyProductionAssignmentsView() {
             >
               <Target className="h-3.5 w-3.5 text-teal-600" />
               {rootTarget ? "Reallocate / Revise" : "Configure Targets"}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setLockedWindowAssignment(row.original)}
+              className="h-8 text-xs flex items-center gap-1.5"
+              title="Open past locked reporting window for this company"
+            >
+              <LockOpen className="h-3.5 w-3.5 text-amber-600" />
+              Open Window
             </Button>
           </div>
         );
@@ -1360,6 +1379,29 @@ export function CompanyProductionAssignmentsView() {
         onClose={() => setReviewAssignmentId(null)}
         onSuccess={() => refetch()}
       />
+
+      {/* Open Locked Past Window Modal */}
+      <Dialog
+        open={Boolean(lockedWindowAssignment)}
+        onOpenChange={(open) => !open && setLockedWindowAssignment(null)}
+      >
+        <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base">
+              <LockOpen className="h-4 w-4 text-amber-600" />
+              Open Locked Window — {lockedWindowAssignment?.company?.name || "Company"} (
+              {lockedWindowAssignment?.productionItem?.name || "Item"})
+            </DialogTitle>
+          </DialogHeader>
+          {lockedWindowAssignment && (
+            <BackReportingTab
+              assignments={[lockedWindowAssignment]}
+              initialAssignmentId={lockedWindowAssignment.assignment_id}
+              hideSelector
+            />
+          )}
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

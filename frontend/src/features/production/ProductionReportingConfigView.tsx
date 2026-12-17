@@ -56,6 +56,8 @@ import type { CompanyProductionAssignment, ProductionReportingFrequency } from "
 import { useAuth } from "@/hooks/use-auth";
 import { toast } from "sonner";
 import Loading01 from "@/features/template/component/Loading/Loading01";
+import { BackReportingTab } from "@/features/company-production/BackReportingTab";
+import { History } from "lucide-react";
 
 export function ProductionReportingConfigView() {
   const { roles } = useAuth();
@@ -252,7 +254,7 @@ export function ProductionReportingConfigView() {
 
       {/* TOP-LEVEL TABS */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-        <TabsList className="grid grid-cols-2 max-w-md">
+        <TabsList className="grid grid-cols-3 max-w-2xl">
           <TabsTrigger value="frequencies" className="flex items-center gap-2">
             <Clock className="h-4 w-4" />
             <span>Global Frequencies</span>
@@ -266,6 +268,10 @@ export function ProductionReportingConfigView() {
             <Badge variant="outline" className="ml-1 text-[10px]">
               {assignments.length}
             </Badge>
+          </TabsTrigger>
+          <TabsTrigger value="back-reporting" className="flex items-center gap-2">
+            <History className="h-4 w-4" />
+            <span>Open Locked Windows</span>
           </TabsTrigger>
         </TabsList>
 
@@ -519,6 +525,10 @@ export function ProductionReportingConfigView() {
               </table>
             </div>
           </div>
+        </TabsContent>
+
+        <TabsContent value="back-reporting" className="space-y-6">
+          <BackReportingTab assignments={assignments} />
         </TabsContent>
       </Tabs>
 

@@ -11,6 +11,10 @@ const {
   User,
 } = require("../../models");
 const { Op } = require("sequelize");
+const {
+  generateCalendarPeriods: generateEcCalendarPeriods,
+  calculateCalendarAnnualEndDate,
+} = require("../../utils/calendarUtils");
 
 /**
  * Standard Period Classifications
@@ -274,41 +278,74 @@ function addMonthsAnchored(anchorStr, months) {
   return target.toISOString().slice(0, 10);
 }
 
+const FREQ_BY_MONTHS = {
+  1: "monthly",
+  3: "quarterly",
+  6: "semi_annually",
+  12: "annually",
+};
+
 /**
- * Split [startStr, endStr] into real calendar periods of `monthsPerPeriod` months,
- * anchored on the start date (e.g. Jul 8 -> Aug 7, Aug 8 -> Sep 7, ...).
- * The last period is cut at endStr. This is the single source of period dates for
- * targets, the reporting screen and report submission.
+ * Split [startStr, endStr] into Ethiopian Calendar (EC) periods of `monthsPerPeriod`
+ * months (12 monthly divisions Hamle–Sene with Pagume merged into Nehase, 4 quarters
+ * Q1–Q4, 2 semesters H1–H2, or 1 annual division), stepping year-by-year for multi-year ranges.
  */
 function generateCalendarPeriods(startStr, endStr, monthsPerPeriod, prefix = null, periodType = null) {
   const meta = PERIOD_META[monthsPerPeriod] || { prefix: "P", type: "period" };
   const pfx = prefix === null ? meta.prefix : prefix;
   const type = periodType || meta.type;
+  const freq = FREQ_BY_MONTHS[monthsPerPeriod];
+  if (!freq) {
+    const periods = [];
+    for (let i = 0; i < 600; i++) {
+      const pStart = addMonthsAnchored(startStr, i * monthsPerPeriod);
+      if (pStart > endStr) break;
+      let pEnd = offsetDateStr(addMonthsAnchored(startStr, (i + 1) * monthsPerPeriod), -1);
+      if (pEnd > endStr) pEnd = endStr;
+      periods.push({
+        period_type: type,
+        period_code: `${pfx}${i + 1}`,
+        period_label: `${pfx}${i + 1} (${pStart} ~ ${pEnd})`,
+        period_start_date: pStart,
+        period_end_date: pEnd,
+      });
+    }
+    return periods;
+  }
+
   const periods = [];
-  for (let i = 0; i < 600; i++) {
-    const pStart = addMonthsAnchored(startStr, i * monthsPerPeriod);
-    if (pStart > endStr) break;
-    let pEnd = offsetDateStr(addMonthsAnchored(startStr, (i + 1) * monthsPerPeriod), -1);
-    if (pEnd > endStr) pEnd = endStr;
-    periods.push({
-      period_type: type,
-      period_code: `${pfx}${i + 1}`,
-      period_label: `${pfx}${i + 1} (${pStart} ~ ${pEnd})`,
-      period_start_date: pStart,
-      period_end_date: pEnd,
-    });
+  let cursor = startStr;
+  let globalIdx = 1;
+  for (let yr = 0; yr < 50 && cursor <= endStr; yr++) {
+    const yearEnd = calculateCalendarAnnualEndDate(cursor, "EC") || endStr;
+    const sliceEnd = yearEnd < endStr ? yearEnd : endStr;
+    const ecSlices = generateEcCalendarPeriods(cursor, sliceEnd, freq, "EC");
+    if (!ecSlices.length) break;
+    for (const s of ecSlices) {
+      periods.push({
+        period_type: type,
+        period_code: `${pfx}${globalIdx}`,
+        period_label: `${pfx}${globalIdx} (${s.start_date} ~ ${s.end_date})`,
+        period_start_date: s.start_date,
+        period_end_date: s.end_date,
+      });
+      globalIdx += 1;
+    }
+    const lastEnd = ecSlices[ecSlices.length - 1].end_date;
+    if (lastEnd >= endStr) break;
+    cursor = offsetDateStr(lastEnd, 1);
   }
   return periods;
 }
 
-/** Effective schedule range of an assignment (defaults to one year from its start). */
+/** Effective schedule range of an assignment (defaults to one EC year from its start). */
 function resolveAssignmentRange(assignment, todayStr) {
   const currentYear = Number(String(todayStr || getBusinessToday()).slice(0, 4));
   const effStart = assignment.effective_from || `${currentYear}-01-01`;
   let effEnd = assignment.effective_to;
   if (!effEnd) {
     effEnd = assignment.effective_from
-      ? offsetDateStr(addMonthsAnchored(assignment.effective_from, 12), -1)
+      ? calculateCalendarAnnualEndDate(assignment.effective_from, "EC")
       : `${currentYear}-12-31`;
   }
   return { effStart, effEnd };
