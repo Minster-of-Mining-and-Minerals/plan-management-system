@@ -3,8 +3,6 @@
 const { v4: uuidv4 } = require("uuid");
 const { QueryTypes } = require("sequelize");
 
-const ZONE_ADMINISTRATION_ROLE_ID = "30000000-0000-4000-8000-000000000002";
-
 module.exports = {
   async up(queryInterface) {
     const now = new Date();
@@ -16,7 +14,7 @@ module.exports = {
       );
       let roleId = existing[0]?.role_id;
       if (!roleId) {
-        roleId = ZONE_ADMINISTRATION_ROLE_ID;
+        roleId = uuidv4();
         await queryInterface.bulkInsert(
           "roles",
           [
