@@ -39,7 +39,7 @@ const DEFAULT_PLANNING_CONFIG = {
   breakdown_mode: "quarterly",
   custom_periods: [],
   calendar_system: "GC",
-  enforce_reporting_window: false,
+  enforce_reporting_window: true,
   reporting_window_configs: {
     ...DEFAULT_REPORTING_WINDOW_RULES,
     periods: {},

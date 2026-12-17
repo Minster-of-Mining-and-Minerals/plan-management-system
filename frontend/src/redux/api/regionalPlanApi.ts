@@ -41,6 +41,7 @@ export const regionalPlanApi = baseApi.injectEndpoints({
       invalidatesTags: (_res, _err, { region_id }) => [
         { type: "RegionalPlanConfig", id: region_id },
         { type: "RegionalPlanConfig", id: "LIST" },
+        "RegionalPlanVersions",
         { type: "RegionalPlanVersions", id: "LIST" },
         { type: "RegionalPlanNodes", id: region_id },
         { type: "RegionalPlanNodes", id: "LIST" },
@@ -56,6 +57,7 @@ export const regionalPlanApi = baseApi.injectEndpoints({
       invalidatesTags: (_res, _err, { region_id }) => [
         { type: "RegionalPlanConfig", id: region_id },
         { type: "RegionalPlanConfig", id: "LIST" },
+        "RegionalPlanVersions",
         { type: "RegionalPlanVersions", id: "LIST" },
         { type: "RegionalPlanNodes", id: region_id },
         { type: "RegionalPlanNodes", id: "LIST" },
@@ -183,6 +185,7 @@ export const regionalPlanApi = baseApi.injectEndpoints({
       invalidatesTags: (_res, _err, { versionId }) => [
         { type: "RegionalPlanConfig", id: `version-${versionId}` },
         "RegionalPlanConfig",
+        "RegionalPlanVersions",
         { type: "RegionalPlanVersions", id: versionId },
       ],
     }),

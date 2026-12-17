@@ -46,6 +46,8 @@ export const planningConfigApi = baseApi.injectEndpoints({
       invalidatesTags: (_r, _e, { versionId }) => [
         { type: "PlanningConfiguration", id: `version-${versionId}` },
         "PlanningConfiguration",
+        "PlanVersions",
+        "PlanNodes",
       ],
     }),
 
@@ -59,7 +61,7 @@ export const planningConfigApi = baseApi.injectEndpoints({
         body,
       }),
       transformResponse: (response: { data: PlanningConfiguration }) => response.data,
-      invalidatesTags: ["PlanningConfiguration"],
+      invalidatesTags: ["PlanningConfiguration", "PlanVersions", "PlanNodes"],
     }),
 
     restoreDefaultPlanningConfiguration: builder.mutation<
@@ -72,7 +74,7 @@ export const planningConfigApi = baseApi.injectEndpoints({
         body: body ?? {},
       }),
       transformResponse: (response: { data: PlanningConfiguration }) => response.data,
-      invalidatesTags: ["PlanningConfiguration"],
+      invalidatesTags: ["PlanningConfiguration", "PlanVersions", "PlanNodes"],
     }),
   }),
 });

@@ -98,7 +98,7 @@ module.exports = (sequelize, DataTypes) => {
       enforce_reporting_window: {
         type: DataTypes.BOOLEAN,
         allowNull: false,
-        defaultValue: false,
+        defaultValue: true,
       },
       reporting_window_configs: {
         type: DataTypes.JSONB,

@@ -164,6 +164,14 @@ module.exports = (sequelize, DataTypes) => {
         type: DataTypes.DATE,
         allowNull: true,
       },
+      reporting_window_override_until: {
+        type: DataTypes.DATE,
+        allowNull: true,
+      },
+      reporting_window_override_reason: {
+        type: DataTypes.TEXT,
+        allowNull: true,
+      },
       annual_targets_finalized_at: {
         type: DataTypes.DATE,
         allowNull: true,

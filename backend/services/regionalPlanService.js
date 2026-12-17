@@ -626,7 +626,7 @@ async function restoreDefaultRegionalPlanningConfig(regionId) {
     target_units: DEFAULT_TARGET_UNITS,
     breakdown_mode: "quarterly",
     custom_periods: [],
-    enforce_reporting_window: false,
+    enforce_reporting_window: true,
     reporting_window_configs: { ...DEFAULT_REPORTING_WINDOW_RULES, periods: {} },
   });
   return config;
@@ -1568,15 +1568,21 @@ async function getRegionalPlanVersionById(versionId, regionId) {
       const ownedCfg = master?.regional_planning_config_id
         ? await RegionalPlanningConfiguration.findByPk(master.regional_planning_config_id)
         : null;
-      const cfg = liveCfg?.enforce_reporting_window
+      const cfg = liveCfg
         ? {
             ...(ownedCfg?.get ? ownedCfg.get({ plain: true }) : ownedCfg || {}),
-            enforce_reporting_window: true,
+            enforce_reporting_window: Boolean(liveCfg.enforce_reporting_window),
             reporting_window_configs: liveCfg.reporting_window_configs,
             breakdown_mode: ownedCfg?.breakdown_mode || liveCfg.breakdown_mode,
           }
-        : ownedCfg || liveCfg;
+        : ownedCfg;
       if (cfg?.enforce_reporting_window) {
+        const overrideUntil = version.reporting_window_override_until
+          ? new Date(version.reporting_window_override_until)
+          : null;
+        const hasActiveOverride = Boolean(
+          overrideUntil && !Number.isNaN(overrideUntil.getTime()) && overrideUntil >= new Date()
+        );
         const rule = resolveEffectivePeriodWindowRule(cfg, cfg.breakdown_mode, version.period_label);
         const wEval = evaluateReportingWindowForPeriod({
           periodStartDate: version.planning_start_date,
@@ -1584,7 +1590,7 @@ async function getRegionalPlanVersionById(versionId, regionId) {
           rule,
         });
         const isSeqLocked = version.execution_status === "locked" || Boolean(version.is_locked);
-        const canEditActuals = !isSeqLocked && wEval.can_edit_actuals;
+        const canEditActuals = !isSeqLocked && (hasActiveOverride || wEval.can_edit_actuals);
         const nextExecStatus = isSeqLocked ? "locked" : "open";
         version.execution_status = nextExecStatus;
         version.is_locked = isSeqLocked;
@@ -1597,7 +1603,9 @@ async function getRegionalPlanVersionById(versionId, regionId) {
           can_complete: canEditActuals,
           is_locked: isSeqLocked,
           enforce_reporting_window: true,
-          window_status: wEval.window_status,
+          execution_reopening: hasActiveOverride,
+          override_expires_at: hasActiveOverride ? version.reporting_window_override_until : null,
+          window_status: hasActiveOverride ? "open" : wEval.window_status,
           window_open_date: wEval.window_open_date,
           window_close_date: wEval.window_close_date,
           days_until_open: wEval.days_until_open,
@@ -4887,17 +4895,23 @@ async function listRegionalExecutionPeriods(annualOrMasterVersionId, regionId) {
   const ownedConfig = version.regional_planning_config_id
     ? await RegionalPlanningConfiguration.findByPk(version.regional_planning_config_id)
     : null;
-  const effectiveConfig = liveConfig?.enforce_reporting_window
+  const effectiveConfig = liveConfig
     ? {
         ...(ownedConfig?.get ? ownedConfig.get({ plain: true }) : ownedConfig || {}),
-        enforce_reporting_window: true,
+        enforce_reporting_window: Boolean(liveConfig.enforce_reporting_window),
         reporting_window_configs: liveConfig.reporting_window_configs,
         breakdown_mode: ownedConfig?.breakdown_mode || liveConfig.breakdown_mode,
       }
-    : ownedConfig || liveConfig;
+    : ownedConfig;
 
   for (const p of periods) {
     if (effectiveConfig?.enforce_reporting_window && p.execution_status !== "completed" && p.status !== "completed") {
+      const overrideUntil = p.reporting_window_override_until
+        ? new Date(p.reporting_window_override_until)
+        : null;
+      const hasActiveOverride = Boolean(
+        overrideUntil && !Number.isNaN(overrideUntil.getTime()) && overrideUntil >= new Date()
+      );
       const rule = resolveEffectivePeriodWindowRule(effectiveConfig, effectiveConfig.breakdown_mode, p.period_label);
       const wEval = evaluateReportingWindowForPeriod({
         periodStartDate: p.planning_start_date,
@@ -4905,7 +4919,7 @@ async function listRegionalExecutionPeriods(annualOrMasterVersionId, regionId) {
         rule,
       });
       const isSeqLocked = p.execution_status === "locked" || Boolean(p.is_locked);
-      const canEditActuals = !isSeqLocked && wEval.can_edit_actuals;
+      const canEditActuals = !isSeqLocked && (hasActiveOverride || wEval.can_edit_actuals);
       const nextExecStatus = isSeqLocked ? "locked" : "open";
       p.execution_status = nextExecStatus;
       p.is_locked = isSeqLocked;
@@ -4918,7 +4932,9 @@ async function listRegionalExecutionPeriods(annualOrMasterVersionId, regionId) {
         can_complete: canEditActuals,
         is_locked: isSeqLocked,
         enforce_reporting_window: true,
-        window_status: wEval.window_status,
+        execution_reopening: hasActiveOverride,
+        override_expires_at: hasActiveOverride ? p.reporting_window_override_until : null,
+        window_status: hasActiveOverride ? "open" : wEval.window_status,
         window_open_date: wEval.window_open_date,
         window_close_date: wEval.window_close_date,
         days_until_open: wEval.days_until_open,
@@ -5682,10 +5698,13 @@ async function reopenRegionalExecutionPeriod(periodVersionId, regionId, userOrUs
 
   // Preserve all node actuals, status, narration, and attachments intact.
   // Reopen the execution window for editing, revision, and resubmission.
+  const untilDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+  untilDate.setHours(23, 59, 59, 999);
   await period.update({
     status: "active",
     execution_status: "open",
     is_locked: false,
+    reporting_window_override_until: untilDate,
   });
 
   // If the parent annual version was marked completed, reactivate it so the period is open within active annual context
@@ -5843,6 +5862,34 @@ async function updateRegionalPeriodActual(nodeId, regionId, payload, userOrUserI
     if (node.planVersion.is_locked) {
       await node.planVersion.update({ is_locked: false });
       node.planVersion.is_locked = false;
+    }
+
+    // Enforce reporting window unless an active on-demand override is in effect
+    const liveCfg = await getEffectiveRegionalPlanningConfig(regionId);
+    if (liveCfg?.enforce_reporting_window) {
+      const overrideUntil = node.planVersion.reporting_window_override_until
+        ? new Date(node.planVersion.reporting_window_override_until)
+        : null;
+      const hasActiveOverride = Boolean(
+        overrideUntil && !Number.isNaN(overrideUntil.getTime()) && overrideUntil >= new Date()
+      );
+      if (!hasActiveOverride) {
+        const rule = resolveEffectivePeriodWindowRule(liveCfg, liveCfg.breakdown_mode, node.planVersion.period_label);
+        const wEval = evaluateReportingWindowForPeriod({
+          periodStartDate: node.planVersion.planning_start_date,
+          periodEndDate: node.planVersion.planning_end_date,
+          rule,
+        });
+        if (!wEval.can_edit_actuals) {
+          const error = new Error(
+            wEval.window_status === "upcoming"
+              ? `Reporting window is not open yet (opens ${wEval.window_open_date}).`
+              : `Reporting window has closed (${wEval.window_close_date}).`
+          );
+          error.status = 403;
+          throw error;
+        }
+      }
     }
   }
 

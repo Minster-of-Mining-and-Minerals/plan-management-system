@@ -48,16 +48,29 @@ async function isRegionalExecutionPeriodWindowOpen(planVersion, transaction) {
       }
     }
   }
-  const config = liveConfig?.enforce_reporting_window
+  const config = liveConfig
     ? {
         ...(ownedConfig?.get ? ownedConfig.get({ plain: true }) : ownedConfig || {}),
-        enforce_reporting_window: true,
+        enforce_reporting_window: Boolean(liveConfig.enforce_reporting_window),
         reporting_window_configs: liveConfig.reporting_window_configs,
         breakdown_mode: ownedConfig?.breakdown_mode || liveConfig.breakdown_mode,
       }
-    : ownedConfig || liveConfig;
+    : ownedConfig;
   if (!config?.enforce_reporting_window) {
     return { enforced: false, open: false };
+  }
+  const overrideUntil = planVersion.reporting_window_override_until
+    ? new Date(planVersion.reporting_window_override_until)
+    : null;
+  if (overrideUntil && !Number.isNaN(overrideUntil.getTime()) && overrideUntil >= new Date()) {
+    return {
+      enforced: true,
+      open: true,
+      evalResult: {
+        window_status: "OVERRIDE_OPEN",
+        can_edit_actuals: true,
+      },
+    };
   }
   if (planVersion.execution_status === "locked" || planVersion.is_locked) {
     return { enforced: true, open: false, evalResult: { window_status: "LOCKED_SEQUENTIAL" } };

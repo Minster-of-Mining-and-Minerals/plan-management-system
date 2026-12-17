@@ -184,10 +184,10 @@ async function getEffectiveReportingWindowConfigForPlanVersion(planVersion, tran
     master?.government_structure_id ?? planVersion?.government_structure_id ?? null,
     transaction
   );
-  if (liveConfig?.enforce_reporting_window) {
+  if (liveConfig) {
     return {
       ...(ownedConfig || {}),
-      enforce_reporting_window: true,
+      enforce_reporting_window: Boolean(liveConfig.enforce_reporting_window),
       reporting_window_configs: liveConfig.reporting_window_configs,
       breakdown_mode: ownedConfig?.breakdown_mode || liveConfig.breakdown_mode,
     };
