@@ -28,6 +28,7 @@ import {
   useUpdateProductionItemMutation,
   useGetMeasurementUnitsQuery,
 } from "@/redux/api/productionApi";
+import { useCreateGoldUnitMutation } from "@/redux/api/goldApi";
 import type { ProductionItem } from "@/redux/types/production";
 
 export function ProductionItemsView() {
@@ -48,11 +49,48 @@ export function ProductionItemsView() {
   const [defaultUnitId, setDefaultUnitId] = useState("");
   const [selectedUnits, setSelectedUnits] = useState<Record<string, { factor: string; isDefault: boolean }>>({});
   const [formError, setFormError] = useState("");
+  const [showAddUnit, setShowAddUnit] = useState(false);
+  const [newUnitName, setNewUnitName] = useState("");
+  const [newUnitSymbol, setNewUnitSymbol] = useState("");
+  const [newUnitFactor, setNewUnitFactor] = useState("1");
 
   const { data: items = [], isLoading, isError, refetch } = useGetProductionItemsQuery();
-  const { data: units = [] } = useGetMeasurementUnitsQuery();
+  const { data: units = [], refetch: refetchUnits } = useGetMeasurementUnitsQuery();
   const [createItem, { isLoading: isCreating }] = useCreateProductionItemMutation();
   const [updateItem, { isLoading: isUpdating }] = useUpdateProductionItemMutation();
+  const [createGoldUnit, { isLoading: isCreatingUnit }] = useCreateGoldUnitMutation();
+
+  const handleQuickAddUnit = async () => {
+    if (!newUnitName.trim() || !newUnitSymbol.trim()) {
+      setFormError("Unit name and symbol are required.");
+      return;
+    }
+    setFormError("");
+    try {
+      const unitCode =
+        newUnitName.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") ||
+        newUnitSymbol.trim().toLowerCase();
+      const created = await createGoldUnit({
+        name: newUnitName.trim(),
+        code: unitCode,
+        symbol: newUnitSymbol.trim(),
+        conversion_factor: parseFloat(newUnitFactor) || 1,
+      }).unwrap();
+      await refetchUnits();
+      if (created?.unit_id) {
+        setSelectedUnits((prev) => ({
+          ...prev,
+          [created.unit_id]: { factor: newUnitFactor || "1", isDefault: false },
+        }));
+      }
+      setNewUnitName("");
+      setNewUnitSymbol("");
+      setNewUnitFactor("1");
+      setShowAddUnit(false);
+    } catch (err: any) {
+      setFormError(err?.data?.message || err?.message || "Failed to add measurement unit.");
+    }
+  };
 
   const categories = useMemo(() => {
     const set = new Set<string>();
@@ -170,8 +208,10 @@ export function ProductionItemsView() {
           id: editingItem.production_item_id,
           data: {
             name: name.trim(),
+            code: code.trim().toLowerCase(),
             description: description.trim() || undefined,
             category: category.trim() || undefined,
+            base_unit_id: baseUnitId,
             default_reporting_unit_id: defaultUnitId || baseUnitId,
             supported_units: supportedUnitsPayload,
             mineral_ids: mineralIds,
@@ -441,7 +481,6 @@ export function ProductionItemsView() {
                   <label className="block text-xs font-medium mb-1">Item Code *</label>
                   <Input
                     required
-                    disabled={!!editingItem}
                     placeholder="e.g., gold_concentrate"
                     value={code}
                     onChange={(e) => setCode(e.target.value)}
@@ -469,7 +508,6 @@ export function ProductionItemsView() {
                 <div>
                   <label className="block text-xs font-medium mb-1">Base Unit (Internal Canonical) *</label>
                   <select
-                    disabled={!!editingItem}
                     value={baseUnitId}
                     onChange={(e) => {
                       const newBase = e.target.value;
@@ -505,9 +543,73 @@ export function ProductionItemsView() {
 
               {/* Supported Units Section */}
               <div className="pt-2 border-t">
-                <label className="block text-xs font-semibold mb-1">
-                  Supported Reporting Units & Conversion Factors to Base Unit
-                </label>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="block text-xs font-semibold">
+                    Supported Reporting Units & Conversion Factors to Base Unit
+                  </label>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setShowAddUnit((v) => !v)}
+                    className="h-7 px-2 text-xs gap-1"
+                  >
+                    <Plus className="h-3 w-3" />
+                    Add Unit
+                  </Button>
+                </div>
+                {showAddUnit && (
+                  <div className="mb-3 p-2.5 rounded-lg border bg-muted/30 grid grid-cols-1 sm:grid-cols-4 gap-2 items-end">
+                    <div>
+                      <label className="block text-[11px] font-medium mb-1">Unit Name *</label>
+                      <Input
+                        placeholder="e.g., Metric Ton"
+                        value={newUnitName}
+                        onChange={(e) => setNewUnitName(e.target.value)}
+                        className="h-8 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium mb-1">Symbol *</label>
+                      <Input
+                        placeholder="e.g., t"
+                        value={newUnitSymbol}
+                        onChange={(e) => setNewUnitSymbol(e.target.value)}
+                        className="h-8 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium mb-1">Factor to Base</label>
+                      <Input
+                        type="number"
+                        step="any"
+                        value={newUnitFactor}
+                        onChange={(e) => setNewUnitFactor(e.target.value)}
+                        className="h-8 text-xs"
+                      />
+                    </div>
+                    <div className="flex gap-1.5">
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={isCreatingUnit}
+                        onClick={handleQuickAddUnit}
+                        className="h-8 text-xs bg-teal-600 hover:bg-teal-700 text-white"
+                      >
+                        {isCreatingUnit ? "Adding..." : "Save Unit"}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setShowAddUnit(false)}
+                        className="h-8 text-xs"
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                  </div>
+                )}
                 <p className="text-[11px] text-muted-foreground mb-3">
                   Specify which units can be used when reporting this item and their factor to 1 base unit (e.g. 1 kg = 0.001 tonne).
                 </p>

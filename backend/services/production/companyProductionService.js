@@ -185,6 +185,7 @@ async function createAssignment(data, userId) {
     default_reporting_unit_id,
     effective_from,
     effective_to,
+    calendar_system_override,
     requires_review,
     allow_past_reporting,
     past_reporting_duration,
@@ -307,6 +308,7 @@ async function createAssignment(data, userId) {
     default_reporting_unit_id: default_reporting_unit_id || item.default_reporting_unit_id || item.base_unit_id,
     effective_from,
     effective_to: effective_to || null,
+    calendar_system_override: calendar_system_override || null,
     requires_review: !!requires_review,
     allow_past_reporting: !!allow_past_reporting,
     allow_report_updates: !!allow_report_updates,
@@ -437,6 +439,9 @@ async function updateAssignment(assignmentId, data) {
   if (data.target_allocation_depth) assignment.target_allocation_depth = data.target_allocation_depth;
   if (data.effective_from) assignment.effective_from = data.effective_from;
   if (data.effective_to !== undefined) assignment.effective_to = data.effective_to;
+  if (data.calendar_system_override !== undefined) {
+    assignment.calendar_system_override = data.calendar_system_override || null;
+  }
   if (data.requires_review !== undefined) assignment.requires_review = !!data.requires_review;
   if (data.allow_past_reporting !== undefined) assignment.allow_past_reporting = !!data.allow_past_reporting;
   if (data.allow_report_updates !== undefined) assignment.allow_report_updates = !!data.allow_report_updates;

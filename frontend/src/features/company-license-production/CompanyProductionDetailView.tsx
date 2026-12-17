@@ -236,7 +236,11 @@ export function CompanyProductionDetailView({
   ): TargetPeriodNode[] {
     // Real calendar periods anchored on the schedule start (count is kept for callers only)
     const monthsPerPeriod = MONTHS_BY_PREFIX[prefix] ?? 12;
-    const slices = generateCalendarPeriods(startDateStr, endDateStr, monthsPerPeriod, prefix);
+    const overrideCal = String((assignment as any)?.calendar_system_override || "").toUpperCase();
+    const freqBasis = String(assignment?.reportingFrequency?.calendar_basis || "").toLowerCase();
+    const effectiveCal: "EC" | "GC" =
+      overrideCal === "GC" || (!overrideCal && freqBasis === "gregorian") ? "GC" : "EC";
+    const slices = generateCalendarPeriods(startDateStr, endDateStr, monthsPerPeriod, prefix, effectiveCal);
     const perPeriodQty = totalAnnual > 0 && slices.length ? Number((totalAnnual / slices.length).toFixed(4)) : "";
     void count;
 

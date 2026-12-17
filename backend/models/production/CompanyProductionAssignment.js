@@ -107,6 +107,11 @@ module.exports = (sequelize, DataTypes) => {
         type: DataTypes.DATEONLY,
         allowNull: true,
       },
+      calendar_system_override: {
+        type: DataTypes.STRING(10),
+        allowNull: true,
+        defaultValue: null,
+      },
       requires_review: {
         type: DataTypes.BOOLEAN,
         allowNull: false,

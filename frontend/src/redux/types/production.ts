@@ -170,6 +170,7 @@ export interface CompanyProductionAssignment {
   default_reporting_unit_id?: string | null;
   effective_from: string;
   effective_to?: string | null;
+  calendar_system_override?: "EC" | "GC" | null;
   requires_review: boolean;
   allow_past_reporting?: boolean;
   past_reporting_duration?: number | null;

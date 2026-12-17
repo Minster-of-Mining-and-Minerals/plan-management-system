@@ -269,6 +269,32 @@ async function updateProductionItem(itemId, data, userId) {
     item.name = data.name.trim();
   }
 
+  if (data.code && data.code.trim().toLowerCase() !== item.code) {
+    const cleanCode = data.code.trim().toLowerCase();
+    const existingCode = await ProductionItem.findOne({
+      where: {
+        code: cleanCode,
+        production_item_id: { [Op.ne]: itemId },
+      },
+    });
+    if (existingCode) {
+      const err = new Error(`Production item with code '${cleanCode}' already exists.`);
+      err.status = 409;
+      throw err;
+    }
+    item.code = cleanCode;
+  }
+
+  if (data.base_unit_id && data.base_unit_id !== item.base_unit_id) {
+    const nextBaseUnit = await GoldMeasurementUnit.findByPk(data.base_unit_id);
+    if (!nextBaseUnit) {
+      const err = new Error("Specified base measurement unit not found.");
+      err.status = 404;
+      throw err;
+    }
+    item.base_unit_id = data.base_unit_id;
+  }
+
   if (data.description !== undefined) item.description = data.description ? data.description.trim() : null;
   if (data.category !== undefined) item.category = data.category ? data.category.trim() : null;
   if (data.default_reporting_unit_id !== undefined) item.default_reporting_unit_id = data.default_reporting_unit_id;

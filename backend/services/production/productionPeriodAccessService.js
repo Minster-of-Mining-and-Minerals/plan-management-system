@@ -285,17 +285,32 @@ const FREQ_BY_MONTHS = {
   12: "annually",
 };
 
+function resolveEffectiveCalendarSystem(assignment) {
+  const override = String(assignment?.calendar_system_override || "").trim().toUpperCase();
+  if (override === "GC" || override === "EC") return override;
+  const basis = String(assignment?.reportingFrequency?.calendar_basis || "").trim().toLowerCase();
+  if (basis === "gregorian") return "GC";
+  return "EC";
+}
+
 /**
- * Split [startStr, endStr] into Ethiopian Calendar (EC) periods of `monthsPerPeriod`
- * months (12 monthly divisions Hamle–Sene with Pagume merged into Nehase, 4 quarters
- * Q1–Q4, 2 semesters H1–H2, or 1 annual division), stepping year-by-year for multi-year ranges.
+ * Split [startStr, endStr] into Ethiopian Calendar (EC, with Pagume merged into Nehase)
+ * or Gregorian Calendar (GC) periods of `monthsPerPeriod` months.
  */
-function generateCalendarPeriods(startStr, endStr, monthsPerPeriod, prefix = null, periodType = null) {
+function generateCalendarPeriods(
+  startStr,
+  endStr,
+  monthsPerPeriod,
+  prefix = null,
+  periodType = null,
+  calendarSystem = "EC"
+) {
   const meta = PERIOD_META[monthsPerPeriod] || { prefix: "P", type: "period" };
   const pfx = prefix === null ? meta.prefix : prefix;
   const type = periodType || meta.type;
   const freq = FREQ_BY_MONTHS[monthsPerPeriod];
-  if (!freq) {
+  const cal = String(calendarSystem || "EC").toUpperCase();
+  if (cal === "GC" || !freq) {
     const periods = [];
     for (let i = 0; i < 600; i++) {
       const pStart = addMonthsAnchored(startStr, i * monthsPerPeriod);
@@ -338,15 +353,21 @@ function generateCalendarPeriods(startStr, endStr, monthsPerPeriod, prefix = nul
   return periods;
 }
 
-/** Effective schedule range of an assignment (defaults to one EC year from its start). */
+/** Effective schedule range of an assignment (defaults to one EC/GC year from its start). */
 function resolveAssignmentRange(assignment, todayStr) {
   const currentYear = Number(String(todayStr || getBusinessToday()).slice(0, 4));
   const effStart = assignment.effective_from || `${currentYear}-01-01`;
+  const cal = resolveEffectiveCalendarSystem(assignment);
   let effEnd = assignment.effective_to;
   if (!effEnd) {
-    effEnd = assignment.effective_from
-      ? calculateCalendarAnnualEndDate(assignment.effective_from, "EC")
-      : `${currentYear}-12-31`;
+    if (assignment.effective_from) {
+      effEnd =
+        cal === "GC"
+          ? offsetDateStr(addMonthsAnchored(assignment.effective_from, 12), -1)
+          : calculateCalendarAnnualEndDate(assignment.effective_from, "EC");
+    } else {
+      effEnd = `${currentYear}-12-31`;
+    }
   }
   return { effStart, effEnd };
 }
@@ -361,9 +382,10 @@ function resolveReportingPeriodForDate(assignment, dateStr, todayStr) {
     return { start: dateStr, end: dateStr, label: dateStr, code: dateStr };
   }
   const months = PERIOD_MONTHS[freq] || 1;
+  const cal = resolveEffectiveCalendarSystem(assignment);
   const { effStart, effEnd } = resolveAssignmentRange(assignment, todayStr);
   if (dateStr < effStart || dateStr > effEnd) return null;
-  const found = generateCalendarPeriods(effStart, effEnd, months).find(
+  const found = generateCalendarPeriods(effStart, effEnd, months, null, null, cal).find(
     (p) => p.period_start_date <= dateStr && dateStr <= p.period_end_date
   );
   return found
@@ -1090,7 +1112,8 @@ async function buildTargetAlignedReportingHierarchy({ assignmentId, year = null,
   const depthMonths = PERIOD_MONTHS[targetDepth] || 3;
   const freqMonths = reportingFreq === "daily" ? 0 : PERIOD_MONTHS[reportingFreq] || 1;
   const primaryMonths = Math.max(depthMonths, freqMonths);
-  const configuredIntervals = generateCalendarPeriods(effStart, effEnd, primaryMonths);
+  const effectiveCal = resolveEffectiveCalendarSystem(assignment);
+  const configuredIntervals = generateCalendarPeriods(effStart, effEnd, primaryMonths, null, null, effectiveCal);
 
   // Same number of approved allocations as periods -> use them one-to-one (keeps the
   // approved amounts); otherwise prorate the approved amounts by days.
@@ -1217,7 +1240,8 @@ async function buildTargetAlignedReportingHierarchy({ assignmentId, year = null,
         p.endDate,
         subMonths,
         `${p.periodCode || ""}-${subMeta.prefix}`,
-        subMeta.type
+        subMeta.type,
+        effectiveCal
       );
 
       for (const sm of subIntervals) {

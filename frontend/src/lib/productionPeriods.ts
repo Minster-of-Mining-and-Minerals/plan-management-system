@@ -42,12 +42,18 @@ export interface CalendarPeriod {
   end: string;
 }
 
-export function generateCalendarPeriods(start: string, end: string, monthsPerPeriod: number, prefix: string): CalendarPeriod[] {
+export function generateCalendarPeriods(
+  start: string,
+  end: string,
+  monthsPerPeriod: number,
+  prefix: string,
+  calendarSystem: "EC" | "GC" = "EC"
+): CalendarPeriod[] {
   const out: CalendarPeriod[] = [];
   const pfx = prefix || "Y";
   const freq = FREQ_BY_MONTHS[monthsPerPeriod];
 
-  if (!freq) {
+  if (calendarSystem === "GC" || !freq) {
     for (let i = 0; i < 600; i++) {
       const pStart = addMonthsAnchored(start, i * monthsPerPeriod);
       if (pStart > end) break;

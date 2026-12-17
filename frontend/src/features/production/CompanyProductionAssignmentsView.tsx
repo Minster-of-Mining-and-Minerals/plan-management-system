@@ -96,6 +96,7 @@ export function CompanyProductionAssignmentsView() {
   const [editDefaultUnitId, setEditDefaultUnitId] = useState("");
   const [editEffectiveFrom, setEditEffectiveFrom] = useState("");
   const [editEffectiveTo, setEditEffectiveTo] = useState("");
+  const [editCalendarSystemOverride, setEditCalendarSystemOverride] = useState<string>("");
   const [editRequiresReview, setEditRequiresReview] = useState(false);
   const [editNotes, setEditNotes] = useState("");
   const [editIsActive, setEditIsActive] = useState(true);
@@ -265,6 +266,7 @@ export function CompanyProductionAssignmentsView() {
     setEditDefaultUnitId(assignment.default_reporting_unit_id || "");
     setEditEffectiveFrom(assignment.effective_from || "");
     setEditEffectiveTo(assignment.effective_to || "");
+    setEditCalendarSystemOverride((assignment as any).calendar_system_override || "");
     setEditRequiresReview(!!assignment.requires_review);
     setEditNotes(assignment.notes || "");
     setEditIsActive(assignment.is_active !== false);
@@ -302,6 +304,7 @@ export function CompanyProductionAssignmentsView() {
           default_reporting_unit_id: editDefaultUnitId || null,
           effective_from: editEffectiveFrom,
           effective_to: editEffectiveTo || null,
+          calendar_system_override: (editCalendarSystemOverride || null) as "EC" | "GC" | null,
           requires_review: editRequiresReview,
           is_custom_reporting_window: editIsCustomReportingWindow,
           reporting_phase_open_days_before: editIsCustomReportingWindow ? parseInt(editReportingPhaseOpenDaysBefore, 10) || 0 : null,
@@ -1231,6 +1234,19 @@ export function CompanyProductionAssignmentsView() {
                     onChange={(e) => setEditEffectiveTo(e.target.value)}
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium mb-1">Calendar System</label>
+                <select
+                  value={editCalendarSystemOverride}
+                  onChange={(e) => setEditCalendarSystemOverride(e.target.value)}
+                  className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+                >
+                  <option value="">Inherit from Frequency (Ethiopian EC default)</option>
+                  <option value="EC">Ethiopian Calendar (EC — Pagume merged to Nehase)</option>
+                  <option value="GC">Gregorian Calendar (GC)</option>
+                </select>
               </div>
 
               <div className="space-y-2 pt-1 border-t">

@@ -93,6 +93,7 @@ export function ProductionReportingConfigView() {
   const [freqCloseDays, setFreqCloseDays] = useState<number>(5);
   const [freqAllowGrace, setFreqAllowGrace] = useState<boolean>(true);
   const [freqDescription, setFreqDescription] = useState<string>("");
+  const [freqCalendarBasis, setFreqCalendarBasis] = useState<string>("ethiopian");
 
   // Editing Assignment Custom Window State
   const [editingAssignment, setEditingAssignment] = useState<CompanyProductionAssignment | null>(null);
@@ -114,6 +115,7 @@ export function ProductionReportingConfigView() {
     setFreqCloseDays(freq.reporting_phase_close_days_after ?? 5);
     setFreqAllowGrace(freq.allow_grace_period !== false);
     setFreqDescription(freq.phase_description ?? "");
+    setFreqCalendarBasis(freq.calendar_basis || "ethiopian");
   };
 
   // Save Frequency
@@ -127,6 +129,7 @@ export function ProductionReportingConfigView() {
           reporting_phase_close_days_after: Number(freqCloseDays) || 0,
           allow_grace_period: Boolean(freqAllowGrace),
           phase_description: freqDescription.trim(),
+          calendar_basis: freqCalendarBasis,
         },
       }).unwrap();
 
@@ -548,6 +551,19 @@ export function ProductionReportingConfigView() {
           </DialogHeader>
 
           <div className="space-y-4 py-3">
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Calendar System</Label>
+              <select
+                value={freqCalendarBasis}
+                onChange={(e) => setFreqCalendarBasis(e.target.value)}
+                className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+              >
+                <option value="ethiopian">Ethiopian Calendar (EC — Pagume merged to Nehase)</option>
+                <option value="gregorian">Gregorian Calendar (GC)</option>
+                <option value="fiscal">Fiscal</option>
+              </select>
+            </div>
+
             <div className="space-y-1.5">
               <Label className="text-xs font-semibold">Opening Lead Days Before Period End</Label>
               <Input
