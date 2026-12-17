@@ -13,7 +13,7 @@ module.exports = {
             type: Sequelize.UUID,
             allowNull: true,
             references: {
-              model: "license_production_assignments",
+              model: "company_production_assignments",
               key: "assignment_id",
             },
             onUpdate: "CASCADE",

@@ -4,7 +4,7 @@ const {
   LicenseDocumentReport,
   CompanyLicense,
   LicenseType,
-  LicenseProductionAssignment,
+  CompanyProductionAssignment,
   ProductionItem,
   Company,
   User,
@@ -36,7 +36,7 @@ async function listAllDocumentReports(req, res) {
           include: [{ model: LicenseType, as: "licenseType", attributes: ["license_type_id", "name", "code", "reporting_mode"] }],
         },
         {
-          model: LicenseProductionAssignment,
+          model: CompanyProductionAssignment,
           as: "assignment",
           attributes: ["assignment_id", "production_item_id"],
           include: [{ model: ProductionItem, as: "productionItem", attributes: ["production_item_id", "name", "code"] }],
@@ -76,7 +76,7 @@ async function listLicenseDocumentReports(req, res) {
       where,
       include: [
         {
-          model: LicenseProductionAssignment,
+          model: CompanyProductionAssignment,
           as: "assignment",
           attributes: ["assignment_id", "production_item_id"],
           include: [{ model: ProductionItem, as: "productionItem", attributes: ["production_item_id", "name", "code"] }],

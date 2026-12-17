@@ -13,7 +13,7 @@ module.exports = (sequelize, DataTypes) => {
         foreignKey: "license_id",
         as: "license",
       });
-      LicenseDocumentReport.belongsTo(models.LicenseProductionAssignment, {
+      LicenseDocumentReport.belongsTo(models.CompanyProductionAssignment, {
         foreignKey: "assignment_id",
         as: "assignment",
       });
