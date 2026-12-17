@@ -702,8 +702,8 @@ export function RegionalPlanNodePeriodActualSection({
             <LabeledAttachmentInput
               attachments={labeledAttachments}
               onChange={setLabeledAttachments}
-              required={narrationRequired}
-              title={narrationRequired ? "Evidence Attachments (Required) *" : "Evidence Attachments (Optional)"}
+              required={false}
+              title="Evidence Attachments (Optional)"
             />
 
             <DialogFooter className="gap-2 pt-2">

@@ -535,13 +535,6 @@ export function RegionalDirectFormModal({
       }
     }
 
-    // Check mandatory evidence if required at requirement or assignment level
-    const isEvidenceMandatory = Boolean(req?.requires_evidence || (assignment as any)?.requires_evidence);
-    if (isEvidenceMandatory && evidenceAttachments.length === 0) {
-      toast.error("Supporting evidence document is mandatory for this KPI. Please attach at least one file with label and description.");
-      return false;
-    }
-
     return true;
   };
 
@@ -1346,7 +1339,7 @@ export function RegionalDirectFormModal({
                 <LabeledAttachmentInput
                   attachments={evidenceAttachments}
                   onChange={setEvidenceAttachments}
-                  required={Boolean(req?.requires_evidence || (assignment as any)?.requires_evidence)}
+                  required={false}
                 />
               </>
             )}
