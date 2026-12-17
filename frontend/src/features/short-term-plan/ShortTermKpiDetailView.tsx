@@ -430,10 +430,11 @@ export function ShortTermKpiDetailView({ kpiId }: ShortTermKpiDetailViewProps) {
           <CardContent className="py-10 text-center space-y-3">
             <p className="text-sm text-red-600 font-medium">Failed to load Short-Term KPI details.</p>
             <div className="flex items-center justify-center gap-2">
-              <Button variant="outline" onClick={() => router.push("/short-term-plan")}>
+              <Button variant="default" size="default" onClick={() => router.push("/short-term-plan")}>
+                <ArrowLeft className="h-4 w-4" />
                 Back to KPI List
               </Button>
-              <Button onClick={() => refetch()}>Retry</Button>
+              <Button variant="outline" size="default" onClick={() => refetch()}>Retry</Button>
             </div>
           </CardContent>
         </Card>
@@ -458,10 +459,12 @@ export function ShortTermKpiDetailView({ kpiId }: ShortTermKpiDetailViewProps) {
         <div className="space-y-1">
           <div className="flex items-center gap-2 flex-wrap">
             <Button
-              variant="ghost"
-              size="sm"
-              className="gap-1.5 -ml-2 text-slate-600"
-              onClick={() => router.push("/short-term-plan")}
+              variant="default"
+              size="default"
+              onClick={() => {
+                const backPlanId = kpi.short_term_plan_id || kpi.plan?.short_term_plan_id;
+                router.push(backPlanId ? `/short-term-plan?planId=${backPlanId}` : "/short-term-plan");
+              }}
             >
               <ArrowLeft className="h-4 w-4" />
               Back to KPI List
