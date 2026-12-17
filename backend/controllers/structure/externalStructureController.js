@@ -1,6 +1,7 @@
 "use strict";
 
 const externalStructureService = require("../../services/externalStructureService");
+const { hasPermissionWithUnitLevelFallback } = require("../../middlewares/authMiddleware");
 const {
   isSuperAdminActor,
   isRegionalActor,
@@ -9,10 +10,9 @@ const {
 } = require("../../utils/structureScopeUtils");
 
 function hasPerm(req, action) {
-  const perms = (req.user?.permissions || []).map((p) => String(p).toLowerCase());
   return (
-    perms.includes(`regional_external_structure:${action}`) ||
-    perms.includes("regional_external_structure:manage")
+    hasPermissionWithUnitLevelFallback(req, "regional_external_structure", action) ||
+    hasPermissionWithUnitLevelFallback(req, "regional_structures", action)
   );
 }
 

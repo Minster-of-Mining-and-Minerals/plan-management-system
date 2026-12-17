@@ -361,6 +361,7 @@ module.exports = {
   authenticateToken,
   checkPermission,
   checkAnyPermission,
+  hasPermissionWithUnitLevelFallback,
   requireRole,
   requireAnyRole,
 };

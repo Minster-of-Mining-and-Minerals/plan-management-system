@@ -200,8 +200,15 @@ const createRole = async (req, res) => {
     const actorPerms = new Set((req.user?.permissions || []).map((p) => String(p).toLowerCase()));
     const hasAnyPerm = (keys) => keys.some((k) => actorPerms.has(k));
 
-    const isZoneScope = bodyScope === ROLE_SCOPE.ZONE || bodyScope === "zone";
-    const isWoredaScope = bodyScope === ROLE_SCOPE.WOREDA || bodyScope === "woreda";
+    const actorUnitLevel = String(req.user?.unit_level || "").toLowerCase();
+    const isZoneScope =
+      bodyScope === ROLE_SCOPE.ZONE ||
+      bodyScope === "zone" ||
+      (!bodyScope && req.user?.is_regional && actorUnitLevel === "zone");
+    const isWoredaScope =
+      bodyScope === ROLE_SCOPE.WOREDA ||
+      bodyScope === "woreda" ||
+      (!bodyScope && req.user?.is_regional && actorUnitLevel === "woreda");
     const isRegionalActor = Boolean(
       !isZoneScope &&
       !isWoredaScope &&

@@ -57,7 +57,11 @@ function assertCanEscalateRegionalIssue(issue, actor) {
   const canEscalate =
     actor.isSuperAdmin ||
     perms.includes("regional_issues:escalate") ||
-    perms.includes("regional_issues:manage");
+    perms.includes("regional_issues:manage") ||
+    perms.includes("zone_issues:escalate") ||
+    perms.includes("zone_issues:manage") ||
+    perms.includes("woreda_issues:escalate") ||
+    perms.includes("woreda_issues:manage");
 
   if (!canEscalate) {
     const error = new Error("Access denied: You do not have permission to escalate issues to Federal.");

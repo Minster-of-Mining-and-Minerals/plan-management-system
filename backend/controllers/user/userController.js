@@ -413,14 +413,15 @@ const createUser = async (req, res) => {
         }
         targetRegionId = isChildUnitAccount ? region_id : req.user.region_id;
 
+        const permsLower = (req.user.permissions || []).map((p) => String(p).toLowerCase());
         const hasRegionalCreatePerm =
           isChildUnitAccount ||
-          req.user.permissions?.includes("regional_users:create") ||
-          req.user.permissions?.includes("regional_users:manage") ||
-          req.user.permissions?.includes("zone_users:create") ||
-          req.user.permissions?.includes("zone_users:manage") ||
-          req.user.permissions?.includes("woreda_users:create") ||
-          req.user.permissions?.includes("woreda_users:manage") ||
+          permsLower.includes("regional_users:create") ||
+          permsLower.includes("regional_users:manage") ||
+          permsLower.includes("zone_users:create") ||
+          permsLower.includes("zone_users:manage") ||
+          permsLower.includes("woreda_users:create") ||
+          permsLower.includes("woreda_users:manage") ||
           isSuperAdminActor(req);
 
         if (!hasRegionalCreatePerm) {

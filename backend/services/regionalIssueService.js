@@ -84,7 +84,11 @@ async function getIssues(regionId, query = {}, actor = {}) {
   const canReadAll =
     actor.isSuperAdmin ||
     perms.includes("regional_issues:read_all") ||
-    perms.includes("regional_issues:manage");
+    perms.includes("regional_issues:manage") ||
+    perms.includes("zone_issues:read_all") ||
+    perms.includes("zone_issues:manage") ||
+    perms.includes("woreda_issues:read_all") ||
+    perms.includes("woreda_issues:manage");
 
   if (!canReadAll) {
     whereClause[Op.or] = [
@@ -189,7 +193,11 @@ async function getDashboard(regionId, actor = {}) {
   const canReadAll =
     actor.isSuperAdmin ||
     perms.includes("regional_issues:read_all") ||
-    perms.includes("regional_issues:manage");
+    perms.includes("regional_issues:manage") ||
+    perms.includes("zone_issues:read_all") ||
+    perms.includes("zone_issues:manage") ||
+    perms.includes("woreda_issues:read_all") ||
+    perms.includes("woreda_issues:manage");
 
   if (!canReadAll) {
     whereClause[Op.or] = [
@@ -341,7 +349,11 @@ async function getIssueById(regionId, issueId, actor = {}) {
   const canReadAll =
     actor.isSuperAdmin ||
     perms.includes("regional_issues:read_all") ||
-    perms.includes("regional_issues:manage");
+    perms.includes("regional_issues:manage") ||
+    perms.includes("zone_issues:read_all") ||
+    perms.includes("zone_issues:manage") ||
+    perms.includes("woreda_issues:read_all") ||
+    perms.includes("woreda_issues:manage");
 
   if (!canReadAll) {
     const isOwner = String(issue.raised_by) === String(actor.user_id);
