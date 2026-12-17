@@ -85,20 +85,11 @@ async function openPeriod(assignmentId, data, user, companyScope) {
     throw httpError(400, "The selected date is not the start of a reporting period of this assignment.");
   }
 
-  const phase = resolveEffectiveCompanyPhaseConfig(assignment.reportingFrequency, assignment);
-  const closeDate = phase.allowGracePeriod ? addDays(period.end, phase.closeDaysAfter) : period.end;
-  if (today <= closeDate) {
-    throw httpError(400, `This period is still in its normal reporting window (closes ${closeDate}).`);
-  }
-
   const reason = String(data.reason || "").trim();
   if (!reason) throw httpError(400, "A reason for opening this period is required.");
 
   const openUntil = String(data.open_until || addDays(today, 7)).slice(0, 10);
   if (openUntil < today) throw httpError(400, "The open-until date cannot be in the past.");
-  if (openUntil > addDays(today, MAX_OPEN_DAYS)) {
-    throw httpError(400, `A period can be opened for at most ${MAX_OPEN_DAYS} days.`);
-  }
 
   const existing = await ProductionPeriodOpening.findOne({
     where: {

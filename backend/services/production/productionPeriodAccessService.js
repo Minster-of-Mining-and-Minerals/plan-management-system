@@ -725,6 +725,23 @@ function classifyPeriodRange({
     ? offsetDateStr(endDate, phaseConfig.closeDaysAfter)
     : endDate;
 
+  // 0. Opened on demand by administration (works for past, current, or future periods)
+  const opening = findPeriodOpening(assignment, startDate, endDate, todayStr);
+  if (opening) {
+    return {
+      status: PERIOD_STATUS.AVAILABLE_PAST,
+      isAccessible: true,
+      reason: `Opened on demand${opening.open_until ? ` until ${opening.open_until}` : ""}.`,
+      windowDetails: {
+        openDate,
+        closeDate,
+        phase: "opened_on_demand",
+        openUntil: opening.open_until,
+        phaseConfig,
+      },
+    };
+  }
+
   // 1. Before Open Window -> LOCKED_FUTURE
   if (todayStr < openDate) {
     const daysUntilOpen = dateDiffInDays(openDate, todayStr);
@@ -791,23 +808,6 @@ function classifyPeriodRange({
         },
       };
     }
-  }
-
-  // 5. Back-reporting opened on demand for this period
-  const opening = findPeriodOpening(assignment, startDate, endDate, todayStr);
-  if (opening && todayStr > endDate) {
-    return {
-      status: PERIOD_STATUS.AVAILABLE_PAST,
-      isAccessible: true,
-      reason: `Opened for back reporting${opening.open_until ? ` until ${opening.open_until}` : ""}.`,
-      windowDetails: {
-        openDate,
-        closeDate,
-        phase: "opened_on_demand",
-        openUntil: opening.open_until,
-        phaseConfig,
-      },
-    };
   }
 
   // 6. Strictly lock past periods

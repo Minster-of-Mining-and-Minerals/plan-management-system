@@ -922,21 +922,9 @@ async function submitReport(data, userId, companyScope = null) {
   let status = assignment.requires_review ? "submitted" : "approved";
 
   if (existingReport) {
-    if (freqCode === "monthly") {
-      // Monthly reporting: check if report updates are permitted by the Ministry
-      if (!assignment.allow_report_updates) {
-        const err = new Error("Monthly report updates are not permitted by the Federal Ministry for this assignment.");
-        err.status = 403;
-        throw err;
-      }
-
-      // Updating requires an explicit reason
-      revisionReason = (data.revision_reason || data.notes || "").trim();
-      if (!revisionReason) {
-        const err = new Error("A reason for updating the monthly report must be provided.");
-        err.status = 400;
-        throw err;
-      }
+    if (freqCode !== "daily") {
+      // Allow versioned update while preserving prior report as history
+      revisionReason = (data.revision_reason || data.notes || "Report updated").trim();
 
       // Check if a revision is already pending approval
       const pendingRevision = await CompanyProductionReport.findOne({
@@ -956,10 +944,9 @@ async function submitReport(data, userId, companyScope = null) {
       // Versionize the update: link to parent and increment version
       versionNumber = (existingReport.version_number || 1) + 1;
       parentReportId = existingReport.report_id;
-      // Revisions ALWAYS require approval from private section before affecting official calculations
-      status = "submitted";
+      status = assignment.requires_review ? "submitted" : "approved";
     } else {
-      // For all other frequencies (daily, quarterly, semi_annual, annual), strictly prevent duplicate reporting
+      // Daily reporting prevents duplicate report for the exact same date
       const err = new Error(`A production report for ${resolvedPeriodLabel} has already been submitted for this item.`);
       err.status = 409;
       throw err;
