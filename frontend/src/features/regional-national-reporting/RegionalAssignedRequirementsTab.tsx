@@ -121,8 +121,8 @@ export function RegionalAssignedRequirementsTab({
     period?: ReportingPeriod;
   } | null>(null);
 
-  // View mode switcher (Tabular | Category | Card)
-  const [viewMode, setViewMode] = useState<ViewMode>("tabular");
+  // View mode switcher (Category default | Tabular | Card)
+  const [viewMode, setViewMode] = useState<ViewMode>("category");
 
   // Collapsible category state
   const [collapsedCategories, setCollapsedCategories] = useState<Record<string, boolean>>({});
