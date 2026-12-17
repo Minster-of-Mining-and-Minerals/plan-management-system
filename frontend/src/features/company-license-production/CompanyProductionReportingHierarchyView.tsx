@@ -319,174 +319,135 @@ export function CompanyProductionReportingHierarchyView({
           />
         </div>
       ) : (
-        /* Period Cards Grid (Inspired by Regional Plan Execution Dashboard) */
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        /* Period Cards Grid (Compact & Simplified) */
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
           {(currentNode.children || []).map((node) => {
             const hasChildren = node.children && node.children.length > 0;
             const isDaily = node.requiresDailyMatrix;
-            const isReportingLevel = node.isReportingLevel;
             const isCompleted = node.targetQuantity > 0 && (node.achievementPct || 0) >= 100;
             const isOpenNow = node.classification.isAccessible;
 
             return (
               <Card
                 key={node.id}
-                className={`transition-all duration-200 flex flex-col justify-between shadow-xs hover:shadow-md ${
+                className={`transition-all duration-150 flex flex-col justify-between shadow-2xs ${
                   isCompleted
-                    ? "border-emerald-500/40 bg-card hover:border-emerald-500/70"
+                    ? "border-emerald-500/40 bg-card"
                     : isOpenNow
-                    ? "border-amber-500/50 bg-card ring-1 ring-amber-500/20 hover:border-amber-500 hover:ring-amber-500/40"
-                    : "border-border/60 bg-card/70 opacity-90 hover:opacity-100"
+                    ? "border-emerald-500/30 bg-card"
+                    : "border-border/70 bg-muted/20 opacity-85"
                 }`}
               >
-                <CardHeader className="p-4 pb-3 border-b bg-muted/15 space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <CardTitle className="text-sm font-bold text-foreground flex items-center gap-2">
-                      {isOpenNow && <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />}
-                      {node.label}
-                    </CardTitle>
+                <CardHeader className="p-3 pb-2 border-b bg-muted/10 space-y-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <CardTitle className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                        {isOpenNow && <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0" />}
+                        {node.label}
+                      </CardTitle>
+                      <div className="text-[11px] font-mono text-muted-foreground mt-0.5">
+                        {node.startDate} &rarr; {node.endDate}
+                      </div>
+                    </div>
                     {getStatusBadge(node.classification, node.actualQuantity, node.hasReport, Boolean(node.pendingRevision))}
-                  </div>
-                  <div className="text-[11px] font-mono text-muted-foreground flex items-center gap-1.5">
-                    <Calendar className="h-3 w-3 shrink-0 text-amber-600/80 dark:text-amber-400/80" />
-                    <span>{node.startDate} &rarr; {node.endDate}</span>
                   </div>
                 </CardHeader>
 
-                <CardContent className="p-4 space-y-3.5">
-                  {/* Targets & Actuals */}
-                  <div className="grid grid-cols-2 gap-2 text-xs">
-                    <div className="p-2.5 rounded-lg bg-muted/30 border border-border/50">
-                      <div className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">Target</div>
-                      <div className="font-mono font-bold text-foreground text-sm mt-0.5">
-                        {node.targetQuantity.toLocaleString()} <span className="text-[10px] font-normal text-muted-foreground">{unitSymbol}</span>
-                      </div>
-                    </div>
-                    <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30">
-                      <div className="text-[10px] font-medium text-emerald-800 dark:text-emerald-300 uppercase tracking-wider">Actual Extracted</div>
-                      <div className="font-mono font-bold text-emerald-700 dark:text-emerald-400 text-sm mt-0.5">
-                        {node.actualQuantity.toLocaleString()} <span className="text-[10px] font-normal text-emerald-600/70">{unitSymbol}</span>
-                      </div>
-                    </div>
+                <CardContent className="p-3 space-y-2 text-xs">
+                  <div className="flex items-center justify-between gap-2 font-mono">
+                    <span className="text-muted-foreground">
+                      Target: <strong className="text-foreground">{node.targetQuantity.toLocaleString()}</strong> {unitSymbol}
+                    </span>
+                    <span className="text-emerald-700 dark:text-emerald-400">
+                      Actual: <strong>{node.actualQuantity.toLocaleString()}</strong> {unitSymbol}
+                    </span>
                   </div>
 
-                  {/* Achievement Bar */}
                   {node.targetQuantity > 0 && (
-                    <div className="space-y-1.5 pt-1">
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="text-muted-foreground font-medium">Achievement Rate</span>
-                        <span className={`font-mono font-bold ${
-                          (node.achievementPct || 0) >= 100
-                            ? "text-emerald-600 dark:text-emerald-400"
-                            : (node.achievementPct || 0) >= 70
-                            ? "text-amber-600 dark:text-amber-400"
-                            : "text-foreground"
-                        }`}>
-                          {node.achievementPct !== undefined ? node.achievementPct.toFixed(1) : 0}%
-                        </span>
-                      </div>
-                      <div className="w-full h-2.5 bg-muted/60 rounded-full overflow-hidden p-0.5 border border-border/40">
+                    <div className="flex items-center gap-2">
+                      <div className="flex-1 h-1.5 bg-muted rounded-full overflow-hidden">
                         <div
-                          className={`h-full rounded-full transition-all duration-500 ${
+                          className={`h-full rounded-full ${
                             (node.achievementPct || 0) >= 100
-                              ? "bg-gradient-to-r from-emerald-500 via-green-500 to-emerald-600 shadow-2xs shadow-emerald-500/50"
+                              ? "bg-emerald-500"
                               : (node.achievementPct || 0) >= 70
-                              ? "bg-gradient-to-r from-lime-500 to-emerald-500"
-                              : (node.achievementPct || 0) >= 40
-                              ? "bg-gradient-to-r from-orange-500 via-amber-500 to-yellow-500"
-                              : "bg-gradient-to-r from-red-600 via-rose-500 to-orange-500"
+                              ? "bg-amber-500"
+                              : "bg-rose-500"
                           }`}
                           style={{ width: `${Math.min(100, Math.max(2, node.achievementPct || 0))}%` }}
                         />
                       </div>
+                      <span className="text-[11px] font-mono font-semibold text-muted-foreground shrink-0">
+                        {node.achievementPct !== undefined ? node.achievementPct.toFixed(0) : 0}%
+                      </span>
                     </div>
                   )}
 
-                  {/* Reported Status or Pending Revision Summary */}
                   {node.hasReport && (
-                    <div className={`p-2.5 rounded-lg border text-xs space-y-1 ${
-                      node.pendingRevision
-                        ? "bg-amber-500/10 border-amber-500/30 text-amber-900 dark:text-amber-200"
-                        : "bg-emerald-500/10 border-emerald-500/30 text-emerald-900 dark:text-emerald-200"
-                    }`}>
-                      <div className="flex items-center justify-between font-semibold">
-                        <span className="flex items-center gap-1.5">
-                          {node.pendingRevision ? (
-                            <>
-                              <Clock className="h-3.5 w-3.5 text-amber-600 animate-pulse" />
-                              <span>Revision v{node.pendingRevision.versionNumber} Pending Approval</span>
-                            </>
-                          ) : (
-                            <>
-                              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                              <span>Reported (v{node.activeReport?.versionNumber || 1})</span>
-                            </>
-                          )}
-                        </span>
-                        <span className="font-mono font-bold">
-                          {node.pendingRevision
-                            ? `${node.pendingRevision.quantityReported.toLocaleString()} ${unitSymbol}`
-                            : `${(node.activeReport?.quantityReported ?? node.actualQuantity).toLocaleString()} ${unitSymbol}`}
-                        </span>
-                      </div>
-                      {node.pendingRevision?.revisionReason && (
-                        <div className="text-[11px] text-amber-800/80 dark:text-amber-300/80 italic line-clamp-1">
-                          Reason: {node.pendingRevision.revisionReason}
-                        </div>
-                      )}
+                    <div className="text-[11px] flex items-center justify-between text-muted-foreground">
+                      <span className="flex items-center gap-1">
+                        {node.pendingRevision ? (
+                          <>
+                            <Clock className="h-3 w-3 text-amber-600" />
+                            <span>Rev v{node.pendingRevision.versionNumber} pending</span>
+                          </>
+                        ) : (
+                          <>
+                            <CheckCircle2 className="h-3 w-3 text-emerald-600" />
+                            <span>Reported (v{node.activeReport?.versionNumber || 1})</span>
+                          </>
+                        )}
+                      </span>
+                      <span className="font-mono font-semibold text-foreground">
+                        {(node.pendingRevision?.quantityReported ?? node.activeReport?.quantityReported ?? node.actualQuantity).toLocaleString()} {unitSymbol}
+                      </span>
                     </div>
-                  )}
-
-                  {node.classification.reason && (
-                    <p className="text-[10px] text-muted-foreground/80 italic bg-muted/20 px-2 py-1 rounded">
-                      {node.classification.reason}
-                    </p>
                   )}
                 </CardContent>
 
-                <CardFooter className="p-4 pt-3 border-t bg-muted/5 flex items-center justify-between">
+                <CardFooter className="p-3 pt-2 border-t bg-muted/5 flex items-center justify-between">
                   {isDaily ? (
                     <Button
                       size="sm"
                       onClick={() => handleNavigateDown(node)}
-                      className="w-full text-xs font-semibold gap-1.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white shadow-xs h-8.5"
+                      className="w-full text-[11px] font-semibold gap-1 bg-amber-600 hover:bg-amber-700 text-white h-7"
                     >
-                      <Calendar className="h-3.5 w-3.5" />
+                      <Calendar className="h-3 w-3" />
                       Open Daily Matrix
-                      <ChevronRight className="h-3.5 w-3.5 ml-auto" />
+                      <ChevronRight className="h-3 w-3 ml-auto" />
                     </Button>
                   ) : hasChildren ? (
                     <Button
                       size="sm"
                       variant="outline"
                       onClick={() => handleNavigateDown(node)}
-                      className="w-full text-xs font-semibold gap-1.5 hover:bg-amber-500/10 hover:text-amber-700 dark:hover:text-amber-300 hover:border-amber-500/40 h-8.5"
+                      className="w-full text-[11px] font-semibold gap-1 h-7"
                     >
-                      <Layers className="h-3.5 w-3.5" />
-                      Explore Period Breakdown
-                      <ChevronRight className="h-3.5 w-3.5 ml-auto" />
+                      <Layers className="h-3 w-3" />
+                      Breakdown
+                      <ChevronRight className="h-3 w-3 ml-auto" />
                     </Button>
                   ) : node.pendingRevision ? (
                     <Button
                       size="sm"
                       variant="outline"
                       onClick={() => setPreviewNode(node)}
-                      className="w-full text-xs font-semibold gap-1.5 border-amber-300 bg-amber-50/70 hover:bg-amber-100 dark:bg-amber-950/40 dark:border-amber-800 text-amber-900 dark:text-amber-200 h-8.5"
+                      className="w-full text-[11px] font-semibold gap-1 border-amber-300 text-amber-800 dark:text-amber-200 h-7"
                     >
-                      <Eye className="h-3.5 w-3.5 text-amber-600" />
-                      Revision v{node.pendingRevision.versionNumber} Pending Approval
+                      <Eye className="h-3 w-3 text-amber-600" />
+                      Pending Rev v{node.pendingRevision.versionNumber}
                     </Button>
                   ) : node.hasReport ? (
                     node.canUpdate ? (
-                      <div className="flex items-center gap-2 w-full">
+                      <div className="flex items-center gap-1.5 w-full">
                         <Button
                           size="sm"
                           variant="outline"
                           onClick={() => setPreviewNode(node)}
-                          title="Preview current reported figures"
-                          className="px-2.5 h-8.5 text-xs text-muted-foreground hover:text-foreground shrink-0"
+                          title="Preview reported data"
+                          className="px-2 h-7 text-[11px] shrink-0"
                         >
-                          <Eye className="h-3.5 w-3.5" />
+                          <Eye className="h-3 w-3" />
                         </Button>
                         <Button
                           size="sm"
@@ -501,10 +462,10 @@ export function CompanyProductionReportingHierarchyView({
                               parentReportId: node.activeReport?.reportId,
                             });
                           }}
-                          className="flex-1 text-xs font-semibold gap-1.5 bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-700 hover:to-amber-800 text-white shadow-xs h-8.5"
+                          className="flex-1 text-[11px] font-semibold gap-1 bg-amber-600 hover:bg-amber-700 text-white h-7"
                         >
-                          <RefreshCw className="h-3.5 w-3.5" />
-                          Update {node.label} Report
+                          <RefreshCw className="h-3 w-3" />
+                          Update Report
                         </Button>
                       </div>
                     ) : (
@@ -512,10 +473,10 @@ export function CompanyProductionReportingHierarchyView({
                         size="sm"
                         variant="outline"
                         onClick={() => setPreviewNode(node)}
-                        className="w-full text-xs font-semibold gap-1.5 border-border hover:bg-muted text-foreground h-8.5"
+                        className="w-full text-[11px] font-semibold gap-1 h-7"
                       >
-                        <Eye className="h-3.5 w-3.5 text-primary" />
-                        Preview Reported Data (Locked)
+                        <Eye className="h-3 w-3 text-primary" />
+                        Preview (Locked)
                       </Button>
                     )
                   ) : !node.classification.isAccessible ? (
@@ -523,19 +484,19 @@ export function CompanyProductionReportingHierarchyView({
                       size="sm"
                       disabled={true}
                       title={node.classification.reason || "Reporting window is locked for this period."}
-                      className="w-full text-xs font-semibold gap-1.5 opacity-60 cursor-not-allowed bg-slate-100 dark:bg-slate-800/60 text-slate-500 border border-slate-200 dark:border-slate-700/60 h-8.5"
+                      className="w-full text-[11px] font-semibold gap-1 opacity-60 cursor-not-allowed bg-muted text-muted-foreground h-7"
                     >
-                      <Lock className="h-3.5 w-3.5" />
-                      Locked Window
+                      <Lock className="h-3 w-3" />
+                      Locked
                     </Button>
                   ) : (
                     <Button
                       size="sm"
                       onClick={() => handleNavigateDown(node)}
-                      className="w-full text-xs font-semibold gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs h-8.5"
+                      className="w-full text-[11px] font-semibold gap-1 bg-emerald-600 hover:bg-emerald-700 text-white h-7"
                     >
-                      <Plus className="h-3.5 w-3.5" />
-                      Submit {node.label} Report
+                      <Plus className="h-3 w-3" />
+                      Submit Report
                     </Button>
                   )}
                 </CardFooter>

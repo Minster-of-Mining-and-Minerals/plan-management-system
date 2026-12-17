@@ -165,7 +165,7 @@ export const licenseApi = baseApi.injectEndpoints({
 
     // License Document-Only Reports
     getLicenseDocumentReports: builder.query<LicenseDocumentReport[], string>({
-      query: (licenseId) => `/company-licenses/${licenseId}/document-reports`,
+      query: (licenseId) => `/licenses/${licenseId}/document-reports`,
       transformResponse: (res: { data: LicenseDocumentReport[] }) => res.data || [],
       providesTags: (_res, _err, licenseId) => [
         { type: "CompanyLicenses", id: `DOC_REPORTS_${licenseId}` },
@@ -177,7 +177,7 @@ export const licenseApi = baseApi.injectEndpoints({
       { company_id?: string; license_id?: string; status?: string; search?: string } | void
     >({
       query: (params) => ({
-        url: "/company-licenses/document-reports/all",
+        url: "/licenses/document-reports/all",
         params: params || undefined,
       }),
       transformResponse: (res: { data: LicenseDocumentReport[] }) => res.data || [],
@@ -189,7 +189,7 @@ export const licenseApi = baseApi.injectEndpoints({
       { licenseId: string; data: CreateLicenseDocumentReportPayload }
     >({
       query: ({ licenseId, data }) => ({
-        url: `/company-licenses/${licenseId}/document-reports`,
+        url: `/licenses/${licenseId}/document-reports`,
         method: "POST",
         body: data,
       }),
@@ -205,7 +205,7 @@ export const licenseApi = baseApi.injectEndpoints({
       { reportId: string; review_comment?: string }
     >({
       query: ({ reportId, review_comment }) => ({
-        url: `/company-licenses/document-reports/${reportId}/review`,
+        url: `/licenses/document-reports/${reportId}/review`,
         method: "POST",
         body: { review_comment },
       }),

@@ -24,7 +24,7 @@ import {
   useCloseReportingPeriodOpeningMutation,
 } from "@/redux/api/productionApi";
 import type { CompanyProductionAssignment, ReportingHierarchyNode } from "@/redux/types/production";
-import { addDays } from "@/lib/productionPeriods";
+import { addDays, generateCalendarPeriods, MONTHS_BY_PREFIX } from "@/lib/productionPeriods";
 import { usePermissions } from "@/hooks/usePermissions";
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -68,17 +68,79 @@ export function BackReportingTab({
   }, [initialAssignmentId, assignmentId, reportable]);
 
   const selected = reportable.find((a) => a.assignment_id === assignmentId);
-  const isDaily = selected?.reportingFrequency?.code === "daily";
+  const isDocOnly = selected?.license?.licenseType?.reporting_mode === "document_only";
+  const isDaily = !isDocOnly && selected?.reportingFrequency?.code === "daily";
 
   const { data: bundle, isFetching } = useGetReportingHierarchyQuery(
     { assignmentId },
-    { skip: !assignmentId }
+    { skip: !assignmentId || isDocOnly }
   );
   const { data: openings = [] } = useGetPeriodOpeningsQuery(assignmentId, { skip: !assignmentId });
   const [openPeriod, { isLoading: opening }] = useOpenReportingPeriodMutation();
   const [closeOpening] = useCloseReportingPeriodOpeningMutation();
 
-  const periods = useMemo(() => reportingPeriods(bundle?.hierarchy), [bundle]);
+  const periods = useMemo(() => {
+    if (isDocOnly && selected) {
+      const effStart = selected.effective_from || `${new Date().getFullYear()}-01-01`;
+      let effEnd = selected.effective_to;
+      if (!effEnd) {
+        const [sY, sM, sD] = effStart.split("-").map(Number);
+        const nextYear = new Date(Date.UTC(sY + 1, sM - 1, sD - 1));
+        effEnd = nextYear.toISOString().split("T")[0];
+      }
+      const freqCode = String(selected.reportingFrequency?.code || "").toLowerCase();
+      const depthStr = String(selected.target_allocation_depth || "").toLowerCase();
+      const prefix =
+        freqCode === "monthly" || depthStr === "monthly"
+          ? "M"
+          : freqCode === "semi_annual" || freqCode === "half_year" || depthStr === "semi_annual" || depthStr === "half_year"
+          ? "H"
+          : freqCode === "annual" || freqCode === "yearly" || depthStr === "annual"
+          ? "Y"
+          : "Q";
+      const monthsPerPeriod = MONTHS_BY_PREFIX[prefix] ?? 3;
+      const overrideCal = String((selected as any)?.calendar_system_override || "").toUpperCase();
+      const freqBasis = String(selected.reportingFrequency?.calendar_basis || "").toLowerCase();
+      const effectiveCal: "EC" | "GC" =
+        overrideCal === "GC" || (!overrideCal && freqBasis === "gregorian") ? "GC" : "EC";
+      const isCustom = Boolean(selected.is_custom_reporting_window);
+      const freq = selected.reportingFrequency as any;
+      const closeDaysAfter = isCustom
+        ? Number(selected.reporting_phase_close_days_after ?? 0)
+        : Number(freq?.reporting_phase_close_days_after ?? 0);
+      const allowGrace = isCustom
+        ? selected.allow_grace_period !== false
+        : freq?.allow_grace_period !== false;
+      const todayStr = today();
+
+      return generateCalendarPeriods(effStart, effEnd, monthsPerPeriod, prefix, effectiveCal).map(
+        (sl): ReportingHierarchyNode => {
+          const closeDate = allowGrace ? addDays(sl.end, closeDaysAfter) : sl.end;
+          const isLockedPast = todayStr > closeDate;
+          return {
+            id: `doc-${sl.start}`,
+            label: sl.label,
+            level: 1,
+            periodType: prefix === "M" ? "month" : prefix === "H" ? "half_year" : prefix === "Y" ? "year" : "quarter",
+            startDate: sl.start,
+            endDate: sl.end,
+            targetQuantity: 0,
+            actualQuantity: 0,
+            unitSymbol: "",
+            hasReport: false,
+            isReportingLevel: true,
+            children: [],
+            classification: {
+              status: isLockedPast ? "LOCKED_PAST" : "OPEN_FOR_REPORTING",
+              isAccessible: !isLockedPast,
+              reason: isLockedPast ? `Closed on ${closeDate}` : `Open until ${closeDate}`,
+            },
+          } as unknown as ReportingHierarchyNode;
+        }
+      );
+    }
+    return reportingPeriods(bundle?.hierarchy);
+  }, [isDocOnly, selected, bundle]);
   const activeByStart = useMemo(
     () => Object.fromEntries(openings.filter((o) => o.is_active).map((o) => [o.period_start_date, o])),
     [openings]
@@ -172,7 +234,7 @@ export function BackReportingTab({
             <p className="text-sm text-muted-foreground">No active production assignments.</p>
           ) : isFetching ? (
             <p className="text-sm text-muted-foreground">Loading periods…</p>
-          ) : !bundle?.approvedTargetVersion ? (
+          ) : !isDocOnly && !bundle?.approvedTargetVersion ? (
             <p className="text-sm text-muted-foreground">Reporting starts after the target is approved.</p>
           ) : closedPast.length === 0 ? (
             <p className="text-sm text-muted-foreground">There are no closed past periods without a report.</p>
