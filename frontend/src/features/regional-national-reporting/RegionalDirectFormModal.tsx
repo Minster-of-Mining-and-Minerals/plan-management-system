@@ -289,6 +289,17 @@ export function RegionalDirectFormModal({
     });
   }, [assignment, req, todayStr, now, latestPub]);
 
+  const selectablePeriods = useMemo(() => {
+    if (isFederalOverride) return periodsWithStatus;
+    return periodsWithStatus.filter(
+      (p) =>
+        !p.is_locked &&
+        p.lockState !== "future" &&
+        p.lockState !== "deadline_passed" &&
+        p.lockState !== "manually_locked"
+    );
+  }, [periodsWithStatus, isFederalOverride]);
+
   // Selected period state: do not default to first month if opened from tabular action
   const [reportingPeriodLabel, setReportingPeriodLabel] = useState<string>("");
   const [reportingYear, setReportingYear] = useState<number>(assignedYear);
@@ -890,7 +901,7 @@ export function RegionalDirectFormModal({
                       <option value="" disabled>
                         -- Choose a Reporting Month --
                       </option>
-                      {periodsWithStatus.map((p) => (
+                      {selectablePeriods.map((p) => (
                         <option key={p.period_label} value={p.period_label}>
                           {p.period_label} {p.ethiopianMonth ? `- ${p.ethiopianMonth}` : ""}
                         </option>
@@ -899,8 +910,13 @@ export function RegionalDirectFormModal({
                   </div>
                 </div>
 
+                {selectablePeriods.length === 0 ? (
+                  <div className="p-4 rounded-lg border border-dashed border-rose-300 dark:border-rose-800 bg-rose-50/50 dark:bg-rose-950/20 text-xs text-rose-700 dark:text-rose-300 text-center">
+                    All reporting periods for this KPI are currently locked.
+                  </div>
+                ) : (
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 max-h-56 overflow-y-auto p-1">
-                  {periodsWithStatus.map((p) => {
+                  {selectablePeriods.map((p) => {
                     const isSelected =
                       String(p.period_label).toUpperCase() === String(reportingPeriodLabel).toUpperCase();
                     return (
@@ -928,6 +944,7 @@ export function RegionalDirectFormModal({
                     );
                   })}
                 </div>
+                )}
               </div>
             )}
 

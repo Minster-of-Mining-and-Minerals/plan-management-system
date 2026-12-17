@@ -51,9 +51,7 @@ function resolveReportablePeriod(assignment: NationalReportingAssignment): Repor
   if (!periods.length) return undefined;
   return (
     periods.find((p) => !p.is_locked && (p.reported_actual === null || p.reported_actual === undefined)) ||
-    periods.find((p) => !p.is_locked) ||
-    periods.find((p) => p.reported_actual === null || p.reported_actual === undefined) ||
-    periods[periods.length - 1]
+    periods.find((p) => !p.is_locked)
   );
 }
 
@@ -540,12 +538,16 @@ export function RegionalAssignedRequirementsTab({
                 onClick={() =>
                   setReportingModalTarget({ assignment: item, period: reportablePeriod })
                 }
-                disabled={isFormWindowBlocked}
-                className="h-7 px-2.5 text-xs font-semibold flex items-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white"
-                title="Report this KPI directly in modal"
+                disabled={isFormWindowBlocked || !reportablePeriod}
+                className="h-7 px-2.5 text-xs font-semibold flex items-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-50"
+                title={
+                  reportablePeriod
+                    ? "Report this KPI directly in modal"
+                    : "All reporting periods for this KPI are currently locked"
+                }
               >
                 <Send className="h-3 w-3" />
-                <span>Report</span>
+                <span>{reportablePeriod ? "Report" : "Locked"}</span>
               </Button>
             )}
             <Button
@@ -1008,11 +1010,16 @@ export function RegionalAssignedRequirementsTab({
                                 onClick={() =>
                                   setReportingModalTarget({ assignment: item, period: reportablePeriod })
                                 }
-                                disabled={isFormWindowBlocked}
-                                className="h-7 px-2.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white gap-1"
+                                disabled={isFormWindowBlocked || !reportablePeriod}
+                                className="h-7 px-2.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white gap-1 disabled:opacity-50"
+                                title={
+                                  reportablePeriod
+                                    ? "Report this KPI directly in modal"
+                                    : "All reporting periods for this KPI are currently locked"
+                                }
                               >
                                 <Send className="h-3 w-3" />
-                                Report
+                                {reportablePeriod ? "Report" : "Locked"}
                               </Button>
                             )}
                             <Button
