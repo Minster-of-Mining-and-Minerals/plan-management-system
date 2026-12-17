@@ -1274,84 +1274,156 @@ export default function ExternalUnitDrillDown() {
         </DialogContent>
       </Dialog>
 
-      {/* User Modal */}
+      {/* ===================== USER CREATE / EDIT MODAL (matching RegionDetail) ===================== */}
       <Dialog open={isUserModalOpen} onOpenChange={setIsUserModalOpen}>
         <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>{editingUser ? `Edit ${label} User` : `Create ${label} User`}</DialogTitle>
-            <DialogDescription className="text-xs">
-              Assign department in organogram and {unitScope}-scoped roles for {unit.name}.
-            </DialogDescription>
+            <DialogTitle>
+              {editingUser
+                ? `Edit ${label} Account: ${editingUser.full_name}`
+                : `Create ${label} Account for ${unit.name}`}
+            </DialogTitle>
           </DialogHeader>
-          <form onSubmit={handleSaveUser} className="space-y-3">
-            <div className="space-y-1">
-              <label className="text-xs font-semibold">Full Name *</label>
-              <Input value={userName} onChange={(e) => setUserName(e.target.value)} required />
+          <form onSubmit={handleSaveUser} className="space-y-4 py-2">
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-foreground">
+                Full Name <span className="text-destructive">*</span>
+              </label>
+              <Input
+                placeholder="e.g. Almaz Tadesse"
+                value={userName}
+                onChange={(e) => setUserName(e.target.value)}
+                required
+              />
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <label className="text-xs font-semibold">Email *</label>
-                <Input type="email" value={userEmail} onChange={(e) => setUserEmail(e.target.value)} required />
-              </div>
-              <div className="space-y-1">
-                <label className="text-xs font-semibold">Phone</label>
-                <Input value={userPhone} onChange={(e) => setUserPhone(e.target.value)} />
-              </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-foreground">
+                Email Address <span className="text-destructive">*</span>
+              </label>
+              <Input
+                type="email"
+                placeholder="e.g. almaz@zone-mining.gov.et"
+                value={userEmail}
+                onChange={(e) => setUserEmail(e.target.value)}
+                required
+              />
             </div>
-            <div className="space-y-1">
-              <label className="text-xs font-semibold">Organogram Department</label>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-foreground">Phone Number</label>
+              <Input
+                placeholder="e.g. +251 91 123 4567"
+                value={userPhone}
+                onChange={(e) => setUserPhone(e.target.value)}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-foreground">Assigned Department</label>
               <select
+                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                 value={userDeptId}
                 onChange={(e) => setUserDeptId(e.target.value)}
-                className="w-full h-9 rounded-md border border-input bg-background px-3 text-xs"
               >
-                <option value="">No department assigned</option>
-                {departments.map((d) => (
-                  <option key={d.regional_structure_id} value={d.regional_structure_id}>
-                    {d.name}
+                <option value="">Unit Wide (Unassigned to specific department)</option>
+                {departments.map((s) => (
+                  <option key={s.regional_structure_id} value={s.regional_structure_id}>
+                    {"— ".repeat((s.level || 1) - 1)} {s.name} (Level {s.level})
                   </option>
                 ))}
               </select>
+              <p className="text-[11px] text-muted-foreground">
+                Confined strictly to departments within {unit.name}.
+              </p>
             </div>
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold">{label} Roles ({unitScope}) *</label>
-              <div className="max-h-36 overflow-y-auto rounded-md border border-border p-2 space-y-1.5">
-                {(scopedRoles as any[]).map((r) => (
-                  <label key={r.role_id} className="flex items-center gap-2 text-xs cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={selectedRoleIds.includes(r.role_id)}
-                      onChange={(e) =>
-                        setSelectedRoleIds((prev) =>
-                          e.target.checked ? [...prev, r.role_id] : prev.filter((x) => x !== r.role_id)
-                        )
-                      }
-                    />
-                    <span className="font-medium">{r.name}</span>
-                  </label>
-                ))}
+
+            <div className="space-y-2">
+              <label className="text-xs font-semibold text-foreground flex items-center justify-between">
+                <span className="flex items-center gap-1.5">
+                  <Shield className="h-4 w-4 text-primary" />
+                  Assignable {label} Roles
+                </span>
+                <span className="text-[11px] text-muted-foreground font-normal">
+                  {selectedRoleIds.length} role(s) selected
+                </span>
+              </label>
+              <div className="max-h-36 overflow-y-auto space-y-1.5 rounded-md border p-2.5 bg-muted/20">
+                {(scopedRoles as any[]).length === 0 ? (
+                  <div className="text-xs text-muted-foreground">No {label.toLowerCase()} roles configured</div>
+                ) : (
+                  (scopedRoles as any[]).map((r: any) => (
+                    <label
+                      key={r.role_id}
+                      className="flex items-center gap-2.5 text-xs cursor-pointer hover:bg-muted/40 p-1.5 rounded transition-colors"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selectedRoleIds.includes(r.role_id)}
+                        onChange={() =>
+                          setSelectedRoleIds((prev) =>
+                            prev.includes(r.role_id)
+                              ? prev.filter((id) => id !== r.role_id)
+                              : [...prev, r.role_id]
+                          )
+                        }
+                        className="rounded border-input text-primary focus:ring-primary"
+                      />
+                      <span className="font-semibold text-foreground">{r.name}</span>
+                      {r.description && (
+                        <span className="text-muted-foreground text-[11px] truncate">
+                          — {r.description}
+                        </span>
+                      )}
+                    </label>
+                  ))
+                )}
               </div>
             </div>
-            {attachedPermissions.length > 0 && (
-              <div className="rounded-md bg-muted/40 border p-2.5 space-y-1">
-                <div className="text-[11px] font-semibold text-muted-foreground">
-                  Attached Permissions ({attachedPermissions.length})
+
+            {selectedRoleIds.length > 0 && (
+              <div className="space-y-2 rounded-lg border border-indigo-200/80 bg-indigo-50/50 dark:bg-indigo-950/20 dark:border-indigo-800/60 p-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-indigo-950 dark:text-indigo-200 flex items-center gap-1.5">
+                    <KeyRound className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+                    Attached {label} Permissions ({attachedPermissions.length})
+                  </span>
+                  <span className="text-[10px] text-indigo-700 dark:text-indigo-300 font-medium">
+                    Granted via selected {unitScope} role(s)
+                  </span>
                 </div>
-                <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto">
-                  {attachedPermissions.map((p) => (
-                    <Badge key={`${p.resource}:${p.action}`} variant="outline" className="text-[10px]">
-                      {p.resource}:{p.action}
-                    </Badge>
-                  ))}
-                </div>
+                {attachedPermissions.length === 0 ? (
+                  <p className="text-xs text-muted-foreground italic">No permissions attached to selected role(s).</p>
+                ) : (
+                  <div className="flex flex-wrap gap-1 max-h-32 overflow-y-auto pt-1">
+                    {attachedPermissions.map((p) => (
+                      <span
+                        key={`${p.resource}:${p.action}`}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-medium bg-white dark:bg-indigo-900/60 text-indigo-800 dark:text-indigo-200 border border-indigo-200 dark:border-indigo-800 shadow-2xs"
+                      >
+                        <span className="font-semibold">{p.resource}</span>:
+                        <span>{p.action}</span>
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setIsUserModalOpen(false)}>
+
+            <DialogFooter className="pt-4">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsUserModalOpen(false)}
+              >
                 Cancel
               </Button>
               <Button type="submit" disabled={isCreatingUser || isUpdatingUser}>
-                {editingUser ? "Save Changes" : "Create User"}
+                {isCreatingUser || isUpdatingUser
+                  ? "Saving..."
+                  : editingUser
+                  ? "Update Account"
+                  : "Create Account"}
               </Button>
             </DialogFooter>
           </form>
