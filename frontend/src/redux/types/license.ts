@@ -25,6 +25,7 @@ export interface LicenseDocumentReport {
   report_id: string;
   company_id: string;
   license_id: string;
+  assignment_id?: string | null;
   submitted_by?: string | null;
   reporting_year?: number | null;
   reporting_period_label?: string | null;
@@ -55,6 +56,15 @@ export interface LicenseDocumentReport {
       reporting_mode?: LicenseReportingMode;
     };
   };
+  assignment?: {
+    assignment_id: string;
+    production_item_id: string;
+    productionItem?: {
+      production_item_id: string;
+      name: string;
+      code?: string;
+    };
+  } | null;
   submitter?: {
     user_id: string;
     full_name: string;
@@ -68,6 +78,7 @@ export interface LicenseDocumentReport {
 }
 
 export interface CreateLicenseDocumentReportPayload {
+  assignment_id?: string;
   title: string;
   report_date?: string;
   reporting_year?: number;

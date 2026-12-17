@@ -151,6 +151,13 @@ export function CompanyProductionsListView({ overrideCompanyId }: { overrideComp
         id: "target_status",
         header: "Target Status",
         cell: ({ row }) => {
+          if (row.original.license?.licenseType?.reporting_mode === "document_only") {
+            return (
+              <Badge variant="outline" className="text-xs bg-indigo-500/10 text-indigo-600 border-indigo-500/30">
+                Document Only (No Target)
+              </Badge>
+            );
+          }
           const targets = row.original.targets || [];
           const latestTarget = [...targets].sort((a, b) => b.version_number - a.version_number)[0];
           const status = latestTarget ? latestTarget.status : "not_proposed";
@@ -177,11 +184,12 @@ export function CompanyProductionsListView({ overrideCompanyId }: { overrideComp
         id: "reporting_status",
         header: "Reporting Status",
         cell: ({ row }) => {
+          const isDocOnly = row.original.license?.licenseType?.reporting_mode === "document_only";
           const targets = row.original.targets || [];
           const hasApprovedTarget = targets.some((t) => t.status === "approved" || t.status === "published");
           const licStatus = (row.original.license?.status || "active").toLowerCase();
           const licActive = !row.original.license || (licStatus !== "suspended" && licStatus !== "terminated" && licStatus !== "inactive");
-          const isEnabled = hasApprovedTarget && licActive;
+          const isEnabled = (isDocOnly || hasApprovedTarget) && licActive;
 
           return (
             <Badge

@@ -210,6 +210,7 @@ export interface CompanyProductionAssignment {
     licenseType?: {
       name: string;
       code?: string;
+      reporting_mode?: "production" | "document_only";
     };
   } | null;
   productionItem?: ProductionItem;
@@ -265,6 +266,7 @@ export interface CompanyProductionReport {
     licenseType?: {
       name: string;
       code?: string;
+      reporting_mode?: "production" | "document_only";
     };
   } | null;
   productionItem?: ProductionItem;

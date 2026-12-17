@@ -148,6 +148,11 @@ export function FederalDocumentReportsTab() {
                       <div className="text-[11px] text-muted-foreground mt-0.5 font-mono">
                         {rep.license?.license_number || "—"} ({rep.license?.licenseType?.name || "License"})
                       </div>
+                      {rep.assignment?.productionItem?.name && (
+                        <div className="text-[11px] text-indigo-600 font-medium mt-0.5">
+                          Product: {rep.assignment.productionItem.name}
+                        </div>
+                      )}
                     </td>
                     <td className="py-3.5 px-4 max-w-xs">
                       <div className="font-semibold text-foreground">{rep.title}</div>

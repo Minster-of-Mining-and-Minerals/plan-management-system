@@ -335,16 +335,17 @@ export function CompanyLicenseDetailView({
         </CardContent>
       </Card>
 
-      {/* 3.3 Production Attached to License OR Document-Only Reporting */}
-      {isDocumentOnly ? (
+      {/* 3.3 Production Attached to License & Document-Only Reporting */}
+      {isDocumentOnly && (
         <LicenseDocumentReportingPanel
           licenseId={license.license_id}
           licenseNumber={license.license_number}
           licenseTypeName={license.licenseType?.name}
           isCurrentlyValid={!!isCurrentlyValid}
         />
-      ) : (
-        <Card className="border shadow-sm">
+      )}
+
+      <Card className="border shadow-sm">
         <CardHeader className="border-b bg-muted/15 pb-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
@@ -391,8 +392,12 @@ export function CompanyLicenseDetailView({
                       (a, b) => b.version_number - a.version_number
                     )[0];
                     const approvedTarget = targets.find((t) => t.status === "approved" || t.status === "published");
-                    const targetStatus = latestTarget ? latestTarget.status : "No Proposal";
-                    const isReportingEnabled = Boolean(approvedTarget && isCurrentlyValid);
+                    const targetStatus = isDocumentOnly
+                      ? "document_only"
+                      : latestTarget
+                      ? latestTarget.status
+                      : "No Proposal";
+                    const isReportingEnabled = Boolean((isDocumentOnly || approvedTarget) && isCurrentlyValid);
 
                     return (
                       <tr key={assign.assignment_id} className="hover:bg-muted/20 transition-colors">
@@ -428,7 +433,9 @@ export function CompanyLicenseDetailView({
                           <Badge
                             variant="outline"
                             className={
-                              targetStatus === "approved"
+                              targetStatus === "document_only"
+                                ? "bg-indigo-500/10 text-indigo-600 border-indigo-500/30 font-medium"
+                                : targetStatus === "approved"
                                 ? "bg-emerald-500/10 text-emerald-600 border-emerald-500/30 font-medium"
                                 : targetStatus === "submitted"
                                 ? "bg-blue-500/10 text-blue-600 border-blue-500/30 font-medium"
@@ -437,7 +444,9 @@ export function CompanyLicenseDetailView({
                                 : "bg-muted text-muted-foreground font-medium"
                             }
                           >
-                            {targetStatus.replace("_", " ").toUpperCase()}
+                            {targetStatus === "document_only"
+                              ? "DOCUMENT ONLY (NO TARGET)"
+                              : targetStatus.replace("_", " ").toUpperCase()}
                           </Badge>
                         </td>
                         <td className="py-3.5 px-4">
@@ -474,7 +483,6 @@ export function CompanyLicenseDetailView({
           )}
         </CardContent>
       </Card>
-      )}
     </div>
   );
 }

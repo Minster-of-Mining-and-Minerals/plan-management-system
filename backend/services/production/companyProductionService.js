@@ -72,7 +72,7 @@ async function listAssignments(query = {}) {
           "effective_start_date",
           "effective_end_date",
         ],
-        include: [{ model: LicenseType, as: "licenseType", attributes: ["name", "code"] }],
+        include: [{ model: LicenseType, as: "licenseType", attributes: ["license_type_id", "name", "code", "reporting_mode"] }],
       },
       {
         model: ProductionItem,
@@ -132,7 +132,7 @@ async function getAssignmentById(assignmentId) {
           "effective_start_date",
           "effective_end_date",
         ],
-        include: [{ model: LicenseType, as: "licenseType", attributes: ["name", "code"] }],
+        include: [{ model: LicenseType, as: "licenseType", attributes: ["license_type_id", "name", "code", "reporting_mode"] }],
       },
       {
         model: ProductionItem,
@@ -221,13 +221,6 @@ async function createAssignment(data, userId) {
     if (!license) {
       const err = new Error("Company license not found.");
       err.status = 404;
-      throw err;
-    }
-    if (license.licenseType?.reporting_mode === "document_only") {
-      const err = new Error(
-        `License '${license.license_number}' (${license.licenseType.name}) is configured for Document-Only reporting and does not use production plans or targets.`
-      );
-      err.status = 400;
       throw err;
     }
     if (license.company_id !== company_id) {

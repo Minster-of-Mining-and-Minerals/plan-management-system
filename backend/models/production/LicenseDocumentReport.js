@@ -13,6 +13,10 @@ module.exports = (sequelize, DataTypes) => {
         foreignKey: "license_id",
         as: "license",
       });
+      LicenseDocumentReport.belongsTo(models.LicenseProductionAssignment, {
+        foreignKey: "assignment_id",
+        as: "assignment",
+      });
       LicenseDocumentReport.belongsTo(models.User, {
         foreignKey: "submitted_by",
         as: "submitter",
@@ -38,6 +42,10 @@ module.exports = (sequelize, DataTypes) => {
       license_id: {
         type: DataTypes.UUID,
         allowNull: false,
+      },
+      assignment_id: {
+        type: DataTypes.UUID,
+        allowNull: true,
       },
       submitted_by: {
         type: DataTypes.UUID,

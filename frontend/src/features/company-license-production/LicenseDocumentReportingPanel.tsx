@@ -49,6 +49,9 @@ interface LicenseDocumentReportingPanelProps {
   licenseNumber: string;
   licenseTypeName?: string;
   isCurrentlyValid: boolean;
+  assignmentId?: string;
+  productionItemName?: string;
+  periodOptions?: Array<{ label: string; start?: string; end?: string }>;
 }
 
 export function LicenseDocumentReportingPanel({
@@ -56,10 +59,20 @@ export function LicenseDocumentReportingPanel({
   licenseNumber,
   licenseTypeName,
   isCurrentlyValid,
+  assignmentId,
+  productionItemName,
+  periodOptions,
 }: LicenseDocumentReportingPanelProps) {
-  const { data: reports = [], isLoading, refetch } = useGetLicenseDocumentReportsQuery(
+  const { data: allReports = [], isLoading, refetch } = useGetLicenseDocumentReportsQuery(
     licenseId,
     { skip: !licenseId }
+  );
+  const reports = React.useMemo(
+    () =>
+      assignmentId
+        ? allReports.filter((r) => r.assignment_id === assignmentId)
+        : allReports,
+    [allReports, assignmentId]
   );
   const [createReport, { isLoading: isSubmitting }] =
     useCreateLicenseDocumentReportMutation();
@@ -69,7 +82,9 @@ export function LicenseDocumentReportingPanel({
   const [reportDate, setReportDate] = useState(
     () => new Date().toISOString().slice(0, 10)
   );
-  const [periodLabel, setPeriodLabel] = useState("");
+  const [periodLabel, setPeriodLabel] = useState(
+    () => periodOptions?.[0]?.label || ""
+  );
   const [notes, setNotes] = useState("");
   const [attachments, setAttachments] = useState<LabeledAttachmentItem[]>([]);
   const [previewAttachment, setPreviewAttachment] =
@@ -78,7 +93,7 @@ export function LicenseDocumentReportingPanel({
   const resetForm = () => {
     setTitle("");
     setReportDate(new Date().toISOString().slice(0, 10));
-    setPeriodLabel("");
+    setPeriodLabel(periodOptions?.[0]?.label || "");
     setNotes("");
     setAttachments([]);
   };
@@ -101,6 +116,7 @@ export function LicenseDocumentReportingPanel({
           title: title.trim(),
           report_date: reportDate || undefined,
           reporting_period_label: periodLabel.trim() || undefined,
+          assignment_id: assignmentId || undefined,
           notes: notes.trim() || undefined,
           attachments: attachments.map((a) => ({
             label: a.label,
@@ -129,7 +145,7 @@ export function LicenseDocumentReportingPanel({
             <div>
               <CardTitle className="text-base font-semibold flex items-center gap-2">
                 <FileText className="h-5 w-5 text-indigo-600" />
-                Document-Only Reporting
+                Document-Only Reporting{productionItemName ? ` — ${productionItemName}` : ""}
               </CardTitle>
               <CardDescription className="text-xs mt-0.5">
                 {licenseTypeName || "This license category"} is configured for document-only reporting (no production targets or quantity reporting required).
@@ -304,15 +320,32 @@ export function LicenseDocumentReportingPanel({
 
               <div>
                 <Label htmlFor="docPeriodLabel" className="text-xs font-semibold">
-                  Reporting Period (Optional)
+                  Reporting Period {periodOptions && periodOptions.length > 0 ? "" : "(Optional)"}
                 </Label>
-                <Input
-                  id="docPeriodLabel"
-                  placeholder="e.g. Q1 2019 EC or Hamle 2018"
-                  value={periodLabel}
-                  onChange={(e) => setPeriodLabel(e.target.value)}
-                  className="mt-1 text-xs"
-                />
+                {periodOptions && periodOptions.length > 0 ? (
+                  <select
+                    id="docPeriodLabel"
+                    value={periodLabel}
+                    onChange={(e) => setPeriodLabel(e.target.value)}
+                    className="mt-1 flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-xs shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  >
+                    <option value="">Select period...</option>
+                    {periodOptions.map((opt) => (
+                      <option key={opt.label} value={opt.label}>
+                        {opt.label}
+                        {opt.start && opt.end ? ` (${opt.start} to ${opt.end})` : ""}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <Input
+                    id="docPeriodLabel"
+                    placeholder="e.g. Q1 2019 EC or Hamle 2018"
+                    value={periodLabel}
+                    onChange={(e) => setPeriodLabel(e.target.value)}
+                    className="mt-1 text-xs"
+                  />
+                )}
               </div>
             </div>
 

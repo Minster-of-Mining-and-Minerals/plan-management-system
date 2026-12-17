@@ -4,6 +4,8 @@ const {
   LicenseDocumentReport,
   CompanyLicense,
   LicenseType,
+  LicenseProductionAssignment,
+  ProductionItem,
   Company,
   User,
 } = require("../../models");
@@ -19,6 +21,9 @@ async function listAllDocumentReports(req, res) {
     if (req.query.license_id) {
       where.license_id = req.query.license_id;
     }
+    if (req.query.assignment_id) {
+      where.assignment_id = req.query.assignment_id;
+    }
 
     const reports = await LicenseDocumentReport.findAll({
       where,
@@ -29,6 +34,12 @@ async function listAllDocumentReports(req, res) {
           as: "license",
           attributes: ["license_id", "license_number", "license_name", "license_type_id"],
           include: [{ model: LicenseType, as: "licenseType", attributes: ["license_type_id", "name", "code", "reporting_mode"] }],
+        },
+        {
+          model: LicenseProductionAssignment,
+          as: "assignment",
+          attributes: ["assignment_id", "production_item_id"],
+          include: [{ model: ProductionItem, as: "productionItem", attributes: ["production_item_id", "name", "code"] }],
         },
         { model: User, as: "submitter", attributes: ["user_id", "full_name", "email"] },
         { model: User, as: "reviewer", attributes: ["user_id", "full_name", "email"] },
@@ -56,9 +67,20 @@ async function listLicenseDocumentReports(req, res) {
       return res.status(403).json({ success: false, message: "Access denied." });
     }
 
+    const where = { license_id: licenseId };
+    if (req.query.assignment_id) {
+      where.assignment_id = req.query.assignment_id;
+    }
+
     const reports = await LicenseDocumentReport.findAll({
-      where: { license_id: licenseId },
+      where,
       include: [
+        {
+          model: LicenseProductionAssignment,
+          as: "assignment",
+          attributes: ["assignment_id", "production_item_id"],
+          include: [{ model: ProductionItem, as: "productionItem", attributes: ["production_item_id", "name", "code"] }],
+        },
         { model: User, as: "submitter", attributes: ["user_id", "full_name", "email"] },
         { model: User, as: "reviewer", attributes: ["user_id", "full_name", "email"] },
       ],
@@ -91,7 +113,7 @@ async function createLicenseDocumentReport(req, res) {
       });
     }
 
-    const { title, report_date, reporting_year, reporting_period_label, notes, attachments } = req.body;
+    const { title, report_date, reporting_year, reporting_period_label, notes, attachments, assignment_id } = req.body;
     if (!title || !String(title).trim()) {
       return res.status(400).json({ success: false, message: "Document report title is required." });
     }
@@ -107,6 +129,7 @@ async function createLicenseDocumentReport(req, res) {
     const created = await LicenseDocumentReport.create({
       company_id: license.company_id,
       license_id: licenseId,
+      assignment_id: assignment_id || null,
       submitted_by: req.user?.user_id || null,
       reporting_year: reporting_year ? Number(reporting_year) : new Date().getFullYear(),
       reporting_period_label: reporting_period_label ? String(reporting_period_label).trim() : null,

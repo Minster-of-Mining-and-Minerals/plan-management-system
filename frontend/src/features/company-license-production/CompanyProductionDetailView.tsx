@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo, useEffect } from "react";
 import { generateCalendarPeriods, MONTHS_BY_PREFIX } from "@/lib/productionPeriods";
+import { LicenseDocumentReportingPanel } from "./LicenseDocumentReportingPanel";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import {
@@ -752,7 +753,45 @@ export function CompanyProductionDetailView({
   const isProposalSubmitted = proposalStatus === "submitted" || proposalStatus === "under_review";
   const isProposalRejected = proposalStatus === "rejected";
   const isRevisionRequested = proposalStatus === "revision_requested";
-  const isReportingUnlocked = Boolean(detailBundle?.isReportingUnlocked || hasApprovedTarget);
+  const isDocumentOnly = license?.licenseType?.reporting_mode === "document_only";
+  const licStatusLower = String(license?.status || "active").toLowerCase();
+  const isDocLicenseValid =
+    !license ||
+    (licStatusLower !== "suspended" &&
+      licStatusLower !== "terminated" &&
+      licStatusLower !== "inactive");
+  const isReportingUnlocked = Boolean(
+    isDocumentOnly ? isDocLicenseValid : detailBundle?.isReportingUnlocked || hasApprovedTarget
+  );
+
+  const docPeriodOptions = useMemo(() => {
+    if (!isDocumentOnly || !assignment) return [];
+    const effStart = assignment.effective_from || `${new Date().getFullYear()}-01-01`;
+    let effEnd = assignment.effective_to;
+    if (!effEnd) {
+      const [sY, sM, sD] = effStart.split("-").map(Number);
+      const nextYear = new Date(Date.UTC(sY + 1, sM - 1, sD - 1));
+      effEnd = nextYear.toISOString().split("T")[0];
+    }
+    const freqCode = String(assignment.reportingFrequency?.code || "").toLowerCase();
+    const depthStr = String(targetDepth || "").toLowerCase();
+    const docPrefix =
+      freqCode === "monthly" || depthStr === "monthly"
+        ? "M"
+        : freqCode === "semi_annual" || freqCode === "half_year" || depthStr === "semi_annual" || depthStr === "half_year"
+        ? "H"
+        : freqCode === "annual" || freqCode === "yearly" || depthStr === "annual"
+        ? "Y"
+        : "Q";
+    const monthsPerPeriod = MONTHS_BY_PREFIX[docPrefix] ?? 3;
+    const overrideCal = String((assignment as any)?.calendar_system_override || "").toUpperCase();
+    const freqBasis = String(assignment.reportingFrequency?.calendar_basis || "").toLowerCase();
+    const effectiveCal: "EC" | "GC" =
+      overrideCal === "GC" || (!overrideCal && freqBasis === "gregorian") ? "GC" : "EC";
+    return generateCalendarPeriods(effStart, effEnd, monthsPerPeriod, docPrefix, effectiveCal).map(
+      (sl) => ({ label: sl.label, start: sl.start, end: sl.end })
+    );
+  }, [isDocumentOnly, assignment, targetDepth]);
 
   const pendingAmendment = detailBundle?.pendingAmendment;
   const latestAmendment = detailBundle?.latestAmendment;
@@ -827,14 +866,16 @@ export function CompanyProductionDetailView({
                 <Badge
                   variant="outline"
                   className={
-                    isProposalApproved
+                    isDocumentOnly
+                      ? "bg-indigo-500/10 text-indigo-600 border-indigo-500/30"
+                      : isProposalApproved
                       ? "bg-emerald-500/10 text-emerald-600 border-emerald-500/30"
                       : isProposalSubmitted
                       ? "bg-blue-500/10 text-blue-600 border-blue-500/30"
                       : "bg-amber-500/10 text-amber-600 border-amber-500/30"
                   }
                 >
-                  Target: {proposalStatus.toUpperCase()}
+                  {isDocumentOnly ? "DOCUMENT ONLY (NO TARGET)" : `Target: ${proposalStatus.toUpperCase()}`}
                 </Badge>
               </div>
 
@@ -851,10 +892,12 @@ export function CompanyProductionDetailView({
           <div className="grid grid-cols-2 gap-3 sm:flex sm:items-center sm:gap-6 border-t sm:border-t-0 pt-4 sm:pt-0">
             <div>
               <div className="text-[11px] text-muted-foreground font-medium uppercase tracking-wider">
-                Approved Annual Target
+                {isDocumentOnly ? "Reporting Mode" : "Approved Annual Target"}
               </div>
               <div className="text-xl font-bold text-foreground font-mono mt-0.5">
-                {approvedTarget ? (
+                {isDocumentOnly ? (
+                  <span className="text-sm font-semibold text-indigo-600">Document Only</span>
+                ) : approvedTarget ? (
                   <span>
                     {Number(approvedTarget.target_quantity).toLocaleString()}{" "}
                     <span className="text-xs font-normal text-muted-foreground">{unitSymbol}</span>
@@ -887,7 +930,18 @@ export function CompanyProductionDetailView({
         </div>
       </div>
 
-      {/* 5 TABS NAVIGATION */}
+      {/* DOCUMENT-ONLY MODE OR 5 TABS NAVIGATION */}
+      {isDocumentOnly && license ? (
+        <LicenseDocumentReportingPanel
+          licenseId={license.license_id}
+          licenseNumber={license.license_number}
+          licenseTypeName={license.licenseType?.name}
+          isCurrentlyValid={isDocLicenseValid}
+          assignmentId={assignment.assignment_id}
+          productionItemName={assignment.productionItem?.name}
+          periodOptions={docPeriodOptions}
+        />
+      ) : (
       <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-6">
         {/* 5 ACTION-STYLE TABS NAVIGATION */}
         <div className="flex items-center overflow-x-auto pb-1 -mx-1 px-1">
@@ -2910,6 +2964,7 @@ export function CompanyProductionDetailView({
           </div>
         </TabsContent>
       </Tabs>
+      )}
 
       {/* Target Amendment Request Modal */}
       {isAmendmentModalOpen && assignment && detailBundle && (
