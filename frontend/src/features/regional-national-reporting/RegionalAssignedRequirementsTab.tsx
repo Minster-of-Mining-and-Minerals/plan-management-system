@@ -14,6 +14,7 @@ import {
 } from "@/redux/types/nationalReporting";
 import { RegionalKpiDetailView } from "./RegionalKpiDetailView";
 import { RegionalDelegateNationalKpiModal } from "./RegionalDelegateNationalKpiModal";
+import { RegionalDirectFormModal } from "./RegionalDirectFormModal";
 import { DataTable } from "@/features/template/component/tableList/DataTable";
 import { TableLayout } from "@/features/template/component/tableList/TableLayout";
 import { ColumnDef } from "@tanstack/react-table";
@@ -38,7 +39,23 @@ import {
   Building2,
   Share2,
   ArrowLeft,
+  Table2,
+  LayoutGrid,
+  Send,
 } from "lucide-react";
+
+type ViewMode = "tabular" | "category" | "card";
+
+function resolveReportablePeriod(assignment: NationalReportingAssignment): ReportingPeriod | undefined {
+  const periods = assignment.periods || [];
+  if (!periods.length) return undefined;
+  return (
+    periods.find((p) => !p.is_locked && (p.reported_actual === null || p.reported_actual === undefined)) ||
+    periods.find((p) => !p.is_locked) ||
+    periods.find((p) => p.reported_actual === null || p.reported_actual === undefined) ||
+    periods[periods.length - 1]
+  );
+}
 
 interface Props {
   regionId: string;
@@ -98,6 +115,15 @@ export function RegionalAssignedRequirementsTab({
   const [delegatingAssignment, setDelegatingAssignment] =
     useState<NationalReportingAssignment | null>(null);
 
+  // Direct in-place reporting modal state
+  const [reportingModalTarget, setReportingModalTarget] = useState<{
+    assignment: NationalReportingAssignment;
+    period?: ReportingPeriod;
+  } | null>(null);
+
+  // View mode switcher (Tabular | Category | Card)
+  const [viewMode, setViewMode] = useState<ViewMode>("tabular");
+
   // Collapsible category state
   const [collapsedCategories, setCollapsedCategories] = useState<Record<string, boolean>>({});
 
@@ -137,6 +163,12 @@ export function RegionalAssignedRequirementsTab({
       setKpiFilter("all");
     }
   };
+
+  // Flattened category-ordered list for Tabular view
+  const tabularAssignments = useMemo(
+    () => groupedCategories.flatMap((g) => g.assignments),
+    [groupedCategories]
+  );
 
   // Category metadata lookup map
   const categoryMap = useMemo(() => {
@@ -499,8 +531,23 @@ export function RegionalAssignedRequirementsTab({
       cell: ({ row }) => {
         const item = row.original;
         const isDelegated = Boolean(item.delegatedUser || item.regionalStructure);
+        const reportablePeriod = resolveReportablePeriod(item);
         return (
           <div className="flex items-center justify-end gap-1.5">
+            {isFormReportingActive && (
+              <Button
+                size="sm"
+                onClick={() =>
+                  setReportingModalTarget({ assignment: item, period: reportablePeriod })
+                }
+                disabled={isFormWindowBlocked}
+                className="h-7 px-2.5 text-xs font-semibold flex items-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white"
+                title="Report this KPI directly in modal"
+              >
+                <Send className="h-3 w-3" />
+                <span>Report</span>
+              </Button>
+            )}
             <Button
               size="sm"
               variant="outline"
@@ -516,6 +563,7 @@ export function RegionalAssignedRequirementsTab({
               variant="outline"
               onClick={() => setSelectedAssignment(item)}
               className="h-7 px-2.5 text-xs font-semibold flex items-center gap-1.5 hover:bg-slate-100 hover:text-slate-800 dark:hover:bg-slate-800"
+              title="Open full period history and mappings"
             >
               <Eye className="h-3.5 w-3.5" />
               <span>Details</span>
@@ -755,26 +803,64 @@ export function RegionalAssignedRequirementsTab({
               <span>{filteredData.length} Total Assigned Indicators</span>
             </div>
 
-            <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={handleExpandAll}
-                className="h-7 text-xs px-2.5 text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800"
-              >
-                <ChevronsUpDown className="h-3.5 w-3.5 mr-1" />
-                Expand All
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={handleCollapseAll}
-                className="h-7 text-xs px-2.5 text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800"
-              >
-                Collapse All
-              </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              {/* View Mode Switcher (Tabular | Category | Card) */}
+              <div className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-0.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={viewMode === "tabular" ? "secondary" : "ghost"}
+                  onClick={() => setViewMode("tabular")}
+                  className="h-7 px-2.5 text-xs gap-1"
+                >
+                  <Table2 className="h-3.5 w-3.5" />
+                  <span>Tabular</span>
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={viewMode === "category" ? "secondary" : "ghost"}
+                  onClick={() => setViewMode("category")}
+                  className="h-7 px-2.5 text-xs gap-1"
+                >
+                  <Layers className="h-3.5 w-3.5" />
+                  <span>Category</span>
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={viewMode === "card" ? "secondary" : "ghost"}
+                  onClick={() => setViewMode("card")}
+                  className="h-7 px-2.5 text-xs gap-1"
+                >
+                  <LayoutGrid className="h-3.5 w-3.5" />
+                  <span>Card</span>
+                </Button>
+              </div>
+
+              {viewMode === "category" && (
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleExpandAll}
+                    className="h-7 text-xs px-2.5 text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800"
+                  >
+                    <ChevronsUpDown className="h-3.5 w-3.5 mr-1" />
+                    Expand All
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleCollapseAll}
+                    className="h-7 text-xs px-2.5 text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800"
+                  >
+                    Collapse All
+                  </Button>
+                </>
+              )}
             </div>
           </div>
 
@@ -806,9 +892,151 @@ export function RegionalAssignedRequirementsTab({
             </div>
           )}
 
-          {/* Collapsible Category Cards with Independent Pagination per Category */}
+          {/* Tabular View: Unified Top-to-Bottom List Ordered by Category */}
+          {!isLoading && !isError && viewMode === "tabular" && tabularAssignments.length > 0 && (
+            <div className="p-2 sm:p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-xs">
+              <DataTable
+                columns={[
+                  {
+                    id: "category_group",
+                    header: "Category",
+                    cell: ({ row }) => {
+                      const catCode = row.original.requirement?.category || "other";
+                      const cat = categoryMap.get(catCode);
+                      return (
+                        <div className="flex items-center gap-1.5 max-w-[180px]">
+                          <span className="text-sm shrink-0">{cat?.icon || "📊"}</span>
+                          <span className="text-xs font-medium text-slate-700 dark:text-slate-300 line-clamp-2">
+                            {cat?.label || catCode}
+                          </span>
+                        </div>
+                      );
+                    },
+                  },
+                  ...columns,
+                ]}
+                data={tabularAssignments}
+                defaultPageSize={25}
+                resetKey={`tabular-${searchQuery}-${categoryFilter}-${frequencyFilter}-${mandatoryFilter}-${progressFilter}`}
+              />
+            </div>
+          )}
+
+          {/* Card View: Category-Grouped KPI Tiles Top-to-Bottom */}
           {!isLoading &&
             !isError &&
+            viewMode === "card" &&
+            groupedCategories.map((group) => (
+              <div key={`card-${group.code}`} className="space-y-3">
+                <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-lg shrink-0">{group.icon}</span>
+                    <h3 className="font-semibold text-sm text-slate-900 dark:text-slate-100 truncate">
+                      {group.label}
+                    </h3>
+                    <Badge variant="secondary" className="text-[10px] font-mono">
+                      {group.assignments.length} {group.assignments.length === 1 ? "KPI" : "KPIs"}
+                    </Badge>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                  {group.assignments.map((item) => {
+                    const req = item.requirement;
+                    const periods = item.periods || [];
+                    const reportedCount = periods.filter(
+                      (p) => p.reported_actual !== null && p.reported_actual !== undefined
+                    ).length;
+                    const totalPeriods = periods.length || 1;
+                    const pct = Math.min(100, Math.round((reportedCount / totalPeriods) * 100));
+                    const reportablePeriod = resolveReportablePeriod(item);
+                    return (
+                      <div
+                        key={item.assignment_id}
+                        className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs flex flex-col justify-between gap-3"
+                      >
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                              {req?.code || "KPI"}
+                            </span>
+                            <Badge variant="outline" className="text-[10px] capitalize">
+                              {(item.frequency_override || req?.frequency || "monthly").replace(/_/g, " ")}
+                            </Badge>
+                          </div>
+                          <h4 className="font-semibold text-sm text-slate-900 dark:text-slate-100 line-clamp-2">
+                            {req?.title}
+                          </h4>
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                            <span>
+                              Unit: <strong className="text-slate-700 dark:text-slate-300">{req?.expected_unit || "—"}</strong>
+                            </span>
+                            <span>
+                              Annual Target:{" "}
+                              <strong className="text-slate-700 dark:text-slate-300">
+                                {item.annual_target != null ? Number(item.annual_target).toLocaleString() : "—"}
+                              </strong>
+                            </span>
+                          </div>
+                          <div className="space-y-1 pt-1">
+                            <div className="flex items-center justify-between text-[11px]">
+                              <span className="text-slate-500">
+                                {reportedCount}/{totalPeriods} periods reported
+                              </span>
+                              <span className="font-semibold text-emerald-600">{pct}%</span>
+                            </div>
+                            <div className="w-full bg-slate-100 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden">
+                              <div
+                                className="h-full bg-emerald-600 rounded-full"
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                          <div className="text-[11px] text-slate-500 truncate">
+                            {reportablePeriod ? (
+                              <span>Next: {reportablePeriod.period_label}</span>
+                            ) : (
+                              <span>No periods</span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {isFormReportingActive && (
+                              <Button
+                                size="sm"
+                                onClick={() =>
+                                  setReportingModalTarget({ assignment: item, period: reportablePeriod })
+                                }
+                                disabled={isFormWindowBlocked}
+                                className="h-7 px-2.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white gap-1"
+                              >
+                                <Send className="h-3 w-3" />
+                                Report
+                              </Button>
+                            )}
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => setSelectedAssignment(item)}
+                              className="h-7 px-2 text-xs"
+                              title="View details"
+                            >
+                              <Eye className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+
+          {/* Category View: Collapsible Category Cards with Independent Pagination per Category */}
+          {!isLoading &&
+            !isError &&
+            viewMode === "category" &&
             groupedCategories.map((group) => {
               const isExpanded = isCategoryExpanded(group.code);
               return (
@@ -893,6 +1121,20 @@ export function RegionalAssignedRequirementsTab({
           }}
           assignment={delegatingAssignment}
           regionId={regionId}
+        />
+      )}
+
+      {/* Direct In-Place Form Reporting Modal */}
+      {reportingModalTarget && (
+        <RegionalDirectFormModal
+          isOpen={Boolean(reportingModalTarget)}
+          onClose={() => {
+            setReportingModalTarget(null);
+            refetch();
+          }}
+          assignment={reportingModalTarget.assignment}
+          regionId={regionId}
+          selectedPeriod={reportingModalTarget.period}
         />
       )}
     </div>
