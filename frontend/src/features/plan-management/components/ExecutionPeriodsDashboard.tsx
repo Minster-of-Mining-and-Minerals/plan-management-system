@@ -2,12 +2,24 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Eye, CheckCircle, Clock, Sparkles } from "lucide-react";
+import { Eye, CheckCircle, Clock, Sparkles, Unlock } from "lucide-react";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import {
     useGetExecutionPeriodsQuery,
     useCompleteExecutionPeriodMutation,
+    useReopenExecutionPeriodMutation,
     useGetPlanVersionByIdQuery,
     useDistributePeriodTargetsEquallyMutation,
 } from "@/redux/api/planApi";
@@ -25,6 +37,7 @@ import { PermissionGuard } from "@/utils/PermissionGuard";
 import {
     PLAN_COMPLETE_PERIOD_PERMISSIONS,
     PLAN_DISTRIBUTION_PERMISSIONS,
+    PLAN_REOPEN_PERIOD_PERMISSIONS,
 } from "@/utils/planPermissionUtils";
 import { PerformanceProgressBar } from "./PerformanceProgressBar";
 import { PerformanceColorBadge } from "./PerformanceColorBadge";
@@ -84,6 +97,36 @@ export function ExecutionPeriodsDashboard({
 
     const { data, isLoading, refetch } = useGetExecutionPeriodsQuery(annualVersion.plan_version_id);
     const [completePeriod, { isLoading: isCompleting }] = useCompleteExecutionPeriodMutation();
+    const [reopenPeriod, { isLoading: isReopening }] = useReopenExecutionPeriodMutation();
+    const [reopenTarget, setReopenTarget] = useState<{
+        versionId: string;
+        label: string;
+    } | null>(null);
+    const [reopenUntil, setReopenUntil] = useState<string>(() => {
+        const d = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+        return d.toISOString().slice(0, 10);
+    });
+    const [reopenReason, setReopenReason] = useState("");
+
+    const handleReopenSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!reopenTarget) return;
+        try {
+            await reopenPeriod({
+                id: reopenTarget.versionId,
+                unlocked_until: reopenUntil || undefined,
+                reason: reopenReason.trim() || undefined,
+            }).unwrap();
+            actionFeedback.success(`Reporting window opened for ${reopenTarget.label}`);
+            setReopenTarget(null);
+            setReopenReason("");
+            refetch();
+        } catch (error: unknown) {
+            actionFeedback.error(
+                getApiErrorMessage(error, "Failed to open reporting window")
+            );
+        }
+    };
     const [distributePeriodEqually, { isLoading: isDistributing }] =
         useDistributePeriodTargetsEquallyMutation();
     const [validationPeriod, setValidationPeriod] = useState<PlanVersion | null>(null);
@@ -615,11 +658,95 @@ export function ExecutionPeriodsDashboard({
                                         </Button>
                                     </PermissionGuard>
                                 )}
+                                {!isReviewMode &&
+                                    processStarted &&
+                                    (isCompleted ||
+                                        executionLocked ||
+                                        period.execution_access?.can_edit_actuals === false) && (
+                                        <PermissionGuard requireAny={PLAN_REOPEN_PERIOD_PERMISSIONS}>
+                                            <Button
+                                                variant="outline"
+                                                size="sm"
+                                                className="gap-2 flex-1 border-amber-300 text-amber-900 hover:bg-amber-50 dark:border-amber-700 dark:text-amber-300 dark:hover:bg-amber-950/40"
+                                                disabled={isReopening}
+                                                onClick={() =>
+                                                    setReopenTarget({
+                                                        versionId:
+                                                            period.execution_snapshot_plan_version_id ??
+                                                            period.plan_version_id,
+                                                        label: periodLabel,
+                                                    })
+                                                }
+                                            >
+                                                <Unlock className="h-4 w-4" />
+                                                Open Reporting Window
+                                            </Button>
+                                        </PermissionGuard>
+                                    )}
                             </CardFooter>
                         </Card>
                     );
                 })}
             </div>
+
+            <Dialog
+                open={!!reopenTarget}
+                onOpenChange={(open) => {
+                    if (!open) setReopenTarget(null);
+                }}
+            >
+                <DialogContent className="max-w-md">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2 text-base">
+                            <Unlock className="h-4 w-4 text-amber-600" />
+                            Open Reporting Window ({reopenTarget?.label})
+                        </DialogTitle>
+                        <DialogDescription className="text-xs">
+                            Allow reporting and edits on this past or locked execution period on demand.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <form onSubmit={handleReopenSubmit} className="space-y-3 pt-1">
+                        <div>
+                            <Label htmlFor="reopenUntilDate" className="text-xs font-semibold">
+                                Open Until (Optional)
+                            </Label>
+                            <Input
+                                id="reopenUntilDate"
+                                type="date"
+                                value={reopenUntil}
+                                onChange={(e) => setReopenUntil(e.target.value)}
+                                className="mt-1 text-xs"
+                            />
+                        </div>
+                        <div>
+                            <Label htmlFor="reopenReasonText" className="text-xs font-semibold">
+                                Reason (Optional)
+                            </Label>
+                            <Textarea
+                                id="reopenReasonText"
+                                value={reopenReason}
+                                onChange={(e) => setReopenReason(e.target.value)}
+                                placeholder="e.g. Late data submission or post-deadline correction..."
+                                rows={2}
+                                className="mt-1 text-xs"
+                            />
+                        </div>
+                        <DialogFooter className="pt-2">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setReopenTarget(null)}
+                            >
+                                Cancel
+                            </Button>
+                            <Button type="submit" size="sm" disabled={isReopening}>
+                                {isReopening ? "Opening..." : "Open Window"}
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
         </div>
     );
 }

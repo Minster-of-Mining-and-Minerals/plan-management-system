@@ -2702,6 +2702,72 @@ async function distributePeriodTargetsEqually(annualOrMasterVersionId, userId) {
     return distributeSingleAnnualPeriodTargetsEqually(version, userId);
 }
 
+async function reopenExecutionPeriod(periodVersionId, { unlocked_until, reason } = {}) {
+    const t = await sequelize.transaction();
+    try {
+        const period = await PlanVersion.findByPk(periodVersionId, { transaction: t });
+        if (!period || period.version_kind !== "execution_period") {
+            await t.rollback();
+            return { success: false, message: "Execution period version not found" };
+        }
+
+        let untilDate = null;
+        if (unlocked_until) {
+            untilDate = new Date(unlocked_until);
+            if (String(unlocked_until).length === 10) {
+                untilDate.setHours(23, 59, 59, 999);
+            }
+            if (Number.isNaN(untilDate.getTime())) {
+                await t.rollback();
+                return { success: false, message: "Invalid unlock expiration date" };
+            }
+        } else {
+            untilDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+            untilDate.setHours(23, 59, 59, 999);
+        }
+
+        const patch = {
+            status: "active",
+            execution_status: "open",
+            is_locked: false,
+            reporting_window_override_until: untilDate,
+            reporting_window_override_reason: reason ? String(reason).trim() : null,
+        };
+
+        await period.update(patch, { transaction: t });
+
+        // Sync paired snapshot or live version if applicable
+        if (period.execution_snapshot_of_version_id) {
+            await PlanVersion.update(patch, {
+                where: { plan_version_id: period.execution_snapshot_of_version_id },
+                transaction: t,
+            });
+        } else {
+            await PlanVersion.update(patch, {
+                where: { execution_snapshot_of_version_id: period.plan_version_id },
+                transaction: t,
+            });
+        }
+
+        // Reactivate parent annual version if completed
+        if (period.parent_plan_version_id) {
+            const parentAnnual = await PlanVersion.findByPk(period.parent_plan_version_id, { transaction: t });
+            if (parentAnnual && (parentAnnual.status === "completed" || parentAnnual.execution_status === "completed")) {
+                await parentAnnual.update(
+                    { status: "active", execution_status: "open", is_locked: false },
+                    { transaction: t }
+                );
+            }
+        }
+
+        await t.commit();
+        return { success: true, data: await PlanVersion.findByPk(periodVersionId) };
+    } catch (error) {
+        await t.rollback();
+        throw error;
+    }
+}
+
 module.exports = {
     enumeratePlanningYears,
     copyNodesWithAssignments,
@@ -2743,4 +2809,5 @@ module.exports = {
     completeExecutionPeriod,
     isVersionEditable,
     reopenFinalizedPlanForEdit,
+    reopenExecutionPeriod,
 };

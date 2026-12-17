@@ -488,6 +488,19 @@ export const planApi = baseApi.injectEndpoints({
             invalidatesTags: ["PlanVersions"],
         }),
 
+        reopenExecutionPeriod: builder.mutation<
+            PlanVersion,
+            { id: string; unlocked_until?: string; reason?: string }
+        >({
+            query: ({ id, unlocked_until, reason }) => ({
+                url: `/plan/versions/${id}/reopen-period`,
+                method: "POST",
+                body: { unlocked_until, reason },
+            }),
+            transformResponse: (response: { data: PlanVersion }) => response.data,
+            invalidatesTags: ["PlanVersions"],
+        }),
+
         updatePeriodTarget: builder.mutation<
             PlanNode,
             { id: string; period_target: number | null }
@@ -1523,6 +1536,7 @@ export const {
     useFinalizeExecutionPeriodTargetsMutation,
     useDistributePeriodTargetsEquallyMutation,
     useCompleteExecutionPeriodMutation,
+    useReopenExecutionPeriodMutation,
     useUpdatePeriodTargetMutation,
     useUpdatePeriodActualMutation,
     useSubmitAchievementMutation,

@@ -25,6 +25,7 @@ const {
     startPlanProcess,
     completeExecutionPeriod,
     reopenFinalizedPlanForEdit,
+    reopenExecutionPeriod,
     duplicateMasterPlanDraft,
 } = require("../../services/planVersionLifecycleService");
 const { PlanVersion } = require("../../models");
@@ -573,6 +574,27 @@ async function getExecutionAccessHandler(req, res) {
     }
 }
 
+async function reopenExecutionPeriodHandler(req, res) {
+    try {
+        const { id } = req.params;
+        if (!isUuid(id)) {
+            return res.status(400).json({ success: false, message: "Invalid ID" });
+        }
+        const { unlocked_until, reason } = req.body || {};
+        const result = await reopenExecutionPeriod(id, { unlocked_until, reason });
+        if (!result.success) {
+            return res.status(400).json({ success: false, message: result.message });
+        }
+        return res.json({
+            success: true,
+            message: "Reporting window opened for this execution period.",
+            data: result.data,
+        });
+    } catch (error) {
+        return res.status(500).json({ success: false, message: error.message });
+    }
+}
+
 module.exports = {
     getDraftFinalizationReadiness,
     finalizePlanDraft,
@@ -598,5 +620,6 @@ module.exports = {
     getExecutionAccessHandler,
     completeExecutionPeriodVersion,
     reopenFinalizedPlanForEditHandler,
+    reopenExecutionPeriodHandler,
     duplicatePlanDraftHandler,
 };

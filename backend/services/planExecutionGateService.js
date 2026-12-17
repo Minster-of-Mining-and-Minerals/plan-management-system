@@ -16,6 +16,20 @@ function applyReportingWindowToAccess(access, periodVersion, planningConfig) {
   if (!access || !periodVersion || periodVersion.version_kind !== "execution_period") {
     return access;
   }
+  const overrideUntil = periodVersion.reporting_window_override_until
+    ? new Date(periodVersion.reporting_window_override_until)
+    : null;
+  if (overrideUntil && !Number.isNaN(overrideUntil.getTime()) && overrideUntil >= new Date()) {
+    return {
+      ...access,
+      execution_status: "open",
+      can_edit_actuals: true,
+      can_complete: true,
+      is_locked: false,
+      execution_reopening: true,
+      override_expires_at: periodVersion.reporting_window_override_until,
+    };
+  }
   if (!planningConfig?.enforce_reporting_window) {
     return access;
   }

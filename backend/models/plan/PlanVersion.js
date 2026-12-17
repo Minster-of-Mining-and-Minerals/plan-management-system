@@ -130,6 +130,14 @@ module.exports = (sequelize, DataTypes) => {
                 type: DataTypes.DATE,
                 allowNull: true,
             },
+            reporting_window_override_until: {
+                type: DataTypes.DATE,
+                allowNull: true,
+            },
+            reporting_window_override_reason: {
+                type: DataTypes.TEXT,
+                allowNull: true,
+            },
 
             draft_name: {
                 type: DataTypes.STRING(255),

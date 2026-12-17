@@ -5650,10 +5650,13 @@ async function reopenRegionalExecutionPeriod(periodVersionId, regionId, userOrUs
     throw error;
   }
 
-  const isCompleted =
-    period.status === "completed" || period.execution_status === "completed";
-  if (!isCompleted) {
-    const error = new Error("This execution period is not completed");
+  const isClosedOrLocked =
+    period.status === "completed" ||
+    period.execution_status === "completed" ||
+    period.execution_status === "locked" ||
+    period.is_locked;
+  if (!isClosedOrLocked) {
+    const error = new Error("This execution period is already open");
     error.status = 400;
     throw error;
   }

@@ -512,7 +512,7 @@ export function RegionalExecutionPeriodsDashboard({
                     Complete
                   </Button>
                 )}
-                {isCompleted && canReopenPeriodPerm && (
+                {(isCompleted || executionLocked) && canReopenPeriodPerm && (
                   <Button
                     variant="outline"
                     size="sm"
@@ -523,7 +523,7 @@ export function RegionalExecutionPeriodsDashboard({
                     }
                   >
                     <RotateCcw className="h-4 w-4" />
-                    Reopen Period
+                    Open Reporting Window
                   </Button>
                 )}
               </CardFooter>

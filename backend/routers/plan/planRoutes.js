@@ -71,6 +71,7 @@ const {
     getExecutionAccessHandler,
     completeExecutionPeriodVersion,
     reopenFinalizedPlanForEditHandler,
+    reopenExecutionPeriodHandler,
     duplicatePlanDraftHandler,
 } = require("../../controllers/plan/planVersionLifecycleController");
 
@@ -326,6 +327,16 @@ router.get("/versions/:id/execution-period-readiness", planReadAccess, validateI
 router.post("/versions/:id/finalize-execution-periods", checkPermission("PLAN", "FINALIZE"), validateIdParam, finalizeExecutionPeriodTargetsHandler);
 router.post("/versions/:id/distribute-period-targets-equally", planDistributionAccess, validateIdParam, distributePeriodTargetsEquallyHandler);
 router.post("/versions/:id/complete-period", checkPermission("PLAN", "COMPLETE_PERIOD"), validateIdParam, completeExecutionPeriodVersion);
+router.post(
+    "/versions/:id/reopen-period",
+    checkAnyPermission([
+        { resource: "PLAN", action: "REOPEN_PERIOD" },
+        { resource: "PLAN", action: "APPROVE_EXECUTION_REOPENING" },
+        { resource: "PLAN", action: "MANAGE" },
+    ]),
+    validateIdParam,
+    reopenExecutionPeriodHandler
+);
 router.get("/versions/:id/period-target-allocations", planReadAccess, validateIdParam, requirePlanVersionReadAccess(), listPeriodTargetAllocations);
 router.get(
     "/versions/:id/period-target-reallocation-reporting",
