@@ -47,7 +47,7 @@ import {
 type ViewMode = "tabular" | "category" | "card";
 
 function resolveReportablePeriod(assignment: NationalReportingAssignment): ReportingPeriod | undefined {
-  const periods = assignment.periods || [];
+  const periods: ReportingPeriod[] = (assignment as any).periods || [];
   if (!periods.length) return undefined;
   return (
     periods.find((p) => !p.is_locked && (p.reported_actual === null || p.reported_actual === undefined)) ||
@@ -163,12 +163,6 @@ export function RegionalAssignedRequirementsTab({
       setKpiFilter("all");
     }
   };
-
-  // Flattened category-ordered list for Tabular view
-  const tabularAssignments = useMemo(
-    () => groupedCategories.flatMap((g) => g.assignments),
-    [groupedCategories]
-  );
 
   // Category metadata lookup map
   const categoryMap = useMemo(() => {
@@ -334,6 +328,12 @@ export function RegionalAssignedRequirementsTab({
     });
     setCollapsedCategories(allCollapsed);
   };
+
+  // Flattened category-ordered list for Tabular view
+  const tabularAssignments = useMemo(
+    () => groupedCategories.flatMap((g) => g.assignments),
+    [groupedCategories]
+  );
 
   // If user selected an assignment, render the detailed analytics & period view
   if (selectedAssignment) {
@@ -942,7 +942,7 @@ export function RegionalAssignedRequirementsTab({
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
                   {group.assignments.map((item) => {
                     const req = item.requirement;
-                    const periods = item.periods || [];
+                    const periods: ReportingPeriod[] = (item as any).periods || [];
                     const reportedCount = periods.filter(
                       (p) => p.reported_actual !== null && p.reported_actual !== undefined
                     ).length;
