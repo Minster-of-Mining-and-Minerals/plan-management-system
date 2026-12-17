@@ -57,6 +57,7 @@ export function EditAssignmentModal({
   const [selectedUnitId, setSelectedUnitId] = useState("");
   const [effectiveFrom, setEffectiveFrom] = useState("2026-07-08");
   const [effectiveTo, setEffectiveTo] = useState("2027-07-07");
+  const [calendarSystemOverride, setCalendarSystemOverride] = useState<string>("");
   const [allowPastReporting, setAllowPastReporting] = useState(false);
   const [pastReportingDuration, setPastReportingDuration] = useState("7");
   const [pastReportingUnit, setPastReportingUnit] = useState<"days" | "months" | "quarters" | "years">("days");
@@ -74,6 +75,7 @@ export function EditAssignmentModal({
       setSelectedUnitId(assignment.default_reporting_unit_id || "");
       setEffectiveFrom(assignment.effective_from || "2026-07-08");
       setEffectiveTo(assignment.effective_to || "2027-07-07");
+      setCalendarSystemOverride((assignment as any).calendar_system_override || "");
       setAllowPastReporting(Boolean(assignment.allow_past_reporting));
       setPastReportingDuration(String(assignment.past_reporting_duration ?? 7));
       setPastReportingUnit((assignment.past_reporting_unit as any) || "days");
@@ -122,6 +124,7 @@ export function EditAssignmentModal({
           default_reporting_unit_id: selectedUnitId || undefined,
           effective_from: effectiveFrom,
           effective_to: effectiveTo || null,
+          calendar_system_override: calendarSystemOverride ? (calendarSystemOverride as "EC" | "GC") : null,
           allow_past_reporting: allowPastReporting,
           past_reporting_duration: allowPastReporting ? Number(pastReportingDuration) || 0 : 0,
           past_reporting_unit: allowPastReporting ? pastReportingUnit : "days",
@@ -238,6 +241,24 @@ export function EditAssignmentModal({
               </Select>
             </div>
           )}
+
+          {/* Calendar System */}
+          <div className="space-y-1.5">
+            <Label className="text-xs font-semibold">Calendar System</Label>
+            <Select
+              value={calendarSystemOverride || "INHERIT"}
+              onValueChange={(val) => setCalendarSystemOverride(val === "INHERIT" ? "" : val)}
+            >
+              <SelectTrigger className="text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="INHERIT" className="text-xs">Inherit from Frequency (Ethiopian EC default)</SelectItem>
+                <SelectItem value="EC" className="text-xs">Ethiopian Calendar (EC — 12 months, Nehase &amp; Pagume merged)</SelectItem>
+                <SelectItem value="GC" className="text-xs">Gregorian Calendar (GC)</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
 
           {/* Configuration Explanation Badge */}
           <div className="p-2.5 rounded-lg border border-primary/20 bg-primary/5 text-[11px] text-muted-foreground flex items-center gap-2">

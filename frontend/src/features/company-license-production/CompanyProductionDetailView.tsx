@@ -944,7 +944,23 @@ export function CompanyProductionDetailView({
               </h1>
 
               <p className="text-sm text-muted-foreground">
-                Centrally configured reporting unit: <strong className="text-foreground">{unitName} ({unitSymbol})</strong> &bull; Frequency: <strong className="text-foreground">{assignment.reportingFrequency?.name}</strong> &bull; Allocation Depth: <strong className="text-foreground capitalize">{targetDepth}</strong>
+                {!isDocumentOnly && (
+                  <>
+                    Centrally configured reporting unit: <strong className="text-foreground">{unitName} ({unitSymbol})</strong> &bull;{" "}
+                  </>
+                )}
+                Frequency: <strong className="text-foreground">{assignment.reportingFrequency?.name}</strong> &bull; Calendar:{" "}
+                <strong className="text-foreground">
+                  {((assignment as any)?.calendar_system_override ||
+                    (String(assignment.reportingFrequency?.calendar_basis || "").toLowerCase() === "gregorian" ? "GC" : "EC")) === "GC"
+                    ? "GC (Gregorian)"
+                    : "EC (12m, Nehase+Pagume merged)"}
+                </strong>
+                {!isDocumentOnly && (
+                  <>
+                    {" "}&bull; Allocation Depth: <strong className="text-foreground capitalize">{targetDepth}</strong>
+                  </>
+                )}
               </p>
             </div>
           </div>

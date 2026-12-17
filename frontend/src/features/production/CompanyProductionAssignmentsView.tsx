@@ -67,6 +67,7 @@ export function CompanyProductionAssignmentsView() {
   const [allocationDepth, setAllocationDepth] = useState<string>("quarterly");
   const [effectiveFrom, setEffectiveFrom] = useState("2026-07-08");
   const [effectiveTo, setEffectiveTo] = useState("2027-07-07");
+  const [calendarSystemOverride, setCalendarSystemOverride] = useState<string>("EC");
   const [requiresReview, setRequiresReview] = useState(false);
   const [notes, setNotes] = useState("");
   const [assignError, setAssignError] = useState("");
@@ -247,6 +248,7 @@ export function CompanyProductionAssignmentsView() {
         target_allocation_depth: allocationDepth as any,
         effective_from: effectiveFrom,
         effective_to: effectiveTo || null,
+        calendar_system_override: calendarSystemOverride ? (calendarSystemOverride as "EC" | "GC") : null,
         requires_review: requiresReview,
         notes: notes ? notes.trim() : null,
       }).unwrap();
@@ -570,11 +572,21 @@ export function CompanyProductionAssignmentsView() {
     {
       id: "effectiveDates",
       header: "Effective Dates",
-      cell: ({ row }) => (
-        <span className="text-muted-foreground font-mono text-[11px]">
-          {row.original.effective_from} → {row.original.effective_to || "Indefinite"}
-        </span>
-      ),
+      cell: ({ row }) => {
+        const effCal =
+          row.original.calendar_system_override ||
+          (String(row.original.reportingFrequency?.calendar_basis || "").toLowerCase() === "gregorian" ? "GC" : "EC");
+        return (
+          <div className="flex flex-col gap-1">
+            <span className="text-muted-foreground font-mono text-[11px]">
+              {row.original.effective_from} → {row.original.effective_to || "Indefinite"}
+            </span>
+            <Badge variant="outline" className="w-fit text-[10px] font-mono">
+              {effCal}
+            </Badge>
+          </div>
+        );
+      },
     },
     {
       id: "actions",
@@ -931,6 +943,19 @@ export function CompanyProductionAssignmentsView() {
                     onChange={(e) => setEffectiveTo(e.target.value)}
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium mb-1">Calendar System</label>
+                <select
+                  value={calendarSystemOverride}
+                  onChange={(e) => setCalendarSystemOverride(e.target.value)}
+                  className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+                >
+                  <option value="EC">Ethiopian Calendar (EC — 12 months, Nehase &amp; Pagume merged)</option>
+                  <option value="GC">Gregorian Calendar (GC)</option>
+                  <option value="">Inherit from Frequency</option>
+                </select>
               </div>
 
               <div className="flex items-center gap-2 pt-1">

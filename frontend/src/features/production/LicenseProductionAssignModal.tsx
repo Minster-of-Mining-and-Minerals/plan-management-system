@@ -68,6 +68,7 @@ export function LicenseProductionAssignModal({
   const [selectedUnitId, setSelectedUnitId] = useState("");
   const [effectiveFrom, setEffectiveFrom] = useState("");
   const [effectiveTo, setEffectiveTo] = useState("");
+  const [calendarSystemOverride, setCalendarSystemOverride] = useState<string>("EC");
   const [requiresReview, setRequiresReview] = useState(false);
   const [allowPastReporting, setAllowPastReporting] = useState(false);
   const [pastReportingDuration, setPastReportingDuration] = useState("7");
@@ -88,6 +89,7 @@ export function LicenseProductionAssignModal({
       // Default to license start and end dates
       setEffectiveFrom(licenseStart || new Date().toISOString().slice(0, 10));
       setEffectiveTo(licenseEnd || "");
+      setCalendarSystemOverride("EC");
       setSelectedItemId("");
       setSelectedFrequencyId("");
       setSelectedUnitId("");
@@ -153,6 +155,7 @@ export function LicenseProductionAssignModal({
         default_reporting_unit_id: selectedUnitId || selectedItem?.default_reporting_unit_id || selectedItem?.base_unit_id,
         effective_from: effectiveFrom,
         effective_to: effectiveTo || null,
+        calendar_system_override: calendarSystemOverride ? (calendarSystemOverride as "EC" | "GC") : null,
         requires_review: requiresReview,
         allow_past_reporting: allowPastReporting,
         past_reporting_duration: allowPastReporting ? Number(pastReportingDuration) || 0 : 0,
@@ -319,6 +322,24 @@ export function LicenseProductionAssignModal({
                 </SelectContent>
               </Select>
             </div>
+          </div>
+
+          {/* Calendar System Selection */}
+          <div>
+            <Label className="text-xs font-semibold">Calendar System</Label>
+            <Select
+              value={calendarSystemOverride || "INHERIT"}
+              onValueChange={(val) => setCalendarSystemOverride(val === "INHERIT" ? "" : val)}
+            >
+              <SelectTrigger className="mt-1">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="EC">Ethiopian Calendar (EC — 12 months, Nehase &amp; Pagume merged)</SelectItem>
+                <SelectItem value="GC">Gregorian Calendar (GC)</SelectItem>
+                <SelectItem value="INHERIT">Inherit from Frequency</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
 
           {/* Configuration Explanation Badge */}
