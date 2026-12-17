@@ -1,11 +1,79 @@
+export type LicenseReportingMode = "production" | "document_only";
+
 export interface LicenseType {
   license_type_id: string;
   name: string;
   code: string;
   description?: string | null;
+  reporting_mode?: LicenseReportingMode;
   is_active: boolean;
   created_at?: string;
   updated_at?: string;
+}
+
+export interface LicenseDocumentAttachment {
+  label?: string;
+  description?: string;
+  file_path: string;
+  file_name?: string;
+  file_size?: number;
+  mime_type?: string;
+  uploaded_at?: string;
+}
+
+export interface LicenseDocumentReport {
+  report_id: string;
+  company_id: string;
+  license_id: string;
+  submitted_by?: string | null;
+  reporting_year?: number | null;
+  reporting_period_label?: string | null;
+  report_date: string;
+  title: string;
+  notes?: string | null;
+  attachments: LicenseDocumentAttachment[];
+  status: "submitted" | "reviewed";
+  reviewed_by?: string | null;
+  reviewed_at?: string | null;
+  review_comment?: string | null;
+  created_at?: string;
+  updated_at?: string;
+  company?: {
+    company_id: string;
+    name: string;
+    code?: string | null;
+    abbreviation?: string | null;
+  };
+  license?: {
+    license_id: string;
+    license_number: string;
+    license_name?: string | null;
+    licenseType?: {
+      license_type_id: string;
+      name: string;
+      code: string;
+      reporting_mode?: LicenseReportingMode;
+    };
+  };
+  submitter?: {
+    user_id: string;
+    full_name: string;
+    email?: string;
+  } | null;
+  reviewer?: {
+    user_id: string;
+    full_name: string;
+    email?: string;
+  } | null;
+}
+
+export interface CreateLicenseDocumentReportPayload {
+  title: string;
+  report_date?: string;
+  reporting_year?: number;
+  reporting_period_label?: string;
+  notes?: string;
+  attachments: LicenseDocumentAttachment[];
 }
 
 export interface GeoJSONPolygon {
@@ -58,6 +126,7 @@ export interface CompanyLicense {
     name: string;
     code: string;
     description?: string | null;
+    reporting_mode?: LicenseReportingMode;
   };
   productionAssignments?: Array<{
     assignment_id: string;
@@ -113,6 +182,7 @@ export interface CreateLicenseTypePayload {
   name: string;
   code: string;
   description?: string;
+  reporting_mode?: LicenseReportingMode;
   is_active?: boolean;
 }
 

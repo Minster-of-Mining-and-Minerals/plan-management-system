@@ -215,10 +215,19 @@ async function createAssignment(data, userId) {
 
   // If license is specified, verify it and enforce strict validation
   if (license_id) {
-    const license = await CompanyLicense.findByPk(license_id);
+    const license = await CompanyLicense.findByPk(license_id, {
+      include: [{ model: db.LicenseType, as: "licenseType" }],
+    });
     if (!license) {
       const err = new Error("Company license not found.");
       err.status = 404;
+      throw err;
+    }
+    if (license.licenseType?.reporting_mode === "document_only") {
+      const err = new Error(
+        `License '${license.license_number}' (${license.licenseType.name}) is configured for Document-Only reporting and does not use production plans or targets.`
+      );
+      err.status = 400;
       throw err;
     }
     if (license.company_id !== company_id) {

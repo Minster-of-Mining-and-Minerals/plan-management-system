@@ -33,6 +33,11 @@ module.exports = (sequelize, DataTypes) => {
         type: DataTypes.TEXT,
         allowNull: true,
       },
+      reporting_mode: {
+        type: DataTypes.STRING(30),
+        allowNull: false,
+        defaultValue: "production", // 'production' | 'document_only'
+      },
       is_active: {
         type: DataTypes.BOOLEAN,
         allowNull: false,

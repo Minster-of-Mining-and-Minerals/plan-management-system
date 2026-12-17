@@ -6,6 +6,8 @@ import type {
   UpdateLicensePayload,
   CreateLicenseTypePayload,
   UpdateLicenseTypePayload,
+  LicenseDocumentReport,
+  CreateLicenseDocumentReportPayload,
 } from "../types/license";
 
 export const licenseApi = baseApi.injectEndpoints({
@@ -160,6 +162,56 @@ export const licenseApi = baseApi.injectEndpoints({
         { type: "CompanyLicenses", id: `COMPANY_${companyId}` },
       ],
     }),
+
+    // License Document-Only Reports
+    getLicenseDocumentReports: builder.query<LicenseDocumentReport[], string>({
+      query: (licenseId) => `/company-licenses/${licenseId}/document-reports`,
+      transformResponse: (res: { data: LicenseDocumentReport[] }) => res.data || [],
+      providesTags: (_res, _err, licenseId) => [
+        { type: "CompanyLicenses", id: `DOC_REPORTS_${licenseId}` },
+      ],
+    }),
+
+    getAllLicenseDocumentReports: builder.query<
+      LicenseDocumentReport[],
+      { company_id?: string; license_id?: string; status?: string; search?: string } | void
+    >({
+      query: (params) => ({
+        url: "/company-licenses/document-reports/all",
+        params: params || undefined,
+      }),
+      transformResponse: (res: { data: LicenseDocumentReport[] }) => res.data || [],
+      providesTags: [{ type: "CompanyLicenses", id: "DOC_REPORTS_ALL" }],
+    }),
+
+    createLicenseDocumentReport: builder.mutation<
+      LicenseDocumentReport,
+      { licenseId: string; data: CreateLicenseDocumentReportPayload }
+    >({
+      query: ({ licenseId, data }) => ({
+        url: `/company-licenses/${licenseId}/document-reports`,
+        method: "POST",
+        body: data,
+      }),
+      transformResponse: (res: { data: LicenseDocumentReport }) => res.data,
+      invalidatesTags: (_res, _err, { licenseId }) => [
+        { type: "CompanyLicenses", id: `DOC_REPORTS_${licenseId}` },
+        { type: "CompanyLicenses", id: "DOC_REPORTS_ALL" },
+      ],
+    }),
+
+    reviewLicenseDocumentReport: builder.mutation<
+      LicenseDocumentReport,
+      { reportId: string; review_comment?: string }
+    >({
+      query: ({ reportId, review_comment }) => ({
+        url: `/company-licenses/document-reports/${reportId}/review`,
+        method: "POST",
+        body: { review_comment },
+      }),
+      transformResponse: (res: { data: LicenseDocumentReport }) => res.data,
+      invalidatesTags: [{ type: "CompanyLicenses", id: "DOC_REPORTS_ALL" }],
+    }),
   }),
 });
 
@@ -175,4 +227,8 @@ export const {
   useUpdateLicenseMutation,
   useDeleteLicenseMutation,
   useGetCompanyLicensesQuery,
+  useGetLicenseDocumentReportsQuery,
+  useGetAllLicenseDocumentReportsQuery,
+  useCreateLicenseDocumentReportMutation,
+  useReviewLicenseDocumentReportMutation,
 } = licenseApi;

@@ -40,7 +40,7 @@ async function getLicenseTypeById(req, res) {
 
 async function createLicenseType(req, res) {
   try {
-    const { name, code, description, is_active } = req.body;
+    const { name, code, description, is_active, reporting_mode } = req.body;
     if (!name || !name.trim()) {
       return res.status(400).json({ success: false, message: "Name is required." });
     }
@@ -66,10 +66,16 @@ async function createLicenseType(req, res) {
       });
     }
 
+    const validMode =
+      reporting_mode === "document_only" || reporting_mode === "production"
+        ? reporting_mode
+        : "production";
+
     const type = await LicenseType.create({
       name: cleanName,
       code: cleanCode,
       description: description ? description.trim() : null,
+      reporting_mode: validMode,
       is_active: is_active !== undefined ? Boolean(is_active) : true,
     });
 
@@ -88,7 +94,7 @@ async function updateLicenseType(req, res) {
       return res.status(404).json({ success: false, message: "License type not found." });
     }
 
-    const { name, code, description, is_active } = req.body;
+    const { name, code, description, is_active, reporting_mode } = req.body;
     const updates = {};
 
     if (name !== undefined) {
@@ -131,6 +137,16 @@ async function updateLicenseType(req, res) {
 
     if (is_active !== undefined) {
       updates.is_active = Boolean(is_active);
+    }
+
+    if (reporting_mode !== undefined) {
+      if (!["production", "document_only"].includes(reporting_mode)) {
+        return res.status(400).json({
+          success: false,
+          message: "reporting_mode must be 'production' or 'document_only'.",
+        });
+      }
+      updates.reporting_mode = reporting_mode;
     }
 
     await type.update(updates);

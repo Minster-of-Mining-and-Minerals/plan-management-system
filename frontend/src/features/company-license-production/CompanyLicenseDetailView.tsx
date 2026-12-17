@@ -28,6 +28,7 @@ import { Card, CardHeader, CardTitle, CardContent, CardDescription } from "@/com
 import { useGetLicenseByIdQuery } from "@/redux/api/licenseApi";
 import { useGetAssignmentsQuery } from "@/redux/api/productionApi";
 import Loading01 from "@/features/template/component/Loading/Loading01";
+import { LicenseDocumentReportingPanel } from "./LicenseDocumentReportingPanel";
 
 const LeafletMap = dynamic(() => import("@/components/gis/LeafletMap"), {
   ssr: false,
@@ -92,6 +93,7 @@ export function CompanyLicenseDetailView({
   const isStarted = !license.effective_start_date || nowStr >= license.effective_start_date;
   const isExpired = license.effective_end_date && nowStr > license.effective_end_date;
   const isCurrentlyValid = isActive && isStarted && !isExpired;
+  const isDocumentOnly = license.licenseType?.reporting_mode === "document_only";
 
   const coordinates = license.boundary_geojson?.coordinates?.[0] || [];
 
@@ -126,7 +128,11 @@ export function CompanyLicenseDetailView({
                 : "bg-destructive/10 text-destructive border-destructive/30 font-semibold"
             }
           >
-            {isCurrentlyValid ? "ELIGIBLE FOR PRODUCTION" : "REPORTING RESTRICTED"}
+            {isCurrentlyValid
+              ? isDocumentOnly
+                ? "ELIGIBLE FOR DOCUMENT REPORTING"
+                : "ELIGIBLE FOR PRODUCTION"
+              : "REPORTING RESTRICTED"}
           </Badge>
         </div>
       </div>
@@ -178,11 +184,11 @@ export function CompanyLicenseDetailView({
 
             <div>
               <div className="text-[11px] text-muted-foreground font-medium uppercase tracking-wider">
-                Attached Productions
+                {isDocumentOnly ? "Reporting Mode" : "Attached Productions"}
               </div>
               <div className="text-base font-bold text-primary flex items-center gap-1.5 mt-0.5">
                 <Factory className="h-4 w-4" />
-                {attachedProductions.length} Configured
+                {isDocumentOnly ? "Document Only" : `${attachedProductions.length} Configured`}
               </div>
             </div>
           </div>
@@ -329,8 +335,16 @@ export function CompanyLicenseDetailView({
         </CardContent>
       </Card>
 
-      {/* 3.3 Production Attached to License */}
-      <Card className="border shadow-sm">
+      {/* 3.3 Production Attached to License OR Document-Only Reporting */}
+      {isDocumentOnly ? (
+        <LicenseDocumentReportingPanel
+          licenseId={license.license_id}
+          licenseNumber={license.license_number}
+          licenseTypeName={license.licenseType?.name}
+          isCurrentlyValid={!!isCurrentlyValid}
+        />
+      ) : (
+        <Card className="border shadow-sm">
         <CardHeader className="border-b bg-muted/15 pb-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
@@ -460,6 +474,7 @@ export function CompanyLicenseDetailView({
           )}
         </CardContent>
       </Card>
+      )}
     </div>
   );
 }

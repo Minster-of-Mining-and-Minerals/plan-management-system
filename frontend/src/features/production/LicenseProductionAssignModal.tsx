@@ -111,8 +111,14 @@ export function LicenseProductionAssignModal({
   const supportedUnits = selectedItem?.supportedUnits?.map((u) => u.measurementUnit).filter(Boolean) || [];
   const baseUnit = selectedItem?.baseUnit;
 
+  const isDocumentOnly = license.licenseType?.reporting_mode === "document_only";
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isDocumentOnly) {
+      toast.error("This license category is configured for Document-Only reporting.");
+      return;
+    }
 
     if (!selectedItemId) {
       toast.error("Please select a production item.");
@@ -219,6 +225,15 @@ export function LicenseProductionAssignModal({
           </div>
         </div>
 
+        {/* Form or Document-Only Guard */}
+        {isDocumentOnly ? (
+          <div className="rounded-lg border border-indigo-200 bg-indigo-50 dark:bg-indigo-950/30 dark:border-indigo-900 p-4 text-xs text-indigo-800 dark:text-indigo-200 space-y-2">
+            <div className="font-semibold">Document-Only Reporting Mode</div>
+            <p className="leading-relaxed">
+              The license category <strong>{license.licenseType?.name || "this category"}</strong> is configured for <strong>Document-Only</strong> reporting. Production items and targets cannot be assigned unless you switch its reporting mode to <strong>Production &amp; Targets</strong> in License Types Management.
+            </p>
+          </div>
+        ) : (
         <form onSubmit={handleSubmit} className="space-y-4 pt-1">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {/* Production Item */}
@@ -549,6 +564,7 @@ export function LicenseProductionAssignModal({
             </Button>
           </DialogFooter>
         </form>
+        )}
       </DialogContent>
     </Dialog>
   );

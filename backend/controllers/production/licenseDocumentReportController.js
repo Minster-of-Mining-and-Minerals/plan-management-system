@@ -1,0 +1,155 @@
+"use strict";
+
+const {
+  LicenseDocumentReport,
+  CompanyLicense,
+  LicenseType,
+  Company,
+  User,
+} = require("../../models");
+
+async function listAllDocumentReports(req, res) {
+  try {
+    const where = {};
+    if (req.user?.company_id) {
+      where.company_id = req.user.company_id;
+    } else if (req.query.company_id) {
+      where.company_id = req.query.company_id;
+    }
+    if (req.query.license_id) {
+      where.license_id = req.query.license_id;
+    }
+
+    const reports = await LicenseDocumentReport.findAll({
+      where,
+      include: [
+        { model: Company, as: "company", attributes: ["company_id", "name"] },
+        {
+          model: CompanyLicense,
+          as: "license",
+          attributes: ["license_id", "license_number", "license_name", "license_type_id"],
+          include: [{ model: LicenseType, as: "licenseType", attributes: ["license_type_id", "name", "code", "reporting_mode"] }],
+        },
+        { model: User, as: "submitter", attributes: ["user_id", "full_name", "email"] },
+        { model: User, as: "reviewer", attributes: ["user_id", "full_name", "email"] },
+      ],
+      order: [["report_date", "DESC"], ["created_at", "DESC"]],
+    });
+
+    return res.status(200).json({ success: true, data: reports });
+  } catch (err) {
+    console.error("Error listing document reports:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+}
+
+async function listLicenseDocumentReports(req, res) {
+  try {
+    const { id: licenseId } = req.params;
+    const license = await CompanyLicense.findByPk(licenseId, {
+      include: [{ model: LicenseType, as: "licenseType" }],
+    });
+    if (!license) {
+      return res.status(404).json({ success: false, message: "License not found." });
+    }
+    if (req.user?.company_id && license.company_id !== req.user.company_id) {
+      return res.status(403).json({ success: false, message: "Access denied." });
+    }
+
+    const reports = await LicenseDocumentReport.findAll({
+      where: { license_id: licenseId },
+      include: [
+        { model: User, as: "submitter", attributes: ["user_id", "full_name", "email"] },
+        { model: User, as: "reviewer", attributes: ["user_id", "full_name", "email"] },
+      ],
+      order: [["report_date", "DESC"], ["created_at", "DESC"]],
+    });
+
+    return res.status(200).json({ success: true, data: reports });
+  } catch (err) {
+    console.error("Error listing license document reports:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+}
+
+async function createLicenseDocumentReport(req, res) {
+  try {
+    const { id: licenseId } = req.params;
+    const license = await CompanyLicense.findByPk(licenseId, {
+      include: [{ model: LicenseType, as: "licenseType" }],
+    });
+    if (!license) {
+      return res.status(404).json({ success: false, message: "License not found." });
+    }
+    if (req.user?.company_id && license.company_id !== req.user.company_id) {
+      return res.status(403).json({ success: false, message: "Access denied." });
+    }
+    if (license.licenseType?.reporting_mode !== "document_only") {
+      return res.status(400).json({
+        success: false,
+        message: "This license category uses production target reporting, not document-only reporting.",
+      });
+    }
+
+    const { title, report_date, reporting_year, reporting_period_label, notes, attachments } = req.body;
+    if (!title || !String(title).trim()) {
+      return res.status(400).json({ success: false, message: "Document report title is required." });
+    }
+    const cleanAttachments = Array.isArray(attachments) ? attachments : [];
+    if (cleanAttachments.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Please attach at least one report document.",
+      });
+    }
+
+    const today = new Date().toISOString().slice(0, 10);
+    const created = await LicenseDocumentReport.create({
+      company_id: license.company_id,
+      license_id: licenseId,
+      submitted_by: req.user?.user_id || null,
+      reporting_year: reporting_year ? Number(reporting_year) : new Date().getFullYear(),
+      reporting_period_label: reporting_period_label ? String(reporting_period_label).trim() : null,
+      report_date: report_date || today,
+      title: String(title).trim(),
+      notes: notes ? String(notes).trim() : null,
+      attachments: cleanAttachments,
+      status: "submitted",
+    });
+
+    return res.status(201).json({ success: true, data: created });
+  } catch (err) {
+    console.error("Error creating document report:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+}
+
+async function reviewLicenseDocumentReport(req, res) {
+  try {
+    if (req.user?.company_id) {
+      return res.status(403).json({ success: false, message: "Only ministry reviewers can review reports." });
+    }
+    const { reportId } = req.params;
+    const report = await LicenseDocumentReport.findByPk(reportId);
+    if (!report) {
+      return res.status(404).json({ success: false, message: "Document report not found." });
+    }
+    await report.update({
+      status: "reviewed",
+      reviewed_by: req.user?.user_id || null,
+      reviewed_at: new Date(),
+      review_comment: req.body?.review_comment ? String(req.body.review_comment).trim() : null,
+    });
+    return res.status(200).json({ success: true, data: report });
+  } catch (err) {
+    console.error("Error reviewing document report:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+}
+
+module.exports = {
+  listAllDocumentReports,
+  listLicenseDocumentReports,
+  createLicenseDocumentReport,
+  reviewLicenseDocumentReport,
+};

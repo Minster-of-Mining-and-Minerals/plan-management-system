@@ -98,18 +98,30 @@ export function CompanyLicensesListView({ overrideCompanyId }: { overrideCompany
         header: "License Type",
         cell: ({ row }) => {
           const typeName = row.original.licenseType?.name || "Mining";
+          const isDocOnly = row.original.licenseType?.reporting_mode === "document_only";
           const isMining = typeName.toLowerCase().includes("mining");
           return (
-            <Badge
-              variant="outline"
-              className={
-                isMining
-                  ? "bg-emerald-500/10 text-emerald-600 border-emerald-500/30"
-                  : "bg-amber-500/10 text-amber-600 border-amber-500/30"
-              }
-            >
-              {typeName}
-            </Badge>
+            <div className="flex flex-col items-start gap-1">
+              <Badge
+                variant="outline"
+                className={
+                  isMining
+                    ? "bg-emerald-500/10 text-emerald-600 border-emerald-500/30"
+                    : "bg-amber-500/10 text-amber-600 border-amber-500/30"
+                }
+              >
+                {typeName}
+              </Badge>
+              <span
+                className={`text-[10px] font-medium px-1.5 py-0.5 rounded ${
+                  isDocOnly
+                    ? "bg-indigo-500/10 text-indigo-600"
+                    : "bg-slate-500/10 text-slate-600"
+                }`}
+              >
+                {isDocOnly ? "Document Only" : "Production"}
+              </span>
+            </div>
           );
         },
       },

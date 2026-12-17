@@ -26,7 +26,7 @@ import {
   useCreateLicenseTypeMutation,
   useUpdateLicenseTypeMutation,
 } from "@/redux/api/licenseApi";
-import type { LicenseType } from "@/redux/types/license";
+import type { LicenseType, LicenseReportingMode } from "@/redux/types/license";
 import { toast } from "sonner";
 
 interface LicenseTypeManagementModalProps {
@@ -46,12 +46,14 @@ export function LicenseTypeManagementModal({
   const [formName, setFormName] = useState("");
   const [formCode, setFormCode] = useState("");
   const [formDescription, setFormDescription] = useState("");
+  const [formReportingMode, setFormReportingMode] = useState<LicenseReportingMode>("production");
 
   const resetForm = () => {
     setEditingType(null);
     setFormName("");
     setFormCode("");
     setFormDescription("");
+    setFormReportingMode("production");
   };
 
   const handleStartEdit = (type: LicenseType) => {
@@ -59,6 +61,7 @@ export function LicenseTypeManagementModal({
     setFormName(type.name);
     setFormCode(type.code);
     setFormDescription(type.description || "");
+    setFormReportingMode(type.reporting_mode === "document_only" ? "document_only" : "production");
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -76,6 +79,7 @@ export function LicenseTypeManagementModal({
             name: formName.trim(),
             code: formCode.trim().toUpperCase(),
             description: formDescription.trim() || undefined,
+            reporting_mode: formReportingMode,
           },
         }).unwrap();
         toast.success("License type updated successfully!");
@@ -84,6 +88,7 @@ export function LicenseTypeManagementModal({
           name: formName.trim(),
           code: formCode.trim().toUpperCase(),
           description: formDescription.trim() || undefined,
+          reporting_mode: formReportingMode,
           is_active: true,
         }).unwrap();
         toast.success("License type created successfully!");
@@ -110,9 +115,26 @@ export function LicenseTypeManagementModal({
     }
   };
 
+  const handleToggleReportingMode = async (type: LicenseType) => {
+    const nextMode: LicenseReportingMode =
+      type.reporting_mode === "document_only" ? "production" : "document_only";
+    try {
+      await updateType({
+        id: type.license_type_id,
+        data: { reporting_mode: nextMode },
+      }).unwrap();
+      toast.success(
+        `${type.name} switched to ${nextMode === "document_only" ? "Document Only" : "Production & Targets"}`
+      );
+      refetch();
+    } catch (err: any) {
+      toast.error(err?.data?.message || "Failed to update reporting mode");
+    }
+  };
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="max-w-3xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Settings className="h-5 w-5 text-emerald-600" />
@@ -128,6 +150,7 @@ export function LicenseTypeManagementModal({
                 <tr>
                   <th className="py-2.5 px-3">Name</th>
                   <th className="py-2.5 px-3">Code</th>
+                  <th className="py-2.5 px-3">Reporting Mode</th>
                   <th className="py-2.5 px-3">Description</th>
                   <th className="py-2.5 px-3">Status</th>
                   <th className="py-2.5 px-3 text-right">Actions</th>
@@ -141,6 +164,27 @@ export function LicenseTypeManagementModal({
                     </td>
                     <td className="py-2.5 px-3 font-mono text-slate-600 dark:text-slate-400">
                       {t.code}
+                    </td>
+                    <td className="py-2.5 px-3">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleReportingMode(t)}
+                        title="Click to toggle reporting mode"
+                        className="inline-flex items-center"
+                      >
+                        <Badge
+                          variant="outline"
+                          className={
+                            t.reporting_mode === "document_only"
+                              ? "bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100 cursor-pointer"
+                              : "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100 cursor-pointer"
+                          }
+                        >
+                          {t.reporting_mode === "document_only"
+                            ? "Document Only"
+                            : "Production & Targets"}
+                        </Badge>
+                      </button>
                     </td>
                     <td className="py-2.5 px-3 text-slate-500 max-w-[200px] truncate">
                       {t.description || "—"}
@@ -223,6 +267,21 @@ export function LicenseTypeManagementModal({
                   className="mt-1 text-xs font-mono uppercase"
                 />
               </div>
+            </div>
+
+            <div>
+              <Label htmlFor="typeReportingMode" className="text-xs font-semibold">
+                Reporting Mode <span className="text-red-500">*</span>
+              </Label>
+              <select
+                id="typeReportingMode"
+                value={formReportingMode}
+                onChange={(e) => setFormReportingMode(e.target.value as LicenseReportingMode)}
+                className="mt-1 w-full rounded-md border border-slate-200 bg-white dark:bg-slate-900 dark:border-slate-700 px-3 py-2 text-xs"
+              >
+                <option value="production">Production &amp; Targets (Period quantity reporting)</option>
+                <option value="document_only">Document Only (No targets or production quantities)</option>
+              </select>
             </div>
 
             <div>

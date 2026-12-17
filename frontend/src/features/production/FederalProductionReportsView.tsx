@@ -16,6 +16,7 @@ import {
   Calendar,
   MessageSquare,
   Sparkles,
+  FileText,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -32,8 +33,10 @@ import {
 } from "@/redux/api/productionApi";
 import { useGetCompaniesQuery } from "@/redux/api/companyApi";
 import type { CompanyProductionReport } from "@/redux/types/production";
+import { FederalDocumentReportsTab } from "./FederalDocumentReportsTab";
 
 export function FederalProductionReportsView() {
+  const [activeTab, setActiveTab] = useState<"production" | "documents">("production");
   const [selectedCompanyId, setSelectedCompanyId] = useState<string>("all");
   const [selectedItemId, setSelectedItemId] = useState<string>("all");
   const [selectedStatus, setSelectedStatus] = useState<string>("all");
@@ -298,6 +301,34 @@ export function FederalProductionReportsView() {
         </div>
       </div>
 
+      {/* Sub-navigation Tabs */}
+      <div className="flex items-center gap-2 border-b pb-2">
+        <Button
+          type="button"
+          size="sm"
+          variant={activeTab === "production" ? "default" : "ghost"}
+          onClick={() => setActiveTab("production")}
+          className="text-xs gap-1.5"
+        >
+          <ClipboardCheck className="h-3.5 w-3.5" />
+          Production Reports
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant={activeTab === "documents" ? "default" : "ghost"}
+          onClick={() => setActiveTab("documents")}
+          className="text-xs gap-1.5"
+        >
+          <FileText className="h-3.5 w-3.5" />
+          Document Reports
+        </Button>
+      </div>
+
+      {activeTab === "documents" ? (
+        <FederalDocumentReportsTab />
+      ) : (
+        <>
       {/* KPI Overview Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="rounded-xl border bg-card p-5 shadow-sm">
@@ -688,6 +719,8 @@ export function FederalProductionReportsView() {
             </form>
           </div>
         </div>
+      )}
+        </>
       )}
     </div>
   );
