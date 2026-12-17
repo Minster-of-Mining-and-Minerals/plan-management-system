@@ -49,7 +49,9 @@ type ViewMode = "tabular" | "category" | "card";
 function resolveReportablePeriod(assignment: NationalReportingAssignment): ReportingPeriod | undefined {
   const periods: ReportingPeriod[] = (assignment as any).periods || [];
   if (!periods.length) return undefined;
+  const today = new Date().toISOString().slice(0, 10);
   return (
+    periods.find((p) => !p.is_locked && p.start_date && p.end_date && p.start_date <= today && today <= p.end_date) ||
     periods.find((p) => !p.is_locked && (p.reported_actual === null || p.reported_actual === undefined)) ||
     periods.find((p) => !p.is_locked)
   );
@@ -538,16 +540,12 @@ export function RegionalAssignedRequirementsTab({
                 onClick={() =>
                   setReportingModalTarget({ assignment: item, period: reportablePeriod })
                 }
-                disabled={isFormWindowBlocked || !reportablePeriod}
+                disabled={isFormWindowBlocked}
                 className="h-7 px-2.5 text-xs font-semibold flex items-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-50"
-                title={
-                  reportablePeriod
-                    ? "Report this KPI directly in modal"
-                    : "All reporting periods for this KPI are currently locked"
-                }
+                title="Report this KPI directly in modal"
               >
                 <Send className="h-3 w-3" />
-                <span>{reportablePeriod ? "Report" : "Locked"}</span>
+                <span>Report</span>
               </Button>
             )}
             <Button
@@ -1010,16 +1008,12 @@ export function RegionalAssignedRequirementsTab({
                                 onClick={() =>
                                   setReportingModalTarget({ assignment: item, period: reportablePeriod })
                                 }
-                                disabled={isFormWindowBlocked || !reportablePeriod}
+                                disabled={isFormWindowBlocked}
                                 className="h-7 px-2.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white gap-1 disabled:opacity-50"
-                                title={
-                                  reportablePeriod
-                                    ? "Report this KPI directly in modal"
-                                    : "All reporting periods for this KPI are currently locked"
-                                }
+                                title="Report this KPI directly in modal"
                               >
                                 <Send className="h-3 w-3" />
-                                {reportablePeriod ? "Report" : "Locked"}
+                                Report
                               </Button>
                             )}
                             <Button

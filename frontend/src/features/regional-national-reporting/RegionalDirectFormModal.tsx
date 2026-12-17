@@ -319,8 +319,15 @@ export function RegionalDirectFormModal({
       setReportingYear(assignedYear);
       setEvidenceAttachments([]);
 
-      // Only default if explicitly passed via selectedPeriod or initialPeriodLabel
-      const explicitLabel = selectedPeriod?.period_label || initialPeriodLabel || "";
+      // Default to explicit selectedPeriod/initialPeriodLabel, or the current open month
+      const currentOpen =
+        selectablePeriods.find(
+          (p) => p.start_date && p.end_date && p.start_date <= todayStr && todayStr <= p.end_date
+        ) ||
+        selectablePeriods.find((p) => !p.hasAchievement) ||
+        selectablePeriods[0];
+      const explicitLabel =
+        selectedPeriod?.period_label || initialPeriodLabel || currentOpen?.period_label || "";
       setReportingPeriodLabel(explicitLabel);
 
       if (explicitLabel) {
@@ -339,7 +346,7 @@ export function RegionalDirectFormModal({
         setNarrative("");
       }
     }
-  }, [isOpen, initialPeriodLabel, selectedPeriod, assignedYear, periodsWithStatus]);
+  }, [isOpen, initialPeriodLabel, selectedPeriod, assignedYear, periodsWithStatus, selectablePeriods, todayStr]);
 
   // Handler when user selects/switches a period from selector
   const handleSelectPeriod = (periodLabel: string) => {
