@@ -216,7 +216,7 @@ async function createAssignment(data, userId) {
   // If license is specified, verify it and enforce strict validation
   if (license_id) {
     const license = await CompanyLicense.findByPk(license_id, {
-      include: [{ model: db.LicenseType, as: "licenseType" }],
+      include: [{ model: LicenseType, as: "licenseType" }],
     });
     if (!license) {
       const err = new Error("Company license not found.");
