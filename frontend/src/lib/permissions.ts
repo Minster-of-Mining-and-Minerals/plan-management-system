@@ -47,7 +47,7 @@ export const hasAllPermissions = (
   if (!required?.length) return true;
 
   const permissionKeys = normalizeToPermissionKeys(userPermissions);
-  return required.every((p) => permissionKeys.includes(p));
+  return required.every((p) => matchesPermissionKey(permissionKeys, p));
 };
 
 /**
@@ -60,7 +60,7 @@ export const hasAnyPermission = (
   if (!required?.length) return true;
 
   const permissionKeys = normalizeToPermissionKeys(userPermissions);
-  return required.some((p) => permissionKeys.includes(p));
+  return required.some((p) => matchesPermissionKey(permissionKeys, p));
 };
 
 /**
@@ -75,7 +75,7 @@ export const hasOnlyPermissions = (
   const permissionKeys = normalizeToPermissionKeys(userPermissions);
 
   if (permissionKeys.length !== required.length) return false;
-  return required.every((p) => permissionKeys.includes(p));
+  return required.every((p) => matchesPermissionKey(permissionKeys, p));
 };
 /**
  * Combined permission checker that handles all three types

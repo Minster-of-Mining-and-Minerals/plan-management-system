@@ -577,7 +577,9 @@ export function getDefaultFallbackRoute(
   companyId?: string | null,
   purchasingCenterId?: string | null
 ): string {
-  const hasRegionalPerm = userPermissions.some((p) => p.startsWith("REGIONAL_"));
+  const hasRegionalPerm = userPermissions.some(
+    (p) => p.startsWith("REGIONAL_") || p.startsWith("ZONE_") || p.startsWith("WOREDA_")
+  );
   const hasCompanyPerm = userPermissions.some((p) => p.startsWith("COMPANY_"));
   const hasPurchasingCenterPerm = userPermissions.some(
     (p) => p.startsWith("PURCHASING_CENTER_") || p.startsWith("GOLD_") || p.startsWith("ASM:")

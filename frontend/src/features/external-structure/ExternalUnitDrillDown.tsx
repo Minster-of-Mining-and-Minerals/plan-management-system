@@ -9,6 +9,7 @@ import {
   Building2,
   Download,
   Edit,
+  Eye,
   Globe,
   Info,
   KeyRound,
@@ -695,6 +696,21 @@ export default function ExternalUnitDrillDown() {
         if (!canManageUsers) return null;
         return (
           <div className="flex items-center justify-end gap-1">
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() =>
+                router.push(
+                  `/${ownId}/users/list/${u.user_id}?back=${encodeURIComponent(
+                    `/${ownId}/external-structure/${unitId}`
+                  )}` as any
+                )
+              }
+              title="View User Details"
+              className="text-muted-foreground hover:text-foreground"
+            >
+              <Eye className="h-3.5 w-3.5" />
+            </Button>
             <Button size="sm" variant="ghost" onClick={() => openEditUser(u)} title="Edit User">
               <Edit className="h-3.5 w-3.5" />
             </Button>

@@ -154,10 +154,29 @@ async function getRegionalRoles(req, res) {
     // Roles created by the federal level for all regions have region_id = null.
     // Regional users always see their own region; federal users may narrow the
     // list to one region with ?region_id=, otherwise they see every region's roles.
-    const regionId = req.user?.is_regional ? req.user.region_id : req.query.region_id || null;
+    const requestedRegionId = req.query.region_id || null;
+    let regionId = req.user?.is_regional ? req.user.region_id : requestedRegionId;
+    if (
+      req.user?.is_regional &&
+      requestedRegionId &&
+      requestedRegionId !== req.user.region_id &&
+      (await canReadDescendantRegion(req, requestedRegionId))
+    ) {
+      regionId = requestedRegionId;
+    }
+
+    let targetScope = "regional";
+    if (regionId) {
+      const targetRegion = await Region.findByPk(regionId, {
+        attributes: ["region_id", "unit_level"],
+      });
+      if (targetRegion?.unit_level === "zone") targetScope = "zone";
+      else if (targetRegion?.unit_level === "woreda") targetScope = "woreda";
+    }
+
     const regionalScopeFilter = regionId
-      ? { scope: "regional", [Op.or]: [{ region_id: regionId }, { region_id: null }] }
-      : { scope: "regional" };
+      ? { scope: targetScope, [Op.or]: [{ region_id: regionId }, { region_id: null }] }
+      : { scope: targetScope };
 
     const roles = await Role.findAll({
       where: {
