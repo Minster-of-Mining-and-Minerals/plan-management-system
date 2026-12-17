@@ -47,9 +47,11 @@ import type {
 } from "@/redux/types/production";
 import Loading01 from "@/features/template/component/Loading/Loading01";
 import { CompanyProductionDailyMatrix } from "./CompanyProductionDailyMatrix";
+import { formatDateRangeByCalendar } from "@/utils/calendarUtils";
 
 interface CompanyProductionReportingHierarchyViewProps {
   assignmentId: string;
+  calendarSystem?: "EC" | "GC";
   onOpenReportModal: (prefilled: {
     reportDate: string;
     periodLabel?: string;
@@ -64,6 +66,7 @@ interface CompanyProductionReportingHierarchyViewProps {
 
 export function CompanyProductionReportingHierarchyView({
   assignmentId,
+  calendarSystem = "EC",
   onOpenReportModal,
   onViewReportDetail,
 }: CompanyProductionReportingHierarchyViewProps) {
@@ -325,22 +328,25 @@ export function CompanyProductionReportingHierarchyView({
           />
         </div>
       ) : (
-        /* Period Cards Grid (Compact & Simplified) */
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+        /* Period Cards Grid (Compact, Polished & Calendar-Aware) */
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {(currentNode.children || []).map((node) => {
             const hasChildren = node.children && node.children.length > 0;
             const isDaily = node.requiresDailyMatrix;
             const isCompleted = node.targetQuantity > 0 && (node.achievementPct || 0) >= 100;
             const isOpenNow = node.classification.isAccessible;
+            const isGrace = node.classification.status === "GRACE_PERIOD";
 
             return (
               <Card
                 key={node.id}
-                className={`transition-all duration-150 flex flex-col justify-between shadow-2xs ${
+                className={`rounded-xl transition-all duration-200 flex flex-col justify-between shadow-sm hover:shadow-md ${
                   isCompleted
-                    ? "border-emerald-500/40 bg-card"
+                    ? "border-emerald-500/45 bg-gradient-to-b from-emerald-50/40 to-card dark:from-emerald-950/15"
+                    : isGrace
+                    ? "border-amber-500/45 bg-gradient-to-b from-amber-50/40 to-card dark:from-amber-950/15"
                     : isOpenNow
-                    ? "border-emerald-500/30 bg-card"
+                    ? "border-emerald-500/40 bg-gradient-to-b from-emerald-50/35 to-card dark:from-emerald-950/15"
                     : "border-border/70 bg-muted/20 opacity-85"
                 }`}
               >
@@ -352,7 +358,7 @@ export function CompanyProductionReportingHierarchyView({
                         {node.label}
                       </CardTitle>
                       <div className="text-[11px] font-mono text-muted-foreground mt-0.5">
-                        {node.startDate} &rarr; {node.endDate}
+                        {formatDateRangeByCalendar(node.startDate, node.endDate, calendarSystem, { showSuffix: true })}
                       </div>
                     </div>
                     {getStatusBadge(node.classification, node.actualQuantity, node.hasReport, Boolean(node.pendingRevision))}
@@ -446,7 +452,7 @@ export function CompanyProductionReportingHierarchyView({
                     <Button
                       size="sm"
                       onClick={() => handleNavigateDown(node)}
-                      className="w-full text-[11px] font-semibold gap-1 bg-amber-600 hover:bg-amber-700 text-white h-7"
+                      className="w-full text-[11px] font-semibold gap-1 bg-amber-600 hover:bg-amber-700 text-white h-7.5 shadow-xs hover:shadow transition-all duration-150 active:scale-[0.98]"
                     >
                       <Calendar className="h-3 w-3" />
                       Open Daily Matrix
@@ -498,7 +504,7 @@ export function CompanyProductionReportingHierarchyView({
                               parentReportId: node.activeReport?.reportId,
                             });
                           }}
-                          className="flex-1 text-[11px] font-semibold gap-1 bg-amber-600 hover:bg-amber-700 text-white h-7"
+                          className="flex-1 text-[11px] font-semibold gap-1 bg-amber-600 hover:bg-amber-700 text-white h-7.5 shadow-xs hover:shadow transition-all duration-150 active:scale-[0.98]"
                         >
                           <RefreshCw className="h-3 w-3" />
                           Update Report
@@ -529,7 +535,7 @@ export function CompanyProductionReportingHierarchyView({
                     <Button
                       size="sm"
                       onClick={() => handleNavigateDown(node)}
-                      className="w-full text-[11px] font-semibold gap-1 bg-emerald-600 hover:bg-emerald-700 text-white h-7"
+                      className="w-full text-[11px] font-semibold gap-1 bg-emerald-600 hover:bg-emerald-700 text-white h-7.5 shadow-xs hover:shadow transition-all duration-150 active:scale-[0.98]"
                     >
                       <Plus className="h-3 w-3" />
                       Submit Report

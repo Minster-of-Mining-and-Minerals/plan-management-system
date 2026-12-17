@@ -726,6 +726,11 @@ export function CompanyProductionDetailView({
   });
 
   const isDocumentOnly = license?.licenseType?.reporting_mode === "document_only";
+  const effectiveCalendarSystem: "EC" | "GC" =
+    ((assignment as any)?.calendar_system_override ||
+      (String(assignment?.reportingFrequency?.calendar_basis || "").toLowerCase() === "gregorian" ? "GC" : "EC")) === "GC"
+      ? "GC"
+      : "EC";
 
   const docPeriodOptions = useMemo(() => {
     if (!isDocumentOnly || !assignment) return [];
@@ -1016,6 +1021,7 @@ export function CompanyProductionDetailView({
           assignmentId={assignment.assignment_id}
           productionItemName={assignment.productionItem?.name}
           periodOptions={docPeriodOptions}
+          calendarSystem={effectiveCalendarSystem}
         />
       ) : (
       <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-6">
@@ -2129,6 +2135,7 @@ export function CompanyProductionDetailView({
               {/* Target-Aligned Reporting Hierarchy & Daily Matrix Engine */}
               <CompanyProductionReportingHierarchyView
                 assignmentId={assignmentId || ""}
+                calendarSystem={effectiveCalendarSystem}
                 onOpenReportModal={({
                   reportDate: selDate,
                   periodLabel: selLabel,

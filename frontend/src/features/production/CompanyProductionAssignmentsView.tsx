@@ -34,7 +34,7 @@ import { useSearchParams } from "next/navigation";
 import { matchesSearchQuery } from "@/utils/tableUtils";
 import { CalendarSystemSelector } from "@/components/ui/calendar-system-selector";
 import { DualCalendarDatePicker } from "@/components/ui/dual-calendar-date-picker";
-import { calculateCalendarAnnualEndDate, type CalendarSystem } from "@/utils/calendarUtils";
+import { calculateCalendarAnnualEndDate, formatDateByCalendar, type CalendarSystem } from "@/utils/calendarUtils";
 
 import {
   useGetAssignmentsQuery,
@@ -577,13 +577,17 @@ export function CompanyProductionAssignmentsView() {
       id: "effectiveDates",
       header: "Effective Dates",
       cell: ({ row }) => {
-        const effCal =
+        const effCal = (
           row.original.calendar_system_override ||
-          (String(row.original.reportingFrequency?.calendar_basis || "").toLowerCase() === "gregorian" ? "GC" : "EC");
+          (String(row.original.reportingFrequency?.calendar_basis || "").toLowerCase() === "gregorian" ? "GC" : "EC")
+        ) as CalendarSystem;
         return (
           <div className="flex flex-col gap-1">
             <span className="text-muted-foreground font-mono text-[11px]">
-              {row.original.effective_from} → {row.original.effective_to || "Indefinite"}
+              {formatDateByCalendar(row.original.effective_from, effCal, { showSuffix: true })} →{" "}
+              {row.original.effective_to
+                ? formatDateByCalendar(row.original.effective_to, effCal, { showSuffix: true })
+                : "Indefinite"}
             </span>
             <Badge variant="outline" className="w-fit text-[10px] font-mono">
               {effCal}

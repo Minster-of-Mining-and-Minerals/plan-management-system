@@ -47,6 +47,7 @@ import {
   useUpdateLicenseDocumentReportMutation,
 } from "@/redux/api/licenseApi";
 import type { LicenseDocumentReport } from "@/redux/types/license";
+import { formatDateByCalendar, formatDateRangeByCalendar } from "@/utils/calendarUtils";
 import { toast } from "sonner";
 
 export interface DocumentPeriodOption {
@@ -69,6 +70,7 @@ interface LicenseDocumentReportingPanelProps {
   assignmentId?: string;
   productionItemName?: string;
   periodOptions?: DocumentPeriodOption[];
+  calendarSystem?: "EC" | "GC";
 }
 
 export function LicenseDocumentReportingPanel({
@@ -79,6 +81,7 @@ export function LicenseDocumentReportingPanel({
   assignmentId,
   productionItemName,
   periodOptions,
+  calendarSystem = "EC",
 }: LicenseDocumentReportingPanelProps) {
   const { data: allReports = [], isLoading, refetch } = useGetLicenseDocumentReportsQuery(
     licenseId,
@@ -238,7 +241,7 @@ export function LicenseDocumentReportingPanel({
                 size="sm"
                 onClick={() => openSubmitModal()}
                 disabled={!isCurrentlyValid || !hasOpenPeriod}
-                className="gap-1.5 text-xs"
+                className="gap-1.5 text-xs shadow-sm hover:shadow transition-all duration-150 active:scale-[0.98]"
                 title={!hasOpenPeriod ? "No reporting period is currently open" : undefined}
               >
                 <Plus className="h-3.5 w-3.5" />
@@ -271,10 +274,14 @@ export function LicenseDocumentReportingPanel({
                   return (
                     <div
                       key={p.label}
-                      className={`rounded-lg border p-3 flex flex-col justify-between gap-2 text-xs ${
-                        isAccessible
-                          ? "bg-card border-emerald-500/30 shadow-xs"
-                          : "bg-muted/30 border-border/70 opacity-80"
+                      className={`rounded-xl border p-3.5 flex flex-col justify-between gap-2.5 text-xs shadow-sm hover:shadow-md transition-all duration-200 ${
+                        p.status === "OPEN_ON_DEMAND"
+                          ? "bg-gradient-to-b from-indigo-50/50 to-card dark:from-indigo-950/20 border-indigo-500/40"
+                          : p.status === "GRACE_PERIOD"
+                          ? "bg-gradient-to-b from-amber-50/50 to-card dark:from-amber-950/20 border-amber-500/40"
+                          : isAccessible
+                          ? "bg-gradient-to-b from-emerald-50/50 to-card dark:from-emerald-950/20 border-emerald-500/40"
+                          : "bg-muted/25 border-border/70 opacity-85"
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
@@ -282,7 +289,7 @@ export function LicenseDocumentReportingPanel({
                           <div className="font-semibold text-foreground">{p.label}</div>
                           {p.start && p.end && (
                             <div className="text-[11px] font-mono text-muted-foreground mt-0.5">
-                              {p.start} → {p.end}
+                              {formatDateRangeByCalendar(p.start, p.end, calendarSystem, { showSuffix: true })}
                             </div>
                           )}
                         </div>
@@ -314,8 +321,8 @@ export function LicenseDocumentReportingPanel({
                         )}
                       </div>
                       {p.openingReason && (
-                        <div className="text-[10px] text-indigo-600">
-                          Reopened{p.openUntil ? ` until ${p.openUntil}` : ""}: {p.openingReason}
+                        <div className="text-[10px] text-indigo-600 dark:text-indigo-400">
+                          Reopened{p.openUntil ? ` until ${formatDateByCalendar(p.openUntil, calendarSystem, { showSuffix: true })}` : ""}: {p.openingReason}
                         </div>
                       )}
                       {periodAttachments.length > 0 && (
@@ -356,9 +363,11 @@ export function LicenseDocumentReportingPanel({
                           variant={isAccessible ? "default" : "outline"}
                           disabled={!isAccessible || !isCurrentlyValid}
                           onClick={() => openSubmitModal(p.label, latestPeriodReport)}
-                          className={`h-7 px-2.5 text-[11px] gap-1 ${
+                          className={`h-7.5 px-3 text-[11px] font-semibold gap-1 shadow-xs hover:shadow transition-all duration-150 active:scale-[0.98] ${
                             isAccessible && latestPeriodReport
                               ? "bg-amber-600 hover:bg-amber-700 text-white"
+                              : isAccessible
+                              ? "bg-emerald-600 hover:bg-emerald-700 text-white"
                               : ""
                           }`}
                         >
@@ -432,7 +441,7 @@ export function LicenseDocumentReportingPanel({
                       <td className="py-3.5 px-4 whitespace-nowrap">
                         <div className="flex items-center gap-1 font-mono text-foreground">
                           <Calendar className="h-3 w-3 text-muted-foreground" />
-                          <span>{rep.report_date}</span>
+                          <span>{formatDateByCalendar(rep.report_date, calendarSystem, { showSuffix: true })}</span>
                         </div>
                         {rep.reporting_period_label && (
                           <div className="text-[11px] text-muted-foreground mt-0.5">
@@ -553,7 +562,6 @@ export function LicenseDocumentReportingPanel({
                     {accessiblePeriods.map((opt) => (
                       <option key={opt.label} value={opt.label}>
                         {opt.label}
-                        {opt.start && opt.end ? ` (${opt.start} to ${opt.end})` : ""}
                       </option>
                     ))}
                   </select>

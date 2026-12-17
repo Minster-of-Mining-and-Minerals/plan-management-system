@@ -1,6 +1,7 @@
 import {
   generateCalendarPeriods as generateEcCalendarPeriods,
   calculateCalendarAnnualEndDate,
+  formatDateRangeByCalendar,
 } from "@/utils/calendarUtils";
 
 /**
@@ -74,7 +75,7 @@ export function generateCalendarPeriods(
     for (const s of ecSlices) {
       out.push({
         code: `${pfx}${globalIdx}`,
-        label: `${pfx}${globalIdx} (${s.start_date} ~ ${s.end_date})`,
+        label: `${pfx}${globalIdx} (${formatDateRangeByCalendar(s.start_date, s.end_date, "EC", { showSuffix: true })})`,
         start: s.start_date,
         end: s.end_date,
       });

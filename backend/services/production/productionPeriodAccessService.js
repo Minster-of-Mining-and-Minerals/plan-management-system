@@ -14,6 +14,8 @@ const { Op } = require("sequelize");
 const {
   generateCalendarPeriods: generateEcCalendarPeriods,
   calculateCalendarAnnualEndDate,
+  formatDateByCalendar,
+  formatDateRangeByCalendar,
 } = require("../../utils/calendarUtils");
 
 /**
@@ -340,7 +342,7 @@ function generateCalendarPeriods(
       periods.push({
         period_type: type,
         period_code: `${pfx}${globalIdx}`,
-        period_label: `${pfx}${globalIdx} (${s.start_date} ~ ${s.end_date})`,
+        period_label: `${pfx}${globalIdx} (${formatDateRangeByCalendar(s.start_date, s.end_date, "EC", { showSuffix: true })})`,
         period_start_date: s.start_date,
         period_end_date: s.end_date,
       });
@@ -719,6 +721,8 @@ function classifyPeriodRange({
   }
 
   // Resolve Phase Window Settings (Open Days Before, Grace Days After)
+  const effectiveCal = resolveEffectiveCalendarSystem(assignment);
+  const fmtDate = (d) => (d ? formatDateByCalendar(d, effectiveCal, { showSuffix: true }) : d);
   const phaseConfig = resolveEffectiveCompanyPhaseConfig(frequency, assignment);
   const openDate = offsetDateStr(endDate, -phaseConfig.openDaysBefore);
   const closeDate = phaseConfig.allowGracePeriod
@@ -731,7 +735,7 @@ function classifyPeriodRange({
     return {
       status: PERIOD_STATUS.AVAILABLE_PAST,
       isAccessible: true,
-      reason: `Opened on demand${opening.open_until ? ` until ${opening.open_until}` : ""}.`,
+      reason: `Opened on demand${opening.open_until ? ` until ${fmtDate(opening.open_until)}` : ""}.`,
       windowDetails: {
         openDate,
         closeDate,
@@ -748,7 +752,7 @@ function classifyPeriodRange({
     return {
       status: PERIOD_STATUS.LOCKED_FUTURE,
       isAccessible: false,
-      reason: `Upcoming period. Reporting window opens on ${openDate} (${daysUntilOpen} day${daysUntilOpen === 1 ? "" : "s"} remaining).`,
+      reason: `Upcoming period. Reporting window opens on ${fmtDate(openDate)} (${daysUntilOpen} day${daysUntilOpen === 1 ? "" : "s"} remaining).`,
       windowDetails: {
         openDate,
         closeDate,
@@ -764,7 +768,7 @@ function classifyPeriodRange({
     return {
       status: PERIOD_STATUS.CURRENT,
       isAccessible: true,
-      reason: `Active reporting period. Period ends on ${endDate} (${daysUntilEnd} day${daysUntilEnd === 1 ? "" : "s"} left).`,
+      reason: `Active reporting period. Period ends on ${fmtDate(endDate)} (${daysUntilEnd} day${daysUntilEnd === 1 ? "" : "s"} left).`,
       windowDetails: {
         openDate,
         closeDate,
@@ -781,7 +785,7 @@ function classifyPeriodRange({
     return {
       status: PERIOD_STATUS.GRACE_PERIOD,
       isAccessible: true,
-      reason: `In grace reporting period. Closes on ${closeDate} (${graceDaysLeft} day${graceDaysLeft === 1 ? "" : "s"} remaining).`,
+      reason: `In grace reporting period. Closes on ${fmtDate(closeDate)} (${graceDaysLeft} day${graceDaysLeft === 1 ? "" : "s"} remaining).`,
       windowDetails: {
         openDate,
         closeDate,

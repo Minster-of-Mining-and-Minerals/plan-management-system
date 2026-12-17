@@ -25,6 +25,7 @@ import {
 } from "@/redux/api/productionApi";
 import type { CompanyProductionAssignment, ReportingHierarchyNode } from "@/redux/types/production";
 import { addDays, generateCalendarPeriods, MONTHS_BY_PREFIX } from "@/lib/productionPeriods";
+import { formatDateByCalendar, type CalendarSystem } from "@/utils/calendarUtils";
 import { usePermissions } from "@/hooks/usePermissions";
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -68,6 +69,11 @@ export function BackReportingTab({
   }, [initialAssignmentId, assignmentId, reportable]);
 
   const selected = reportable.find((a) => a.assignment_id === assignmentId);
+  const effectiveCal: CalendarSystem =
+    ((selected as any)?.calendar_system_override ||
+      (String(selected?.reportingFrequency?.calendar_basis || "").toLowerCase() === "gregorian"
+        ? "GC"
+        : "EC")) as CalendarSystem;
   const isDocOnly = selected?.license?.licenseType?.reporting_mode === "document_only";
   const isDaily = !isDocOnly && selected?.reportingFrequency?.code === "daily";
 
@@ -245,7 +251,7 @@ export function BackReportingTab({
                       <div className="text-xs text-muted-foreground">
                         {active ? (
                           <>
-                            Open until <strong>{active.open_until}</strong> · {active.reason}
+                            Open until <strong>{formatDateByCalendar(active.open_until, effectiveCal, { showSuffix: true })}</strong> · {active.reason}
                           </>
                         ) : (
                           p.classification.reason
