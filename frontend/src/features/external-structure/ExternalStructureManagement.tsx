@@ -40,6 +40,7 @@ import {
   useGetRegionalRolesQuery,
   useUpdateStructurePreferencesMutation,
 } from "@/redux/api/regionApi";
+import { useGetRolesQuery } from "@/redux/api/roleApi";
 import { useCreateUserMutation } from "@/redux/api/userApi";
 import type { ExternalUnitNode } from "@/redux/types/region";
 import { getUnitLevelLabel, pluralizeUnitLabel, resolveStructureLabels } from "@/lib/structureLabels";
@@ -77,9 +78,22 @@ export default function ExternalStructureManagement() {
   const [deleteUnit] = useDeleteExternalUnitMutation();
   const [updatePrefs, { isLoading: isSavingPrefs }] = useUpdateStructurePreferencesMutation();
   const [createUser, { isLoading: isCreatingUser }] = useCreateUserMutation();
+  const [adminFor, setAdminFor] = useState<ExternalUnitNode | null>(null);
   const { data: roles = [] } = useGetRegionalRolesQuery(unitId ? { region_id: unitId } : undefined);
-  // Units below can only use roles shared by the federal level (not this unit's own roles)
-  const sharedRoles = useMemo(() => roles.filter((r: any) => !r.region_id && r.is_active !== false), [roles]);
+  const { data: childScopedRoles = [] } = useGetRolesQuery(
+    {
+      scope: adminFor?.unit_level === "woreda" ? "woreda" : "zone",
+      ...(adminFor?.region_id ? { region_id: adminFor.region_id } : {}),
+    },
+    { skip: !adminFor }
+  );
+  // Units below use roles scoped to their level (zone or woreda), falling back to shared template roles
+  const sharedRoles = useMemo(() => {
+    if (childScopedRoles.length > 0) {
+      return childScopedRoles.filter((r: any) => r.is_active !== false);
+    }
+    return roles.filter((r: any) => !r.region_id && r.is_active !== false);
+  }, [childScopedRoles, roles]);
 
   const [view, setView] = useState<"tree" | "table">("tree");
   const [formOpen, setFormOpen] = useState(false);
@@ -88,7 +102,6 @@ export default function ExternalStructureManagement() {
   const [code, setCode] = useState("");
   const [description, setDescription] = useState("");
 
-  const [adminFor, setAdminFor] = useState<ExternalUnitNode | null>(null);
   const [adminName, setAdminName] = useState("");
   const [adminEmail, setAdminEmail] = useState("");
   const [adminPhone, setAdminPhone] = useState("");

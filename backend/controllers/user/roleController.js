@@ -57,6 +57,26 @@ async function assertValidPermissionIds(permissionIds, transaction, { allowRegio
   }
 }
 
+async function assertValidScopedPermissionIds(permissionIds, prefix, errorMsg, transaction) {
+  if (!permissionIds?.length) return;
+
+  const uniqueIds = [...new Set(permissionIds)];
+  const found = await Permission.findAll({
+    where: {
+      permission_id: uniqueIds,
+      is_active: true,
+      resource: { [Op.like]: `${prefix}%` },
+    },
+    transaction,
+  });
+
+  if (found.length !== uniqueIds.length) {
+    const error = new Error(errorMsg);
+    error.status = 400;
+    throw error;
+  }
+}
+
 async function assertValidRegionalPermissionIds(permissionIds, transaction) {
   if (!permissionIds?.length) return;
 
@@ -180,7 +200,96 @@ const createRole = async (req, res) => {
     const actorPerms = new Set((req.user?.permissions || []).map((p) => String(p).toLowerCase()));
     const hasAnyPerm = (keys) => keys.some((k) => actorPerms.has(k));
 
-    const isRegionalActor = Boolean(req.user?.is_regional || bodyScope === ROLE_SCOPE.REGIONAL || bodyScope === "regional");
+    const isZoneScope = bodyScope === ROLE_SCOPE.ZONE || bodyScope === "zone";
+    const isWoredaScope = bodyScope === ROLE_SCOPE.WOREDA || bodyScope === "woreda";
+    const isRegionalActor = Boolean(
+      !isZoneScope &&
+      !isWoredaScope &&
+      (req.user?.is_regional || bodyScope === ROLE_SCOPE.REGIONAL || bodyScope === "regional")
+    );
+    if (isZoneScope || isWoredaScope) {
+      const targetScope = isZoneScope ? ROLE_SCOPE.ZONE : ROLE_SCOPE.WOREDA;
+      const permPrefix = isZoneScope ? "zone_" : "woreda_";
+      const requestedRegionId = req.body.region_id || (req.user?.is_regional ? req.user.region_id : null);
+      const isDescendant =
+        Boolean(requestedRegionId) &&
+        Array.isArray(req.user?.descendant_region_ids) &&
+        req.user.descendant_region_ids.includes(requestedRegionId);
+      const isOwnUnit = Boolean(requestedRegionId && req.user?.region_id === requestedRegionId);
+      if (
+        !isSuperAdminActor(req) &&
+        req.user?.is_regional &&
+        !isOwnUnit &&
+        !isDescendant
+      ) {
+        await t.rollback();
+        return res.status(403).json({
+          success: false,
+          message: "Access denied: target unit is outside your administrative subtree.",
+        });
+      }
+
+      await assertUniqueRoleName(name, null, targetScope, t, null, requestedRegionId);
+      await assertValidScopedPermissionIds(
+        permissionIds,
+        permPrefix,
+        `${isZoneScope ? "Zone" : "Woreda"} roles can only be assigned ${isZoneScope ? "zone" : "woreda"} permissions.`,
+        t
+      );
+
+      const role = await Role.create(
+        {
+          role_id: uuidv4(),
+          name,
+          description,
+          scope: targetScope,
+          region_id: requestedRegionId,
+          government_structure_id: null,
+          is_active: true,
+          created_at: new Date(),
+          updated_at: new Date(),
+        },
+        { transaction: t }
+      );
+
+      if (permissionIds.length > 0) {
+        const rolePermissions = permissionIds.map((pid) => ({
+          role_permission_id: uuidv4(),
+          role_id: role.role_id,
+          permission_id: pid,
+          is_active: true,
+          created_at: new Date(),
+          updated_at: new Date(),
+        }));
+        await RolePermission.bulkCreate(rolePermissions, { transaction: t });
+      }
+
+      await t.commit();
+      const createdRole = await Role.findOne({
+        where: { role_id: role.role_id },
+        include: [
+          {
+            model: RolePermission,
+            as: "rolePermissions",
+            required: false,
+            where: { is_active: true },
+            include: [
+              {
+                model: Permission,
+                as: "permission",
+                attributes: ["permission_id", "resource", "action"],
+              },
+            ],
+          },
+        ],
+      });
+      return res.status(201).json({
+        success: true,
+        message: "Role created successfully",
+        data: createdRole,
+      });
+    }
+
     if (isRegionalActor) {
       if (
         !isSuperAdminActor(req) &&
@@ -531,11 +640,30 @@ const getRoles = async (req, res) => {
       whereClause.is_active = is_active === "true";
     }
 
-    if (scope === "regional" || scope === ROLE_SCOPE.REGIONAL || req.user?.is_regional) {
+    if (scope === "zone" || scope === ROLE_SCOPE.ZONE) {
+      whereClause.scope = ROLE_SCOPE.ZONE;
+      if (req.query.region_id) {
+        whereClause[Op.or] = [
+          { region_id: req.query.region_id },
+          { region_id: null },
+        ];
+      }
+    } else if (scope === "woreda" || scope === ROLE_SCOPE.WOREDA) {
+      whereClause.scope = ROLE_SCOPE.WOREDA;
+      if (req.query.region_id) {
+        whereClause[Op.or] = [
+          { region_id: req.query.region_id },
+          { region_id: null },
+        ];
+      }
+    } else if (scope === "regional" || scope === ROLE_SCOPE.REGIONAL || req.user?.is_regional) {
       whereClause.scope = ROLE_SCOPE.REGIONAL;
       if (req.user?.is_regional) {
+        const targetRId = req.query.region_id && Array.isArray(req.user.descendant_region_ids) && req.user.descendant_region_ids.includes(req.query.region_id)
+          ? req.query.region_id
+          : req.user.region_id;
         whereClause[Op.or] = [
-          { region_id: req.user.region_id },
+          { region_id: targetRId },
           { region_id: null },
         ];
       } else if (req.query.region_id) {

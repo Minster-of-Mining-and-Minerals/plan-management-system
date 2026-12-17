@@ -2,6 +2,7 @@
 
 const regionalBrandingService = require("../../services/regionalBrandingService");
 const { Region } = require("../../models");
+const { isDescendantRegion } = require("../../utils/structureScopeUtils");
 
 async function getPublicRegionalBranding(req, res) {
   try {
@@ -44,13 +45,17 @@ async function getRegionalBranding(req, res) {
     let regionId = req.query.region_id;
 
     if (req.user?.is_regional) {
-      if (req.query.region_id && req.query.region_id !== req.user.region_id) {
+      if (
+        req.query.region_id &&
+        req.query.region_id !== req.user.region_id &&
+        !isDescendantRegion(req, req.query.region_id)
+      ) {
         return res.status(403).json({
           success: false,
           message: "Access denied. Cannot access another region's branding.",
         });
       }
-      regionId = req.user.region_id;
+      regionId = req.query.region_id || req.user.region_id;
     }
 
     if (!regionId) {
@@ -61,7 +66,11 @@ async function getRegionalBranding(req, res) {
     }
 
     // Cross-region isolation
-    if (req.user?.is_regional && req.user.region_id !== regionId) {
+    if (
+      req.user?.is_regional &&
+      req.user.region_id !== regionId &&
+      !isDescendantRegion(req, regionId)
+    ) {
       return res.status(403).json({
         success: false,
         message: "Access denied. Cannot access another region's branding.",
@@ -90,13 +99,17 @@ async function updateRegionalBranding(req, res) {
     let regionId = req.body.region_id || req.params.region_id;
 
     if (req.user?.is_regional) {
-      if (regionId && regionId !== req.user.region_id) {
+      if (
+        regionId &&
+        regionId !== req.user.region_id &&
+        !isDescendantRegion(req, regionId)
+      ) {
         return res.status(403).json({
           success: false,
           message: "Access denied. Cannot update branding for another region.",
         });
       }
-      regionId = req.user.region_id;
+      regionId = regionId || req.user.region_id;
     }
 
     if (!regionId) {

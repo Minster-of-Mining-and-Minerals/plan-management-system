@@ -383,16 +383,26 @@ const createUser = async (req, res) => {
     if (hasRegional || req.user?.is_regional) {
       let targetRegionId = region_id;
       if (req.user?.is_regional) {
-        // A region/zone may create accounts (e.g. the administrator) for units directly below it
+        // A region/zone may create accounts for itself or any descendant unit in its subtree
         let isChildUnitAccount = false;
         if (region_id && region_id !== req.user.region_id) {
           const childUnit = await Region.findByPk(region_id, { transaction: t });
           const perms = req.user.permissions || [];
-          isChildUnitAccount =
+          const inSubtree =
             Boolean(childUnit) &&
-            childUnit.parent_region_id === req.user.region_id &&
+            (childUnit.parent_region_id === req.user.region_id ||
+              (Array.isArray(req.user.descendant_region_ids) &&
+                req.user.descendant_region_ids.includes(region_id)));
+          isChildUnitAccount =
+            inSubtree &&
             (perms.includes("regional_external_structure:create") ||
-              perms.includes("regional_external_structure:manage"));
+              perms.includes("regional_external_structure:manage") ||
+              perms.includes("regional_users:create") ||
+              perms.includes("regional_users:manage") ||
+              perms.includes("zone_users:create") ||
+              perms.includes("zone_users:manage") ||
+              perms.includes("woreda_users:create") ||
+              perms.includes("woreda_users:manage"));
           if (!isChildUnitAccount) {
             await t.rollback();
             return res.status(403).json({
@@ -407,6 +417,10 @@ const createUser = async (req, res) => {
           isChildUnitAccount ||
           req.user.permissions?.includes("regional_users:create") ||
           req.user.permissions?.includes("regional_users:manage") ||
+          req.user.permissions?.includes("zone_users:create") ||
+          req.user.permissions?.includes("zone_users:manage") ||
+          req.user.permissions?.includes("woreda_users:create") ||
+          req.user.permissions?.includes("woreda_users:manage") ||
           isSuperAdminActor(req);
 
         if (!hasRegionalCreatePerm) {

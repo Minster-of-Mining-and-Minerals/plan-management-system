@@ -1,5 +1,10 @@
 import { useAuth } from "./use-auth";
-import { PermissionKey, hasPermission, normalizeToPermissionKeys } from "@/lib/permissions";
+import {
+  PermissionKey,
+  hasPermission,
+  matchesPermissionKey,
+  normalizeToPermissionKeys,
+} from "@/lib/permissions";
 
 /**
  * Returns the current user's permission keys from Redux (via /auth/permissions).
@@ -16,7 +21,7 @@ export function usePermissions() {
   }) => hasPermission(userPermissions, required);
 
   const can = (permission: PermissionKey) =>
-    userPermissions.includes(permission.toUpperCase() as PermissionKey);
+    matchesPermissionKey(userPermissions, permission);
 
   const canAny = (perms: PermissionKey[]) =>
     perms.some((p) => can(p));

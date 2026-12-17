@@ -80,6 +80,32 @@ export const hasOnlyPermissions = (
 /**
  * Combined permission checker that handles all three types
  */
+export function matchesPermissionKey(
+  normalizedPermissions: string[],
+  requiredKey: string
+): boolean {
+  const upper = requiredKey.toUpperCase();
+  const [res = "", act = ""] = upper.split(":");
+  if (
+    normalizedPermissions.includes(upper) ||
+    (res && normalizedPermissions.includes(`${res}:MANAGE`))
+  ) {
+    return true;
+  }
+  if (res.startsWith("REGIONAL_")) {
+    const suffix = res.slice("REGIONAL_".length);
+    if (
+      normalizedPermissions.includes(`ZONE_${suffix}:${act}`) ||
+      normalizedPermissions.includes(`ZONE_${suffix}:MANAGE`) ||
+      normalizedPermissions.includes(`WOREDA_${suffix}:${act}`) ||
+      normalizedPermissions.includes(`WOREDA_${suffix}:MANAGE`)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function hasPermission(
   userPermissions: string[] | readonly RawPermission[] | null | undefined,
   required: {
@@ -109,7 +135,7 @@ export function hasPermission(
   // Check onlyPermissions (user must have exactly these permissions)
   if (onlyPermissions?.length) {
     return (
-      onlyPermissions.every((p) => normalizedPermissions.includes(p)) &&
+      onlyPermissions.every((p) => matchesPermissionKey(normalizedPermissions, p)) &&
       normalizedPermissions.length === onlyPermissions.length
     );
   }
@@ -117,14 +143,14 @@ export function hasPermission(
   // Check allPermissions (user must have all of these)
   if (allPermissions?.length) {
     return allPermissions.every((p) =>
-      normalizedPermissions.includes(p.toUpperCase() as PermissionKey)
+      matchesPermissionKey(normalizedPermissions, p)
     );
   }
 
   // Check anyPermissions (user must have at least one of these)
   if (anyPermissions?.length) {
     return anyPermissions.some((p) =>
-      normalizedPermissions.includes(p.toUpperCase() as PermissionKey)
+      matchesPermissionKey(normalizedPermissions, p)
     );
   }
 

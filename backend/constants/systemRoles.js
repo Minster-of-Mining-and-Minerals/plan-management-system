@@ -40,6 +40,8 @@ const ROLE_SCOPE = {
   PRIVATE: "private",
   STRUCTURE: "structure",
   REGIONAL: "regional",
+  ZONE: "zone",
+  WOREDA: "woreda",
   COMPANY: "company",
   PURCHASING_CENTER: "purchasing_center",
 };

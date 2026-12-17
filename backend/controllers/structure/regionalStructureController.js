@@ -1,7 +1,11 @@
 "use strict";
 
 const regionalStructureService = require("../../services/regionalStructureService");
-const { assertRegionAccessible, canReadDescendantRegion } = require("../../utils/structureScopeUtils");
+const {
+  assertRegionAccessible,
+  canReadDescendantRegion,
+  isDescendantRegion,
+} = require("../../utils/structureScopeUtils");
 
 async function listStructures(req, res) {
   try {
@@ -73,14 +77,18 @@ async function createStructure(req, res) {
     let regionId = req.body.region_id;
 
     if (req.user?.is_regional) {
-      // Regional user cannot create departments for other regions
-      if (req.body.region_id && req.body.region_id !== req.user.region_id) {
+      const requestedRegionId = req.body.region_id;
+      if (
+        requestedRegionId &&
+        requestedRegionId !== req.user.region_id &&
+        !isDescendantRegion(req, requestedRegionId)
+      ) {
         return res.status(403).json({
           success: false,
           message: "Cannot create departments for another region.",
         });
       }
-      regionId = req.user.region_id;
+      regionId = requestedRegionId || req.user.region_id;
     }
 
     if (!regionId) {

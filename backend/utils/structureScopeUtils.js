@@ -340,12 +340,17 @@ function assertRegionalRoleAssignable(role, req, targetRegionId = null) {
     throw error;
   }
 
-  if (role.scope !== ROLE_SCOPE.REGIONAL && !STRUCTURE_ASSIGNABLE_GLOBAL_ROLE_IDS.has(role.role_id)) {
+  const allowedScopes = new Set([
+    ROLE_SCOPE.REGIONAL,
+    ROLE_SCOPE.ZONE,
+    ROLE_SCOPE.WOREDA,
+  ]);
+  if (!allowedScopes.has(role.scope) && !STRUCTURE_ASSIGNABLE_GLOBAL_ROLE_IDS.has(role.role_id)) {
     if (role.name && role.name.toLowerCase().startsWith("regional")) {
       role.scope = ROLE_SCOPE.REGIONAL;
       role.save().catch((err) => console.error("Failed to auto-heal role scope:", err));
     } else {
-      const error = new Error("Access denied: only regional-scoped roles can be assigned to regional accounts.");
+      const error = new Error("Access denied: only regional, zone, or woreda-scoped roles can be assigned to regional accounts.");
       error.status = 403;
       throw error;
     }
@@ -1045,12 +1050,45 @@ function assertCompanyUserManageable(targetUser, req, action = "read") {
  * Regional-domain users may READ (GET only) data of units below their own unit
  * (region -> its zones and woredas, zone -> its woredas). Never write.
  */
-function canReadDescendantRegion(req, regionId, requiredAction = "read") {
+function isDescendantRegion(req, regionId) {
   if (!isRegionalActor(req) || !regionId) return false;
-  if (String(requiredAction || "read").toLowerCase() !== "read") return false;
-  if (req.method && req.method.toUpperCase() !== "GET") return false;
   const ids = req.user?.descendant_region_ids || [];
   return ids.includes(regionId);
+}
+
+function canReadDescendantRegion(req, regionId, requiredAction = "read") {
+  if (!isDescendantRegion(req, regionId)) return false;
+  if (String(requiredAction || "read").toLowerCase() !== "read") return false;
+  if (req.method && req.method.toUpperCase() !== "GET") return false;
+  return true;
+}
+
+function canManageDescendantRegion(req, regionId, requiredAction = "read") {
+  if (!isDescendantRegion(req, regionId)) return false;
+  const actionLower = String(requiredAction || "read").toLowerCase();
+  const perms = req.user?.permissions || [];
+  return (
+    perms.includes("regional_external_structure:manage") ||
+    perms.includes(`regional_external_structure:${actionLower}`) ||
+    perms.includes(`regional_structures:${actionLower}`) ||
+    perms.includes("regional_structures:manage") ||
+    perms.includes(`zone_structures:${actionLower}`) ||
+    perms.includes("zone_structures:manage") ||
+    perms.includes(`woreda_structures:${actionLower}`) ||
+    perms.includes("woreda_structures:manage") ||
+    perms.includes(`regional_users:${actionLower}`) ||
+    perms.includes("regional_users:manage") ||
+    perms.includes(`zone_users:${actionLower}`) ||
+    perms.includes("zone_users:manage") ||
+    perms.includes(`woreda_users:${actionLower}`) ||
+    perms.includes("woreda_users:manage") ||
+    perms.includes(`regional_branding:${actionLower}`) ||
+    perms.includes("regional_branding:manage") ||
+    perms.includes(`zone_branding:${actionLower}`) ||
+    perms.includes("zone_branding:manage") ||
+    perms.includes(`woreda_branding:${actionLower}`) ||
+    perms.includes("woreda_branding:manage")
+  );
 }
 
 function assertRegionAccessible(req, regionId, requiredAction = "read") {
@@ -1066,8 +1104,8 @@ function assertRegionAccessible(req, regionId, requiredAction = "read") {
 
   if (isRegionalActor(req)) {
     if (req.user.region_id !== regionId) {
-      // Read-only drill-down into zones / woredas below the user's own unit
       if (canReadDescendantRegion(req, regionId, requiredAction)) return;
+      if (canManageDescendantRegion(req, regionId, requiredAction)) return;
       const error = new Error("Access denied: you do not have permission to access another region.");
       error.status = 403;
       throw error;
@@ -1127,7 +1165,9 @@ function assertRegionalUserManageable(targetUser, req, action = "read") {
   const perms = req.user?.permissions || [];
 
   if (isRegionalActor(req)) {
-    if (targetUser.region_id !== req.user.region_id) {
+    const isOwn = targetUser.region_id === req.user.region_id;
+    const isDesc = isDescendantRegion(req, targetUser.region_id);
+    if (!isOwn && !isDesc) {
       const error = new Error("Access denied: you do not have permission to access another region.");
       error.status = 403;
       throw error;
@@ -1135,7 +1175,14 @@ function assertRegionalUserManageable(targetUser, req, action = "read") {
 
     const hasRegionalUserPerm =
       perms.includes(`regional_users:${actionLower}`) ||
-      perms.includes("regional_users:manage");
+      perms.includes("regional_users:manage") ||
+      perms.includes(`zone_users:${actionLower}`) ||
+      perms.includes("zone_users:manage") ||
+      perms.includes(`woreda_users:${actionLower}`) ||
+      perms.includes("woreda_users:manage") ||
+      (isDesc &&
+        (perms.includes("regional_external_structure:manage") ||
+          perms.includes(`regional_external_structure:${actionLower}`)));
 
     if (!hasRegionalUserPerm) {
       const error = new Error(`Access denied: missing regional user ${actionLower} permission.`);
@@ -1338,7 +1385,9 @@ function assertUserManageable(targetUser, req, structureIndex, action = "update"
 }
 
 module.exports = {
+  isDescendantRegion,
   canReadDescendantRegion,
+  canManageDescendantRegion,
   isSuperAdminActor,
   isRegionalActor,
   isCompanyActor,

@@ -24,6 +24,9 @@ export interface RegionalRoleListProps {
   readOnly?: boolean;
   basePath?: string;
   regionId?: string;
+  roleScope?: "regional" | "zone" | "woreda";
+  onCreateRole?: () => void;
+  onEditRole?: (role: Role) => void;
 }
 
 export default function RegionalRoleList({
@@ -32,6 +35,9 @@ export default function RegionalRoleList({
   readOnly = false,
   basePath,
   regionId: propRegionId,
+  roleScope = "regional",
+  onCreateRole,
+  onEditRole,
 }: RegionalRoleListProps = {}) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -45,7 +51,7 @@ export default function RegionalRoleList({
   const activeRegionId = propRegionId || session?.user?.region_id;
 
   const { data = [], isLoading, refetch } = useGetRolesQuery({
-    scope: "regional",
+    scope: roleScope,
     ...(activeRegionId ? { region_id: activeRegionId } : {}),
   });
 
@@ -55,7 +61,7 @@ export default function RegionalRoleList({
     ? basePath.endsWith("/users/roles")
       ? `${basePath}/new`
       : `${basePath}/users/roles/new`
-    : "/users/roles/new?scope=regional";
+    : `/users/roles/new?scope=${roleScope}${activeRegionId ? `&region_id=${activeRegionId}` : ""}`;
 
   const columns: ColumnDef<Role>[] = [
     {
@@ -139,7 +145,7 @@ export default function RegionalRoleList({
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => router.push(editPath)}
+              onClick={() => (onEditRole ? onEditRole(role) : router.push(editPath))}
               title="Edit Regional Role"
               disabled={!editable}
               className="hover:bg-primary/10 hover:text-primary"
@@ -206,7 +212,7 @@ export default function RegionalRoleList({
           label: "New Regional Role",
           icon: <Plus className="h-4 w-4" />,
           variant: "default",
-          onClick: () => router.push(newRegionalRolePath),
+          onClick: () => (onCreateRole ? onCreateRole() : router.push(newRegionalRolePath)),
         },
       ];
 

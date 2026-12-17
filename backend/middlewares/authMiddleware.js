@@ -207,15 +207,49 @@ const checkPermission = (resource, action) => {
       });
     }
 
+function hasPermissionWithUnitLevelFallback(req, resource, action) {
+  const perms = req.user?.permissions || [];
+  const resLower = String(resource || "").toLowerCase();
+  const actLower = String(action || "").toLowerCase();
+  if (
+    perms.includes(`${resLower}:${actLower}`) ||
+    perms.includes(`${resLower}:manage`)
+  ) {
+    return true;
+  }
+  if (resLower.startsWith("regional_")) {
+    const suffix = resLower.slice("regional_".length);
+    const unitLevel = String(req.user?.unit_level || "").toLowerCase();
+    const targetRegionId = req.query?.region_id || req.body?.region_id || req.params?.region_id;
+    const isSubtreeTarget =
+      Boolean(targetRegionId) &&
+      Array.isArray(req.user?.descendant_region_ids) &&
+      req.user.descendant_region_ids.includes(targetRegionId);
+    if (unitLevel === "zone" || isSubtreeTarget) {
+      if (
+        perms.includes(`zone_${suffix}:${actLower}`) ||
+        perms.includes(`zone_${suffix}:manage`)
+      ) {
+        return true;
+      }
+    }
+    if (unitLevel === "woreda" || isSubtreeTarget) {
+      if (
+        perms.includes(`woreda_${suffix}:${actLower}`) ||
+        perms.includes(`woreda_${suffix}:manage`)
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
     const resourceLower = resource.toLowerCase();
     const actionLower = action.toLowerCase();
     const requiredPermission = `${resourceLower}:${actionLower}`;
-    const managePermission = `${resourceLower}:manage`;
 
-    if (
-      !req.user.permissions.includes(requiredPermission) &&
-      !req.user.permissions.includes(managePermission)
-    ) {
+    if (!hasPermissionWithUnitLevelFallback(req, resourceLower, actionLower)) {
       return sendPermissionDenied(res, {
         message: "Access denied",
         permissions: [requiredPermission],
@@ -256,14 +290,9 @@ const checkAnyPermission = (checks) => {
     const normalized = (checks || []).map((c) =>
       Array.isArray(c) ? { resource: c[0], action: c[1] } : c
     );
-    const hasAny = normalized.some(({ resource, action }) => {
-      const resLower = String(resource || "").toLowerCase();
-      const actLower = String(action || "").toLowerCase();
-      return (
-        req.user.permissions.includes(`${resLower}:${actLower}`) ||
-        req.user.permissions.includes(`${resLower}:manage`)
-      );
-    });
+    const hasAny = normalized.some(({ resource, action }) =>
+      hasPermissionWithUnitLevelFallback(req, resource, action)
+    );
 
     if (!hasAny) {
       const required = normalized.map(({ resource, action }) =>
