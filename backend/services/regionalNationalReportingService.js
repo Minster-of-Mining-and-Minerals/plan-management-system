@@ -1483,9 +1483,27 @@ class RegionalNationalReportingService {
     if (plannedTarget !== undefined && plannedTarget !== null && plannedTarget !== "" && !isNaN(Number(plannedTarget))) {
       const explicitPlanned = Number(plannedTarget);
       monthlyTarget = explicitPlanned;
-      // Persist the edited or filled target into the assignment's period_targets
+      // Persist the edited or filled target into the assignment's period_targets,
+      // replacing any aliased key for the same period slot so auto-divided keys don't linger
       try {
         const currentPeriodTargets = { ...(assignment.period_targets || {}) };
+        const cleanNew = String(reportingPeriodLabel || "").trim().toLowerCase();
+        const ecPrefixes = ["hamle", "nehase", "meskerem", "tikimt", "hidar", "tahsas", "tir", "yakatit", "magabit", "miyazia", "ginbot", "sene"];
+        const slotOf = (k) => {
+          const s = String(k || "").trim().toLowerCase();
+          const mm = s.match(/^(?:month|division)\s*(\d+)$/i) || s.match(/^(\d+)$/);
+          if (mm) return `m_${parseInt(mm[1], 10)}`;
+          for (let i = 0; i < ecPrefixes.length; i++) {
+            if (s.startsWith(ecPrefixes[i])) return `m_${i + 1}`;
+          }
+          return s;
+        };
+        const targetSlot = slotOf(cleanNew);
+        for (const existingKey of Object.keys(currentPeriodTargets)) {
+          if (slotOf(existingKey) === targetSlot && existingKey !== reportingPeriodLabel) {
+            delete currentPeriodTargets[existingKey];
+          }
+        }
         currentPeriodTargets[reportingPeriodLabel] = explicitPlanned;
         await assignment.update({ period_targets: currentPeriodTargets });
       } catch (err) {

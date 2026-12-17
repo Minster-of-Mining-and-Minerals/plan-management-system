@@ -55,7 +55,7 @@ function buildTree(rows, rootId, includeRoot, defaultPrefs = null) {
       ...r,
       unit_level: r.unit_level || "region",
       unit_level_label: levelLabel(r.unit_level, defaultPrefs),
-      child_unit_level: childLevelOf(r.unit_level),
+      child_unit_level: childLevelOf(r.unit_level, defaultPrefs),
       structure_preferences: defaultPrefs || normalizeStructurePreferences(r.structure_preferences),
       children: [],
     })
@@ -68,6 +68,7 @@ function buildTree(rows, rootId, includeRoot, defaultPrefs = null) {
   const propagatePrefs = (node, prefs) => {
     node.structure_preferences = prefs;
     node.unit_level_label = levelLabel(node.unit_level, prefs);
+    node.child_unit_level = childLevelOf(node.unit_level, prefs);
     node.children.forEach((c) => propagatePrefs(c, prefs));
   };
   if (root && !defaultPrefs) {
@@ -110,8 +111,15 @@ async function createChildUnit(parentId, payload = {}) {
   if (!parent.is_active) throw httpError(400, "Cannot add units under an inactive unit.");
 
   const prefs = await getStructurePreferencesForUnit(parentId);
-  const level = childLevelOf(parent.unit_level);
-  if (!level) throw httpError(400, `${levelLabel("woreda", prefs)} units cannot have an external structure.`);
+  const rawChildLevel = childLevelOf(parent.unit_level);
+  if (!rawChildLevel) throw httpError(400, `${levelLabel("woreda", prefs)} units cannot have an external structure.`);
+  if (rawChildLevel === "woreda" && prefs.allow_sub_units === false) {
+    throw httpError(
+      400,
+      `Sub-units (${levelLabel("woreda", prefs)}) under ${levelLabel("zone", prefs)} are disabled by the top region configuration.`
+    );
+  }
+  const level = rawChildLevel;
 
   const lbl = levelLabel(level, prefs);
   const name = String(payload.name || "").trim();
@@ -235,6 +243,11 @@ async function updateStructurePreferences(regionId, payload = {}) {
   if (extLabel) nextPrefs.external_structure_label = extLabel;
   if (zoneLabel) nextPrefs.zone_label = zoneLabel;
   if (woredaLabel) nextPrefs.woreda_label = woredaLabel;
+  if (typeof payload.allow_sub_units === "boolean") {
+    nextPrefs.allow_sub_units = payload.allow_sub_units;
+  } else if (region.structure_preferences && typeof region.structure_preferences.allow_sub_units === "boolean") {
+    nextPrefs.allow_sub_units = region.structure_preferences.allow_sub_units;
+  }
 
   await region.update({ structure_preferences: nextPrefs });
   clearHierarchyCache();

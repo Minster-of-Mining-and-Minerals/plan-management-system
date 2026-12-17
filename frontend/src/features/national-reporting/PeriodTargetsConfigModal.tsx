@@ -125,12 +125,22 @@ export function PeriodTargetsConfigModal({
       const initial: Record<string, string> = {};
       periodKeys.forEach((key, idx) => {
         const gregMonth = GREGORIAN_MONTHS[idx];
+        const ecPrefix = ETHIOPIAN_MONTH_NAMES[idx]?.split(" ")[0]?.toLowerCase();
         let val = existing[key];
         if ((val === undefined || val === null) && gregMonth && existing[gregMonth] !== undefined) {
           val = existing[gregMonth];
         }
         if ((val === undefined || val === null) && existing[String(idx + 1)] !== undefined) {
           val = existing[String(idx + 1)];
+        }
+        if ((val === undefined || val === null) && existing[`Division ${idx + 1}`] !== undefined) {
+          val = existing[`Division ${idx + 1}`];
+        }
+        if ((val === undefined || val === null) && ecPrefix) {
+          const ecMatchKey = Object.keys(existing).find((k) =>
+            k.trim().toLowerCase().startsWith(ecPrefix)
+          );
+          if (ecMatchKey) val = existing[ecMatchKey];
         }
         initial[key] = val !== undefined && val !== null ? String(val) : "";
       });

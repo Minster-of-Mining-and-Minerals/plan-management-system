@@ -996,6 +996,36 @@ async function setAnnualTarget(planNodeId, annualTarget) {
             return { success: false, message: validation.message };
         }
 
+async function recalculateAncestorTargetSum(versionId, startParentId, field, transaction) {
+    let currentParentId = startParentId;
+    while (currentParentId) {
+        const parent = await PlanNode.findByPk(currentParentId, { transaction });
+        if (!parent || parent.plan_version_id !== versionId) break;
+        const children = await PlanNode.findAll({
+            where: { plan_version_id: versionId, parent_id: parent.plan_node_id, is_active: true },
+            transaction,
+        });
+        if (children.length === 0) break;
+        let sum = 0;
+        let hasAny = false;
+        for (const c of children) {
+            if (c[field] !== null && c[field] !== undefined) {
+                sum += Number(c[field]) || 0;
+                hasAny = true;
+            }
+        }
+        const nextVal = hasAny ? Math.round(sum * 100) / 100 : null;
+        await parent.update({ [field]: nextVal }, { transaction });
+        if (field === "annual_target") {
+            await PlanNode.update(
+                { annual_target: nextVal },
+                { where: { source_plan_node_id: parent.plan_node_id }, transaction }
+            );
+        }
+        currentParentId = parent.parent_id;
+    }
+}
+
         await node.update(
             { annual_target: annualTarget === null ? null : Number(annualTarget) },
             { transaction: t }
@@ -1008,6 +1038,8 @@ async function setAnnualTarget(planNodeId, annualTarget) {
                 transaction: t,
             }
         );
+
+        await recalculateAncestorTargetSum(node.plan_version_id, node.parent_id, "annual_target", t);
 
         await t.commit();
         return { success: true, data: node };
@@ -1727,6 +1759,8 @@ async function setPeriodTarget(planNodeId, periodTarget) {
             { period_target: periodTarget === null ? null : Number(periodTarget) },
             { transaction: t }
         );
+
+        await recalculateAncestorTargetSum(node.plan_version_id, node.parent_id, "period_target", t);
 
         await t.commit();
         return { success: true, data: node };

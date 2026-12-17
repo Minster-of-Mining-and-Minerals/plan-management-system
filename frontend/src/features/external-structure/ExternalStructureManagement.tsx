@@ -62,10 +62,12 @@ export default function ExternalStructureManagement() {
   const { can } = usePermissions();
   const { roles: userRoles } = useAuth();
   const isSuperAdmin = userRoles?.some((r) => String(r).toLowerCase() === "super admin");
+  const isRegionalAdmin = userRoles?.some((r) => /admin/i.test(String(r)));
   const canManage = can("REGIONAL_EXTERNAL_STRUCTURE:MANAGE") || !!isSuperAdmin;
   const canCreate = canManage || can("REGIONAL_EXTERNAL_STRUCTURE:CREATE");
   const canUpdate = canManage || can("REGIONAL_EXTERNAL_STRUCTURE:UPDATE");
   const canDelete = canManage || can("REGIONAL_EXTERNAL_STRUCTURE:DELETE");
+  const canConfigurePrefs = canManage || canUpdate || canCreate || !!isRegionalAdmin;
 
   const { data: unit } = useGetRegionByIdQuery(unitId, { skip: !unitId });
   const { data: tree, isLoading } = useGetExternalStructureQuery(unitId, { skip: !unitId });
@@ -96,10 +98,13 @@ export default function ExternalStructureManagement() {
   const [extLabelDraft, setExtLabelDraft] = useState("");
   const [zoneLabelDraft, setZoneLabelDraft] = useState("");
   const [woredaLabelDraft, setWoredaLabelDraft] = useState("");
+  const [allowSubUnitsDraft, setAllowSubUnitsDraft] = useState(true);
 
   const prefs = unit?.structure_preferences || tree?.structure_preferences || null;
   const labels = resolveStructureLabels(prefs);
-  const childLevel = unit?.child_unit_level || tree?.child_unit_level || null;
+  const rawChildLevel = unit?.child_unit_level || tree?.child_unit_level || null;
+  const childLevel =
+    rawChildLevel === "woreda" && !labels.allowSubUnits ? null : rawChildLevel;
   const childLabel = childLevel ? getUnitLevelLabel(childLevel, prefs) : "";
   const unitLabel = getUnitLevelLabel(unit?.unit_level || "region", prefs);
   const rows = useMemo(() => flatten(tree).filter((r) => r.region_id !== unitId), [tree, unitId]);
@@ -108,12 +113,16 @@ export default function ExternalStructureManagement() {
   if (!unitId || isLoading) return <Loading01 />;
 
   if (!childLevel) {
+    const isZoneDisabledByRegion =
+      (unit?.unit_level || "region") === "zone" && !labels.allowSubUnits;
     return (
       <Card>
         <CardHeader>
           <CardTitle>{labels.externalStructureLabel}</CardTitle>
           <CardDescription>
-            {pluralizeUnitLabel(labels.woredaLabel)} are the lowest level and cannot have an external structure.
+            {isZoneDisabledByRegion
+              ? `Sub-units (${pluralizeUnitLabel(labels.woredaLabel)}) under ${pluralizeUnitLabel(labels.zoneLabel)} are not enabled by the parent region configuration.`
+              : `${pluralizeUnitLabel(labels.woredaLabel)} are the lowest level and cannot have an external structure.`}
           </CardDescription>
         </CardHeader>
       </Card>
@@ -124,6 +133,7 @@ export default function ExternalStructureManagement() {
     setExtLabelDraft(prefs?.external_structure_label && prefs.external_structure_label !== "External Structure" ? prefs.external_structure_label : "");
     setZoneLabelDraft(prefs?.zone_label && prefs.zone_label !== "Zone" ? prefs.zone_label : "");
     setWoredaLabelDraft(prefs?.woreda_label && prefs.woreda_label !== "Woreda" ? prefs.woreda_label : "");
+    setAllowSubUnitsDraft(prefs?.allow_sub_units !== false);
     setPrefsOpen(true);
   };
 
@@ -132,11 +142,12 @@ export default function ExternalStructureManagement() {
       await updatePrefs({
         regionId: unitId,
         data: resetToDefaults
-          ? { external_structure_label: null, zone_label: null, woreda_label: null }
+          ? { external_structure_label: null, zone_label: null, woreda_label: null, allow_sub_units: true }
           : {
               external_structure_label: extLabelDraft.trim() || null,
               zone_label: zoneLabelDraft.trim() || null,
               woreda_label: woredaLabelDraft.trim() || null,
+              allow_sub_units: allowSubUnitsDraft,
             },
       }).unwrap();
       actionFeedback.success(resetToDefaults ? "Reset to default naming." : "Structure naming preferences saved.");
@@ -258,16 +269,16 @@ export default function ExternalStructureManagement() {
             <CardDescription>
               {unit?.name} {unitLabel} is the root. Add {pluralizeUnitLabel(childLabel).toLowerCase()} below it and create an
               administrator account for each; each {childLabel.toLowerCase()} then manages its own workspace.
-              {childLevel === "zone"
+              {childLevel === "zone" && labels.allowSubUnits
                 ? ` ${pluralizeUnitLabel(labels.zoneLabel)} add their own ${pluralizeUnitLabel(labels.woredaLabel).toLowerCase()}.`
                 : ""}{" "}
               Units below you are view only.
             </CardDescription>
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            {canManage && (unit?.unit_level || "region") === "region" && (
+            {canConfigurePrefs && (unit?.unit_level || "region") === "region" && (
               <Button size="sm" variant="outline" onClick={openPrefsModal}>
-                <Settings2 className="mr-1 h-4 w-4" /> Naming
+                <Settings2 className="mr-1 h-4 w-4" /> Structure &amp; Naming
               </Button>
             )}
             <div className="flex rounded-lg border border-border p-0.5">
@@ -543,6 +554,22 @@ export default function ExternalStructureManagement() {
                 value={woredaLabelDraft}
                 onChange={(e) => setWoredaLabelDraft(e.target.value)}
                 placeholder="e.g. Sub-City"
+                disabled={!allowSubUnitsDraft}
+              />
+            </div>
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/30 p-3">
+              <div className="space-y-0.5">
+                <Label className="text-xs font-semibold">
+                  Allow {zoneLabelDraft.trim() || labels.zoneLabel} Sub-Units (Level 3)
+                </Label>
+                <p className="text-[11px] text-muted-foreground">
+                  When enabled, each {(zoneLabelDraft.trim() || labels.zoneLabel).toLowerCase()} can create{" "}
+                  {pluralizeUnitLabel(woredaLabelDraft.trim() || labels.woredaLabel).toLowerCase()} under it.
+                </p>
+              </div>
+              <Switch
+                checked={allowSubUnitsDraft}
+                onCheckedChange={setAllowSubUnitsDraft}
               />
             </div>
           </div>

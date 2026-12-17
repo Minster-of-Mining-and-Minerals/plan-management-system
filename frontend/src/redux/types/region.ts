@@ -45,6 +45,7 @@ export interface StructurePreferences {
   region_label?: string | null;
   zone_label?: string | null;
   woreda_label?: string | null;
+  allow_sub_units?: boolean;
 }
 
 export interface Region {

@@ -39,6 +39,62 @@ const {
 
 const BUILT_IN_CATEGORIES = [];
 
+const EC_MONTH_PREFIXES = [
+  "hamle",
+  "nehase",
+  "meskerem",
+  "tikimt",
+  "hidar",
+  "tahsas",
+  "tir",
+  "yakatit",
+  "magabit",
+  "miyazia",
+  "ginbot",
+  "sene",
+];
+const EC_MONTH_ALT = {
+  yekatit: 8,
+  megabit: 9,
+  miyazya: 10,
+  nehassie: 2,
+  pagume: 2,
+};
+const EC_FISCAL_GREG_MONTHS = [
+  "july",
+  "august",
+  "september",
+  "october",
+  "november",
+  "december",
+  "january",
+  "february",
+  "march",
+  "april",
+  "may",
+  "june",
+];
+
+function getCanonicalPeriodSlot(key) {
+  const clean = String(key || "").trim().toLowerCase();
+  if (!clean) return "";
+  const mMatch = clean.match(/^(?:month|division)\s*(\d+)$/i) || clean.match(/^(\d+)$/);
+  if (mMatch) return `m_${parseInt(mMatch[1], 10)}`;
+  const qMatch = clean.match(/^(?:q|quarter\s*)([1-4])$/i);
+  if (qMatch) return `q_${qMatch[1]}`;
+  const sMatch = clean.match(/^(?:s|semester\s*|semi[-_\s]?annual\s*)([1-2])$/i);
+  if (sMatch) return `s_${sMatch[1]}`;
+  for (let i = 0; i < EC_MONTH_PREFIXES.length; i++) {
+    if (clean.startsWith(EC_MONTH_PREFIXES[i])) return `m_${i + 1}`;
+  }
+  for (const [alt, idx] of Object.entries(EC_MONTH_ALT)) {
+    if (clean.startsWith(alt)) return `m_${idx}`;
+  }
+  const gregIdx = EC_FISCAL_GREG_MONTHS.indexOf(clean);
+  if (gregIdx !== -1) return `m_${gregIdx + 1}`;
+  return clean;
+}
+
 /**
  * Resolve configured target for a NationalReportingAssignment, optionally scoped to a periodLabel.
  * Avoids double-counting aliased keys in period_targets (Division X, Month X, X, EC Month).
@@ -63,6 +119,15 @@ function resolveAssignmentTarget(assignment, periodLabel = null) {
         return Number(val);
       }
     }
+    // Canonical slot match (e.g. "Hamle (2018)" matching "Month 1" or "Division 1")
+    const targetSlot = getCanonicalPeriodSlot(periodLabel);
+    if (targetSlot) {
+      for (const [key, val] of Object.entries(periodTargets)) {
+        if (getCanonicalPeriodSlot(key) === targetSlot && val != null && !isNaN(Number(val))) {
+          return Number(val);
+        }
+      }
+    }
     return null;
   }
 
@@ -71,27 +136,21 @@ function resolveAssignmentTarget(assignment, periodLabel = null) {
     return Number(assignment.annual_target);
   }
 
-  // Fallback: sum canonical "Division X" keys (or numeric / month keys) if present without double-counting
-  const divisionKeys = Object.keys(periodTargets).filter((k) => /^division\s+\d+$/i.test(k.trim()));
-  const numericKeys = Object.keys(periodTargets).filter((k) => /^\d+$/.test(k.trim()));
-  const keysToSum =
-    divisionKeys.length > 0
-      ? divisionKeys
-      : numericKeys.length > 0
-        ? numericKeys
-        : Object.keys(periodTargets).filter((k) => !/\(.+\)/.test(k));
-
-  if (keysToSum.length > 0) {
-    let sum = 0;
-    let hasAny = false;
-    for (const k of keysToSum) {
-      const v = Number(periodTargets[k]);
-      if (!isNaN(v)) {
-        sum += v;
-        hasAny = true;
-      }
+  // Fallback: deduplicate by canonical slot so aliased keys are never double-counted
+  const slotValues = new Map();
+  for (const [key, rawVal] of Object.entries(periodTargets)) {
+    const v = Number(rawVal);
+    if (rawVal === null || rawVal === undefined || rawVal === "" || isNaN(v)) continue;
+    const slot = getCanonicalPeriodSlot(key);
+    if (!slotValues.has(slot) || /\(.+\)/.test(key)) {
+      slotValues.set(slot, v);
     }
-    return hasAny ? Math.round(sum * 10000) / 10000 : null;
+  }
+
+  if (slotValues.size > 0) {
+    let sum = 0;
+    for (const v of slotValues.values()) sum += v;
+    return Math.round(sum * 10000) / 10000;
   }
 
   return null;

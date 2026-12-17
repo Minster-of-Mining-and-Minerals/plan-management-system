@@ -5,6 +5,7 @@ export interface ResolvedStructureLabels {
   regionLabel: string;
   zoneLabel: string;
   woredaLabel: string;
+  allowSubUnits: boolean;
 }
 
 export function resolveStructureLabels(
@@ -19,6 +20,7 @@ export function resolveStructureLabels(
     regionLabel: "Region",
     zoneLabel: clean(prefs?.zone_label, "Zone"),
     woredaLabel: clean(prefs?.woreda_label, "Woreda"),
+    allowSubUnits: prefs?.allow_sub_units !== false,
   };
 }
 

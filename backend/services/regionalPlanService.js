@@ -4422,6 +4422,36 @@ async function updateRegionalAnnualTarget(nodeId, regionId, annualTarget, userId
         throw err;
       }
 
+async function recalculateRegionalAncestorTargetSum(versionId, startParentId, field, transaction) {
+  let currentParentId = startParentId;
+  while (currentParentId) {
+    const parent = await RegionalPlanNode.findByPk(currentParentId, { transaction });
+    if (!parent || parent.regional_plan_version_id !== versionId) break;
+    const children = await RegionalPlanNode.findAll({
+      where: { regional_plan_version_id: versionId, parent_id: parent.regional_plan_node_id, is_active: true },
+      transaction,
+    });
+    if (children.length === 0) break;
+    let sum = 0;
+    let hasAny = false;
+    for (const c of children) {
+      if (c[field] !== null && c[field] !== undefined) {
+        sum += Number(c[field]) || 0;
+        hasAny = true;
+      }
+    }
+    const nextVal = hasAny ? Math.round(sum * 100) / 100 : null;
+    await parent.update({ [field]: nextVal }, { transaction });
+    if (field === "annual_target") {
+      await RegionalPlanNode.update(
+        { annual_target: nextVal },
+        { where: { source_regional_plan_node_id: parent.regional_plan_node_id }, transaction }
+      );
+    }
+    currentParentId = parent.parent_id;
+  }
+}
+
       await node.update({ annual_target: val }, { transaction: t });
 
       // Propagate to derived period nodes if periods already exist
@@ -4436,6 +4466,8 @@ async function updateRegionalAnnualTarget(nodeId, regionId, annualTarget, userId
         { where: { source_regional_plan_node_id: node.regional_plan_node_id }, transaction: t }
       );
     }
+
+    await recalculateRegionalAncestorTargetSum(node.regional_plan_version_id, node.parent_id, "annual_target", t);
 
     await t.commit();
     return node;
@@ -4736,6 +4768,7 @@ async function distributeSingleRegionalAnnualPeriodTargets(annual, regionId) {
   const periodCount = periods.length;
   const annualNodes = await RegionalPlanNode.findAll({
     where: { regional_plan_version_id: annualVersionId, is_active: true },
+    order: [["level", "DESC"]],
   });
 
   const rule = annual.planRule || (await RegionalPlanRule.findByPk(annual.regional_plan_rule_id));
@@ -4743,35 +4776,73 @@ async function distributeSingleRegionalAnnualPeriodTargets(annual, regionId) {
   const t = await sequelize.transaction();
   try {
     let weightedCount = 0;
+    const allocationMap = new Map();
+
+    // 1. First pass: allocate leaf nodes
     for (const aNode of annualNodes) {
       if (rule && !stepRequiresWeight(rule, aNode.level)) continue;
-      // Nodes without an annual target are skipped; period readiness reports missing leaf targets.
+      const weightedChildren = annualNodes.filter(
+        (candidate) =>
+          candidate.parent_id === aNode.regional_plan_node_id &&
+          candidate.is_active !== false &&
+          (!rule || stepRequiresWeight(rule, candidate.level))
+      );
+      if (weightedChildren.length > 0) continue;
+
       const annualTarget = Number(aNode.annual_target) || 0;
       if (annualTarget <= 0) continue;
       weightedCount++;
+      allocationMap.set(aNode.regional_plan_node_id, splitTargetEqually(annualTarget, periodCount));
+    }
 
-      const periodTargets = splitTargetEqually(annualTarget, periodCount);
+    // 2. Second pass: roll up parent nodes bottom-up
+    for (const aNode of annualNodes) {
+      if (rule && !stepRequiresWeight(rule, aNode.level)) continue;
+      if (allocationMap.has(aNode.regional_plan_node_id)) continue;
+      const weightedChildren = annualNodes.filter(
+        (candidate) =>
+          candidate.parent_id === aNode.regional_plan_node_id &&
+          candidate.is_active !== false &&
+          (!rule || stepRequiresWeight(rule, candidate.level))
+      );
+      if (weightedChildren.length === 0) continue;
+
+      weightedCount++;
+      const periodTargets = [];
       for (let i = 0; i < periodCount; i++) {
-        const period = periods[i];
-        const periodTarget = periodTargets[i];
-        await RegionalPlanNode.update(
-          { period_target: periodTarget },
-          {
-            where: {
-              regional_plan_version_id: period.regional_plan_version_id,
-              source_regional_plan_node_id: aNode.regional_plan_node_id,
-              is_active: true,
-            },
-            transaction: t,
-          }
-        );
+        let sumChild = 0;
+        for (const child of weightedChildren) {
+          const childTargets = allocationMap.get(child.regional_plan_node_id) || [];
+          sumChild += childTargets[i] || 0;
+        }
+        periodTargets.push(Math.round(sumChild * 100) / 100);
       }
+      allocationMap.set(aNode.regional_plan_node_id, periodTargets);
     }
 
     if (weightedCount === 0) {
       const err = new Error("No KPI or weighted nodes found in plan hierarchy to distribute period targets.");
       err.status = 400;
       throw err;
+    }
+
+    // 3. Persist allocations
+    for (const [aNodeId, periodTargets] of allocationMap.entries()) {
+      for (let i = 0; i < periodCount; i++) {
+        const period = periods[i];
+        const periodTarget = periodTargets[i] || 0;
+        await RegionalPlanNode.update(
+          { period_target: periodTarget },
+          {
+            where: {
+              regional_plan_version_id: period.regional_plan_version_id,
+              source_regional_plan_node_id: aNodeId,
+              is_active: true,
+            },
+            transaction: t,
+          }
+        );
+      }
     }
     await t.commit();
     return { success: true, count: annualNodes.length };
@@ -5186,11 +5257,27 @@ async function updateRegionalPeriodTarget(nodeId, regionId, periodTarget, userId
         throw err;
       }
 
-      // Check sum across sibling periods
-      const siblingNodes = await RegionalPlanNode.findAll({
-        where: { source_regional_plan_node_id: node.source_regional_plan_node_id },
+      // Check sum across canonical sibling periods under this annual version
+      const periodVersions = await RegionalPlanVersion.findAll({
+        where: {
+          parent_plan_version_id: version.parent_plan_version_id,
+          version_kind: "execution_period",
+          region_id: regionId,
+        },
+        attributes: ["regional_plan_version_id"],
         transaction: t,
       });
+      const periodVersionIds = periodVersions.map((p) => p.regional_plan_version_id);
+
+      const siblingNodes = periodVersionIds.length > 0
+        ? await RegionalPlanNode.findAll({
+            where: {
+              source_regional_plan_node_id: node.source_regional_plan_node_id,
+              regional_plan_version_id: periodVersionIds,
+            },
+            transaction: t,
+          })
+        : [];
 
       let allocatedOther = 0;
       for (const sib of siblingNodes) {
@@ -5208,6 +5295,8 @@ async function updateRegionalPeriodTarget(nodeId, regionId, periodTarget, userId
     } else {
       await node.update({ period_target: null }, { transaction: t });
     }
+
+    await recalculateRegionalAncestorTargetSum(node.regional_plan_version_id, node.parent_id, "period_target", t);
 
     await t.commit();
     return node;

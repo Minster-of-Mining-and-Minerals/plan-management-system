@@ -18,8 +18,12 @@ function getDb() {
   return require("../models");
 }
 
-function childLevelOf(level) {
-  return CHILD_LEVEL[level || "region"] || null;
+function childLevelOf(level, prefs = null) {
+  const next = CHILD_LEVEL[level || "region"] || null;
+  if (next === "woreda" && prefs && prefs.allow_sub_units === false) {
+    return null;
+  }
+  return next;
 }
 
 function normalizeStructurePreferences(raw) {
@@ -33,6 +37,7 @@ function normalizeStructurePreferences(raw) {
     region_label: "Region",
     zone_label: clean(src.zone_label, "Zone"),
     woreda_label: clean(src.woreda_label, "Woreda"),
+    allow_sub_units: src.allow_sub_units !== false,
   };
 }
 
