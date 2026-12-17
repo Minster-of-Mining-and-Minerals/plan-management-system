@@ -2207,6 +2207,112 @@ class RegionalNationalReportingService {
       ],
     });
   }
+
+  /**
+   * Export regional national reporting KPIs & period breakdowns as an Excel (.xlsx) workbook.
+   */
+  async exportRegionalNationalReportingWorkbook(regionId, filters = {}) {
+    const XLSX = require("xlsx");
+    const region = await Region.findByPk(regionId, { attributes: ["region_id", "name", "code"] });
+    if (!region) {
+      const err = new Error("Region not found");
+      err.status = 404;
+      throw err;
+    }
+
+    const [assignments, categories] = await Promise.all([
+      this.listAssignedRequirementsForRegion(regionId, filters),
+      NationalReportingCustomCategory.findAll({ where: { owner_region_id: null } }),
+    ]);
+
+    const catLabelMap = new Map();
+    for (const c of categories) {
+      catLabelMap.set(c.code, c.label || c.code);
+    }
+
+    const summaryRows = [];
+    const periodRows = [];
+
+    for (const asgn of assignments) {
+      const req = asgn.requirement || {};
+      const catLabel = catLabelMap.get(req.category) || req.category || "Uncategorized";
+      const periods = Array.isArray(asgn.periods) ? asgn.periods : [];
+      const reportedPeriods = periods.filter(
+        (p) => p.reported_actual !== null && p.reported_actual !== undefined
+      );
+      const totalActual = reportedPeriods.reduce(
+        (acc, p) => acc + (Number(p.reported_actual) || 0),
+        0
+      );
+      const annualTarget = asgn.annual_target != null ? Number(asgn.annual_target) : null;
+      const achPct =
+        annualTarget && annualTarget > 0
+          ? Math.round((totalActual / annualTarget) * 1000) / 10
+          : null;
+
+      summaryRows.push({
+        Region: region.name,
+        Category: catLabel,
+        "KPI Code": req.code || "",
+        "KPI Title": req.title || "",
+        Unit: req.expected_unit || "",
+        Frequency: asgn.frequency_override || req.frequency || "monthly",
+        Calendar: asgn.effective_calendar_system || req.calendar_system || "EC",
+        Mandatory: asgn.is_mandatory ? "Yes" : "No",
+        "Annual Target": annualTarget !== null ? annualTarget : "",
+        "Periods Reported": `${reportedPeriods.length} / ${periods.length}`,
+        "Total Reported Actual": reportedPeriods.length > 0 ? totalActual : "",
+        "Achievement (%)": achPct !== null ? achPct : "",
+        "Assigned Department": asgn.regionalStructure?.name || "",
+        "Assigned User": asgn.delegatedUser?.full_name || "",
+      });
+
+      for (const p of periods) {
+        const target = p.period_target != null ? Number(p.period_target) : null;
+        const actual = p.reported_actual != null ? Number(p.reported_actual) : null;
+        const pAch =
+          target && target > 0 && actual !== null
+            ? Math.round((actual / target) * 1000) / 10
+            : null;
+        periodRows.push({
+          Region: region.name,
+          Category: catLabel,
+          "KPI Code": req.code || "",
+          "KPI Title": req.title || "",
+          Unit: req.expected_unit || "",
+          Period: p.period_label || "",
+          "Start Date": p.start_date || "",
+          "End Date": p.end_date || "",
+          "Period Target": target !== null ? target : "",
+          "Reported Actual": actual !== null ? actual : "",
+          "Achievement (%)": pAch !== null ? pAch : "",
+          Status: actual !== null ? "Reported" : p.is_locked ? "Locked" : "Open",
+          Narrative: p.narrative || "",
+        });
+      }
+    }
+
+    const wb = XLSX.utils.book_new();
+    const wsSummary = XLSX.utils.json_to_sheet(
+      summaryRows.length ? summaryRows : [{ Message: "No assigned KPIs found." }]
+    );
+    const wsPeriods = XLSX.utils.json_to_sheet(
+      periodRows.length ? periodRows : [{ Message: "No reporting periods found." }]
+    );
+    XLSX.utils.book_append_sheet(wb, wsSummary, "Summary & KPIs");
+    XLSX.utils.book_append_sheet(wb, wsPeriods, "Period Breakdown");
+
+    const buffer = XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
+    const safeRegion = String(region.code || region.name || "region")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
+    const today = new Date().toISOString().slice(0, 10);
+    return {
+      buffer,
+      filename: `national-reporting-${safeRegion}-${today}.xlsx`,
+    };
+  }
 }
 
 module.exports = new RegionalNationalReportingService();

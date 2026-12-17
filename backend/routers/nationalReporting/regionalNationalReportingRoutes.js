@@ -93,6 +93,16 @@ router.post(
   regionalNationalReportingController.delegateRegionalAssignment
 );
 
+// Export assigned KPIs & period reports as Excel (.xlsx)
+router.get(
+  "/:regionId/export",
+  checkAnyPermission([
+    ["regional_national_reporting", "export"],
+    ["regional_national_reporting", "manage"],
+  ]),
+  regionalNationalReportingController.exportRegionalNationalReporting
+);
+
 // Cascaded roll-up: results of the units below for KPIs linked to this assigned KPI (read only)
 router.get(
   "/:regionId/rollup/:requirementId",

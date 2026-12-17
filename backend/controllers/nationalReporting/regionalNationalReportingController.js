@@ -319,8 +319,32 @@ async function getRollup(req, res) {
   }
 }
 
+async function exportRegionalNationalReporting(req, res) {
+  try {
+    const regionId = resolveAndVerifyRegionId(req);
+    const { plan_id } = req.query;
+    const { buffer, filename } =
+      await regionalNationalReportingService.exportRegionalNationalReportingWorkbook(regionId, {
+        plan_id,
+      });
+    res.setHeader(
+      "Content-Type",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    );
+    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    return res.status(200).send(buffer);
+  } catch (error) {
+    console.error("Error exporting regional national reporting:", error);
+    return res.status(error.status || 500).json({
+      success: false,
+      message: error.message || "Failed to export national reporting.",
+    });
+  }
+}
+
 module.exports = {
   getRollup,
+  exportRegionalNationalReporting,
   listNationalPlans,
   listAssignedRequirements,
   getRegionalDashboardSummary,
