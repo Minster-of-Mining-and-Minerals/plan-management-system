@@ -3,6 +3,7 @@
 const nationalReportingService = require("../../services/nationalReportingService");
 const regionalNationalReportingService = require("../../services/regionalNationalReportingService");
 const { getSupportedUnitsCatalog } = require("../../utils/nationalUnitCompatibilityUtils");
+const { recordSystemAuditLog, AUDIT_MODULES, getClientIp } = require("../../services/auditLogService");
 
 async function createRequirement(req, res) {
   try {
@@ -418,6 +419,24 @@ async function togglePeriodLockOverride(req, res) {
       { periodLabel, isUnlocked, reason, unlockedUntil },
       req.user?.user_id
     );
+    // Administration log: every reporting-window open / lock is recorded
+    try {
+      const opened = Boolean(updatedAssignment?.override?.is_unlocked);
+      await recordSystemAuditLog({
+        module: AUDIT_MODULES.NATIONAL_REPORTING,
+        action: opened ? "open_period_window" : "lock_period_window",
+        entityId: assignmentId,
+        entityLabel: `KPI assignment ${assignmentId}`,
+        summary: `${opened ? "Opened" : "Locked"} KPI reporting window ${periodLabel}${
+          opened && updatedAssignment?.override?.unlocked_until ? ` until ${updatedAssignment.override.unlocked_until}` : ""
+        }`,
+        newValues: { period_label: periodLabel, ...updatedAssignment?.override },
+        changedBy: req.user?.user_id,
+        ipAddress: getClientIp(req),
+      });
+    } catch (logErr) {
+      console.warn("Could not record KPI window audit log:", logErr.message);
+    }
     return res.status(200).json({
       success: true,
       message: `Period ${periodLabel} lock override updated successfully.`,

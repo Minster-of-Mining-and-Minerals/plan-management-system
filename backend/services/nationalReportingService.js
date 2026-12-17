@@ -1234,6 +1234,68 @@ class NationalReportingService {
   }
 
   /**
+   * Open the reporting window of every KPI assignment (all regions) for the periods
+   * that fall inside [fromDate, toDate], until `unlockedUntil`. Uses the same period
+   * generation and override format as the single "open on demand" action.
+   */
+  async bulkOpenPeriodWindows({ fromDate, toDate, unlockedUntil, reason }, userId, transaction = null) {
+    const configByFreq = {};
+    if (NationalReportingPeriodConfig) {
+      const configs = await NationalReportingPeriodConfig.findAll({ skipOwnerScope: true });
+      for (const c of configs) {
+        if (!c.owner_region_id) configByFreq[String(c.frequency).toLowerCase()] = c.toJSON();
+      }
+    }
+    const assignments = await NationalReportingAssignment.findAll({
+      include: [{ model: NationalReportingRequirement, as: "requirement" }],
+      skipOwnerScope: true,
+      transaction,
+    });
+
+    const now = new Date().toISOString();
+    const summary = { assignments: 0, periods: 0, replaced_overrides: 0, by_frequency: {}, period_labels: new Set() };
+    for (const assignment of assignments) {
+      const req = assignment.requirement || {};
+      const frequency = assignment.frequency_override || req.frequency || "monthly";
+      const freqKey = String(frequency).toLowerCase().replace(/[\s\-]/g, "_");
+      const calendar = normalizeCalendarSystem(
+        assignment.calendar_system_override || req.calendar_system || configByFreq[freqKey]?.calendar_system || "GC"
+      );
+      const startDate = assignment.effective_start_date || req.effective_start_date || "2026-07-08";
+      const endDate = assignment.effective_end_date || req.effective_end_date || calculateAnnualEndDate(startDate, calendar);
+      const periods = generateReportingPeriods(startDate, endDate, frequency, calendar).filter(
+        (p) => p.start_date >= fromDate && p.end_date <= toDate
+      );
+      if (!periods.length) continue;
+
+      const overrides = { ...(assignment.lock_overrides || {}) };
+      for (const p of periods) {
+        const keys = [p.period_label, String(p.period_label).toUpperCase()];
+        if (p.division_label) keys.push(p.division_label);
+        if (keys.some((k) => overrides[k])) summary.replaced_overrides += 1;
+        const entry = {
+          is_unlocked: true,
+          unlocked_by: userId,
+          unlocked_at: now,
+          unlocked_until: unlockedUntil,
+          reason,
+        };
+        for (const k of keys) overrides[k] = entry;
+        summary.periods += 1;
+        summary.period_labels.add(p.period_label);
+      }
+      assignment.lock_overrides = overrides;
+      assignment.changed("lock_overrides", true);
+      await assignment.save({ skipOwnerScope: true, transaction });
+      summary.assignments += 1;
+      summary.by_frequency[freqKey] = (summary.by_frequency[freqKey] || 0) + 1;
+    }
+    summary.total_assignments = assignments.length;
+    summary.period_labels = [...summary.period_labels];
+    return summary;
+  }
+
+  /**
    * List assignments with filtering and generated recurring periods
    */
   async listAssignments(filters = {}) {
@@ -2045,6 +2107,7 @@ class NationalReportingService {
 
     const merged = [...BUILT_IN_CATEGORIES.map((c) => ({ ...c, is_custom: false }))];
     const existingCodes = new Set(merged.map((c) => c.code.toLowerCase()));
+    const scopeOwner = getReportingScope()?.ownerId || null;
 
     for (const cat of customCategories) {
       const code = cat.code.toLowerCase();
@@ -2059,6 +2122,8 @@ class NationalReportingService {
           frequency_default: cat.frequency_default || "monthly",
           typical_units: Array.isArray(cat.typical_units) ? cat.typical_units : [],
           is_custom: true,
+          // Inherited from federal or a unit above: visible and usable, not editable here
+          is_inherited: Boolean(scopeOwner) && (cat.owner_region_id || null) !== scopeOwner,
           created_at: cat.created_at,
         });
         existingCodes.add(code);
@@ -2371,10 +2436,19 @@ class NationalReportingService {
     const cleanFreq = String(frequency).toLowerCase().replace(/[\s\-]/g, "_");
 
     let record = null;
+    let inherited = null;
+    const scopeOwner = getReportingScope()?.ownerId || null;
     if (NationalReportingPeriodConfig) {
+      // Only ever update the current owner's own row (federal or this unit)
       record = await NationalReportingPeriodConfig.findOne({
-        where: { frequency: cleanFreq },
+        where: { frequency: cleanFreq, owner_region_id: scopeOwner },
+        skipOwnerScope: true,
       });
+      if (!record && scopeOwner) {
+        // A unit overriding an inherited setting starts from the inherited values
+        const visible = await NationalReportingPeriodConfig.findAll({ where: { frequency: cleanFreq } });
+        inherited = visible[0] || null;
+      }
     }
 
     const titleMap = {
@@ -2399,16 +2473,22 @@ class NationalReportingService {
       await record.save();
       return record;
     } else if (NationalReportingPeriodConfig) {
+      const base = inherited ? inherited.get({ plain: true }) : {};
+      const baseDivisions = Array.isArray(divisions) ? divisions : Array.isArray(base.divisions) ? base.divisions : [];
       record = await NationalReportingPeriodConfig.create({
         frequency: cleanFreq,
-        display_title: titleMap[cleanFreq] || `${frequency} Reporting Divisions`,
-        division_count: Array.isArray(divisions) ? divisions.length : 0,
-        divisions: Array.isArray(divisions) ? divisions : [],
-        reporting_phase_open_days_before: openDaysBefore !== undefined ? openDaysBefore : 5,
-        reporting_phase_close_days_after: closeDaysAfter !== undefined ? closeDaysAfter : 5,
-        allow_grace_period: allowGracePeriod !== undefined ? allowGracePeriod : true,
-        phase_description: phaseDescription || null,
-        calendar_system: calendarSystem || "GC",
+        owner_region_id: scopeOwner,
+        display_title: base.display_title || titleMap[cleanFreq] || `${frequency} Reporting Divisions`,
+        division_count: baseDivisions.length,
+        divisions: baseDivisions,
+        reporting_phase_open_days_before:
+          openDaysBefore !== undefined ? openDaysBefore : base.reporting_phase_open_days_before ?? 5,
+        reporting_phase_close_days_after:
+          closeDaysAfter !== undefined ? closeDaysAfter : base.reporting_phase_close_days_after ?? 5,
+        allow_grace_period:
+          allowGracePeriod !== undefined ? allowGracePeriod : base.allow_grace_period ?? true,
+        phase_description: phaseDescription !== undefined ? phaseDescription : base.phase_description || null,
+        calendar_system: calendarSystem || base.calendar_system || "GC",
         updated_by: userId || null,
       });
       return record;

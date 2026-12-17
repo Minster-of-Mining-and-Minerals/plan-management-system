@@ -11,7 +11,7 @@
 const { buildNationalReportingRouter } = require("./nationalReportingRoutes");
 const { reportingScopeMiddleware } = require("../../utils/reportingScope");
 const { sendPermissionDenied } = require("../../utils/permissionDeniedUtils");
-const { getUnitInfo } = require("../../utils/unitHierarchy");
+const { getUnitInfo, getAncestors } = require("../../utils/unitHierarchy");
 const { isSuperAdminActor } = require("../../utils/structureScopeUtils");
 
 const READ_ACTIONS = new Set(["read_requirement", "read_dashboard", "read_published", "read_assignment"]);
@@ -106,10 +106,14 @@ const unitParam = (mode) => async (req, res, next) => {
 
 const scope = reportingScopeMiddleware(async (req) => {
   const ownerId = req.params.ownerRegionId;
+  const ancestors = await getAncestors(ownerId); // nearest parent first
   return {
     ownerId,
-    // Each region's categories, plans, KPIs, and configs are independent
-    categoryOwnerIds: [ownerId],
+    // Plans and KPIs are the unit's own. Categories, reporting-period settings and
+    // custom units are inherited: federal + the units above + this unit, where the
+    // unit's own setting overrides the inherited one (closest owner wins).
+    categoryOwnerIds: [null, ...ancestors.map((a) => a.region_id), ownerId],
+    inheritOwnerIds: [ownerId, ...ancestors.map((a) => a.region_id), null],
   };
 });
 

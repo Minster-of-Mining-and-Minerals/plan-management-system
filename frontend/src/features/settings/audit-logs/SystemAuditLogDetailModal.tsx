@@ -46,7 +46,7 @@ export function SystemAuditLogDetailModal({ log, open, onClose }: Props) {
         <div className="space-y-4">
           <div className="flex flex-wrap gap-2">
             <Badge variant="outline">{log.module_label ?? log.module}</Badge>
-            <Badge className="capitalize">{log.action}</Badge>
+            <Badge className="capitalize">{String(log.action).replace(/_/g, " ")}</Badge>
           </div>
 
           <div className="grid gap-3 text-sm sm:grid-cols-2">

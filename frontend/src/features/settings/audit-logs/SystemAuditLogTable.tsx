@@ -63,7 +63,7 @@ export default function SystemAuditLogTable() {
     {
       accessorKey: "action",
       header: "Action",
-      cell: ({ row }) => <Badge className="capitalize">{row.original.action}</Badge>,
+      cell: ({ row }) => <Badge className="capitalize">{String(row.original.action).replace(/_/g, " ")}</Badge>,
     },
     {
       accessorKey: "entity_label",

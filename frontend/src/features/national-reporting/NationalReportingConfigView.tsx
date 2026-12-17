@@ -71,7 +71,7 @@ export function NationalReportingConfigView() {
   // Inside a region / zone workspace each unit manages its own configuration independently
   const unitScope = isUnitReportingScope();
 
-  const [activeTab, setActiveTab] = useState<string>(unitScope ? "periods" : "categories");
+  const [activeTab, setActiveTab] = useState<string>("categories");
   const [categorySearch, setCategorySearch] = useState<string>("");
   const [isAddCategoryOpen, setIsAddCategoryOpen] = useState(false);
   const [newCategory, setNewCategory] = useState({
@@ -106,6 +106,7 @@ export function NationalReportingConfigView() {
           frequencyDefault: cat.frequency_default || cat.frequencyDefault || "monthly",
           typicalUnits: cat.typical_units || cat.typicalUnits || [],
           is_custom: false,
+          is_inherited: Boolean((cat as any).is_inherited),
         });
         seen.add(cat.code.toLowerCase());
       }
@@ -213,6 +214,11 @@ export function NationalReportingConfigView() {
                   <span className="font-mono text-[10px] text-slate-400 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.2 rounded">
                     {item.code}
                   </span>
+                  {item.is_inherited && (
+                    <Badge variant="outline" className="text-[9px] px-1.5 py-0 border-sky-300 text-sky-700 dark:text-sky-400">
+                      Inherited
+                    </Badge>
+                  )}
                   {item.is_custom && (
                     <Badge variant="outline" className="text-[9px] px-1.5 py-0 border-emerald-300 text-emerald-700 dark:text-emerald-400">
                       Custom
@@ -294,6 +300,9 @@ export function NationalReportingConfigView() {
         cell: ({ row }) => {
           const item = row.original;
           const assignedCount = categoryStats[item.code] || 0;
+          if (item.is_inherited) {
+            return <div className="text-right text-[10px] text-muted-foreground">Set above</div>;
+          }
           const canDelete = assignedCount === 0;
 
           return (
@@ -347,12 +356,10 @@ export function NationalReportingConfigView() {
       {/* Configuration Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
         <TabsList>
-          {!unitScope && (
-            <TabsTrigger value="categories">
-              <Layers className="h-4 w-4" />
-              KPI Category
-            </TabsTrigger>
-          )}
+          <TabsTrigger value="categories">
+            <Layers className="h-4 w-4" />
+            KPI Category
+          </TabsTrigger>
 
           <TabsTrigger value="periods">
             <CalendarRange className="h-4 w-4" />

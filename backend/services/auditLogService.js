@@ -14,6 +14,7 @@ const AUDIT_MODULES = {
   NOTIFICATIONS: "notifications",
   NOTES: "notes",
   COMPANY_SUPPORT: "company_support",
+  NATIONAL_REPORTING: "national_reporting",
 };
 
 const MODULE_LABELS = {
@@ -28,6 +29,7 @@ const MODULE_LABELS = {
   notifications: "Notifications",
   notes: "Notes",
   company_support: "Company Support",
+  national_reporting: "National Reporting (KPI)",
 };
 
 function getClientIp(req) {

@@ -16,7 +16,9 @@ export type SystemAuditLogModule =
   | "permission_groups"
   | "performance_color_thresholds"
   | "notifications"
-  | "notes";
+  | "notes"
+  | "company_support"
+  | "national_reporting";
 
 export const SYSTEM_AUDIT_MODULE_OPTIONS: {
   value: SystemAuditLogModule;
@@ -32,6 +34,8 @@ export const SYSTEM_AUDIT_MODULE_OPTIONS: {
   { value: "performance_color_thresholds", label: "Performance Colors" },
   { value: "notifications", label: "Notifications" },
   { value: "notes", label: "Notes" },
+  { value: "company_support", label: "Company Support" },
+  { value: "national_reporting", label: "National Reporting (KPI)" },
 ];
 
 export const SYSTEM_AUDIT_ACTION_OPTIONS: {
