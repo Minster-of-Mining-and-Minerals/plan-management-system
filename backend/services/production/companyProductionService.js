@@ -32,6 +32,8 @@ const {
   classifyReportingPeriod,
   buildTargetAlignedReportingHierarchy,
   buildDailyReportingMatrix,
+  resolveReportingPeriodForDate,
+  attachPeriodOpenings,
   getBusinessToday,
 } = require("./productionPeriodAccessService");
 
@@ -800,12 +802,24 @@ async function submitReport(data, userId, companyScope = null) {
 
   // 4. Centralized Period Access and Frequency-Aware Period Window Enforcement
 
-  // Look up target period allocation if specified or match by date
-  let linkedTargetPeriod = null;
-  if (data.target_period_id) {
-    linkedTargetPeriod = await CompanyProductionTarget.findByPk(data.target_period_id);
+  const todayStr = getBusinessToday();
+
+  // The reporting period is always derived from the assignment schedule and its
+  // reporting frequency (same calendar periods the reporting screen shows), never
+  // from target allocation dates.
+  const reportingPeriod = resolveReportingPeriodForDate(assignment, report_date, todayStr);
+  if (!reportingPeriod) {
+    const err = new Error(
+      `Report date ${report_date} is outside the assignment schedule (${assignment.effective_from} ~ ${assignment.effective_to || "open"}).`
+    );
+    err.status = 400;
+    throw err;
   }
-  if (!linkedTargetPeriod && approvedTarget) {
+  await attachPeriodOpenings(assignment, todayStr);
+
+  // Link the report to the approved target allocation covering the report date
+  let linkedTargetPeriod = null;
+  if (approvedTarget) {
     linkedTargetPeriod = await CompanyProductionTarget.findOne({
       where: {
         assignment_id: assignment.assignment_id,
@@ -817,14 +831,13 @@ async function submitReport(data, userId, companyScope = null) {
     });
   }
 
-  const todayStr = getBusinessToday();
   const allowanceWindow = calculateAllowanceWindow(assignment, todayStr);
   const licenseRecord = assignment.license_id ? await CompanyLicense.findByPk(assignment.license_id) : null;
   const periodClassification = classifyReportingPeriod({
     frequencyCode: freqCode,
     dateStr: report_date,
-    periodStartDate: linkedTargetPeriod?.period_start_date || null,
-    periodEndDate: linkedTargetPeriod?.period_end_date || null,
+    periodStartDate: reportingPeriod.start,
+    periodEndDate: reportingPeriod.end,
     todayStr,
     allowanceWindow,
     license: licenseRecord,
@@ -845,6 +858,12 @@ async function submitReport(data, userId, companyScope = null) {
   // Resolve period label and deterministic period key based on frequency
   let resolvedPeriodLabel = period_label ? String(period_label).trim() : null;
   let resolvedPeriodKey = data.reporting_period_key ? String(data.reporting_period_key).trim() : null;
+
+  if (freqCode !== "daily") {
+    // One report per reporting period: key and label come from the resolved period.
+    if (!resolvedPeriodLabel) resolvedPeriodLabel = reportingPeriod.label;
+    if (!resolvedPeriodKey) resolvedPeriodKey = `${freqCode}:${reportingPeriod.start}`;
+  }
 
   if (freqCode === "monthly") {
     const mKey = report_date.slice(0, 7);
@@ -877,11 +896,18 @@ async function submitReport(data, userId, companyScope = null) {
       [Op.or]: [
         { report_date },
         { reporting_period_key: resolvedPeriodKey },
+        // any report already dated inside the same reporting period
+        { report_date: { [Op.between]: [reportingPeriod.start, reportingPeriod.end] } },
       ],
-      status: { [Op.ne]: "rejected" },
+      status: { [Op.notIn]: ["rejected", "superseded"] },
     },
     order: [["version_number", "DESC"]],
   });
+
+  // Revisions keep the key of the report they revise (older reports may use an older key format)
+  if (existingReport && existingReport.reporting_period_key) {
+    resolvedPeriodKey = existingReport.reporting_period_key;
+  }
 
   let versionNumber = 1;
   let parentReportId = null;

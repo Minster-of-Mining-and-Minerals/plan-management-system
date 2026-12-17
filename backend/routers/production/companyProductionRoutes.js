@@ -102,6 +102,34 @@ router.get("/assignments/:id/reporting-hierarchy", targetProposalAccess, company
 router.get("/assignments/:id/daily-matrix", targetProposalAccess, companyProductionController.getDailyReportingMatrixHandler);
 router.put("/assignments/:id", assignmentManageAccess, companyProductionController.updateAssignmentHandler);
 
+// Back reporting on demand: open a closed past period until a given date
+const periodOpeningService = require("../../services/production/periodOpeningService");
+const scopeOf = (req) => (req.user && req.user.company_id ? req.user.company_id : null);
+const sendResult = (fn, status = 200) => async (req, res, next) => {
+  try {
+    const data = await fn(req);
+    return res.status(status).json({ success: true, data });
+  } catch (error) {
+    if (error.status) return res.status(error.status).json({ success: false, message: error.message });
+    next(error);
+  }
+};
+router.get(
+  "/assignments/:id/period-openings",
+  assignmentReadAccess,
+  sendResult((req) => periodOpeningService.listOpenings(req.params.id, scopeOf(req)))
+);
+router.post(
+  "/assignments/:id/period-openings",
+  assignmentManageAccess,
+  sendResult((req) => periodOpeningService.openPeriod(req.params.id, req.body, req.user, scopeOf(req)), 201)
+);
+router.delete(
+  "/assignments/:id/period-openings/:openingId",
+  assignmentManageAccess,
+  sendResult((req) => periodOpeningService.closeOpening(req.params.id, req.params.openingId, req.user, scopeOf(req)))
+);
+
 router.post("/assignments/:id/targets", targetManageAccess, companyProductionController.saveTargetHierarchyHandler);
 router.get("/assignments/:id/targets", targetReadAccess, companyProductionController.getTargetsByAssignmentHandler);
 

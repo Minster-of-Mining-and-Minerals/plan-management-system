@@ -44,6 +44,8 @@ import type { CompanyProductionAssignment, ProductionReportingFrequency } from "
 import { useAuth } from "@/hooks/use-auth";
 import { toast } from "sonner";
 import Loading01 from "@/features/template/component/Loading/Loading01";
+import { BackReportingTab } from "./BackReportingTab";
+import { History } from "lucide-react";
 
 export function CompanyProductionConfigView() {
   const params = useParams<{ id: string }>();
@@ -191,6 +193,10 @@ export function CompanyProductionConfigView() {
             <TabsTrigger value="frequencies" className="gap-2 text-xs font-semibold">
               <Clock className="h-4 w-4" />
               <span>Global Frequency Defaults ({frequencies.length})</span>
+            </TabsTrigger>
+            <TabsTrigger value="back-reporting" className="gap-2 text-xs font-semibold">
+              <History className="h-4 w-4" />
+              <span>Back Reporting</span>
             </TabsTrigger>
           </TabsList>
         </div>
@@ -415,6 +421,9 @@ export function CompanyProductionConfigView() {
               </div>
             </CardContent>
           </Card>
+        </TabsContent>
+        <TabsContent value="back-reporting" className="space-y-4">
+          <BackReportingTab assignments={assignments} />
         </TabsContent>
       </Tabs>
 

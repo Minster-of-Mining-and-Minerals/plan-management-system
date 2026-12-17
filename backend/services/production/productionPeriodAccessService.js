@@ -255,6 +255,169 @@ function divideDateRange(startDateStr, endDateStr, count, prefix = "", periodTyp
 }
 
 /**
+ * Months covered by one period of a frequency / target depth.
+ */
+const PERIOD_MONTHS = { monthly: 1, quarterly: 3, semi_annual: 6, half_year: 6, annual: 12, yearly: 12 };
+const PERIOD_META = {
+  1: { prefix: "M", type: "month" },
+  3: { prefix: "Q", type: "quarter" },
+  6: { prefix: "H", type: "half_year" },
+  12: { prefix: "Y", type: "year" },
+};
+
+/** Date that is `months` calendar months after the anchor date (day clamped to month length). */
+function addMonthsAnchored(anchorStr, months) {
+  const [y, m, d] = anchorStr.split("-").map(Number);
+  const target = new Date(Date.UTC(y, m - 1 + months, 1));
+  const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  target.setUTCDate(Math.min(d, lastDay));
+  return target.toISOString().slice(0, 10);
+}
+
+/**
+ * Split [startStr, endStr] into real calendar periods of `monthsPerPeriod` months,
+ * anchored on the start date (e.g. Jul 8 -> Aug 7, Aug 8 -> Sep 7, ...).
+ * The last period is cut at endStr. This is the single source of period dates for
+ * targets, the reporting screen and report submission.
+ */
+function generateCalendarPeriods(startStr, endStr, monthsPerPeriod, prefix = null, periodType = null) {
+  const meta = PERIOD_META[monthsPerPeriod] || { prefix: "P", type: "period" };
+  const pfx = prefix === null ? meta.prefix : prefix;
+  const type = periodType || meta.type;
+  const periods = [];
+  for (let i = 0; i < 600; i++) {
+    const pStart = addMonthsAnchored(startStr, i * monthsPerPeriod);
+    if (pStart > endStr) break;
+    let pEnd = offsetDateStr(addMonthsAnchored(startStr, (i + 1) * monthsPerPeriod), -1);
+    if (pEnd > endStr) pEnd = endStr;
+    periods.push({
+      period_type: type,
+      period_code: `${pfx}${i + 1}`,
+      period_label: `${pfx}${i + 1} (${pStart} ~ ${pEnd})`,
+      period_start_date: pStart,
+      period_end_date: pEnd,
+    });
+  }
+  return periods;
+}
+
+/** Effective schedule range of an assignment (defaults to one year from its start). */
+function resolveAssignmentRange(assignment, todayStr) {
+  const currentYear = Number(String(todayStr || getBusinessToday()).slice(0, 4));
+  const effStart = assignment.effective_from || `${currentYear}-01-01`;
+  let effEnd = assignment.effective_to;
+  if (!effEnd) {
+    effEnd = assignment.effective_from
+      ? offsetDateStr(addMonthsAnchored(assignment.effective_from, 12), -1)
+      : `${currentYear}-12-31`;
+  }
+  return { effStart, effEnd };
+}
+
+/**
+ * The reporting period (per the assignment's reporting frequency) that contains dateStr.
+ * Daily frequency -> the day itself. Returns null when the date is outside the schedule.
+ */
+function resolveReportingPeriodForDate(assignment, dateStr, todayStr) {
+  const freq = String(assignment.reportingFrequency?.code || "daily").toLowerCase();
+  if (freq === "daily") {
+    return { start: dateStr, end: dateStr, label: dateStr, code: dateStr };
+  }
+  const months = PERIOD_MONTHS[freq] || 1;
+  const { effStart, effEnd } = resolveAssignmentRange(assignment, todayStr);
+  if (dateStr < effStart || dateStr > effEnd) return null;
+  const found = generateCalendarPeriods(effStart, effEnd, months).find(
+    (p) => p.period_start_date <= dateStr && dateStr <= p.period_end_date
+  );
+  return found
+    ? { start: found.period_start_date, end: found.period_end_date, label: found.period_label, code: found.period_code }
+    : null;
+}
+
+/** Days two ranges overlap (inclusive). */
+function overlapDays(aStart, aEnd, bStart, bEnd) {
+  const s = aStart > bStart ? aStart : bStart;
+  const e = aEnd < bEnd ? aEnd : bEnd;
+  return e < s ? 0 : dateDiffInDays(e, s) + 1;
+}
+
+/**
+ * Target quantity for a period, prorated by days from the approved target allocations
+ * (or from the root target when there are no allocations).
+ */
+function proratedTarget(periodStart, periodEnd, allocations, root) {
+  const sources = allocations && allocations.length ? allocations : root ? [root] : [];
+  let qty = 0;
+  let bestId = null;
+  let bestOverlap = 0;
+  for (const a of sources) {
+    const days = overlapDays(periodStart, periodEnd, a.period_start_date, a.period_end_date);
+    if (!days) continue;
+    const total = dateDiffInDays(a.period_end_date, a.period_start_date) + 1;
+    qty += (Number(a.target_quantity) || 0) * (days / Math.max(1, total));
+    if (days > bestOverlap) {
+      bestOverlap = days;
+      bestId = a.target_id;
+    }
+  }
+  return { quantity: Number(qty.toFixed(4)), targetId: bestId || (root ? root.target_id : null) };
+}
+
+/**
+ * Status of a grouping period (e.g. a quarter holding monthly reporting periods):
+ * open when any reporting period inside it is open, otherwise the next upcoming one,
+ * otherwise its own (past / submitted) status.
+ */
+function deriveParentClassification(children, fallback) {
+  const open = children.filter((c) => c.classification && c.classification.isAccessible);
+  if (open.length) {
+    const first = open[0];
+    return {
+      ...first.classification,
+      reason: `${open.map((c) => c.label).join(", ")} open for reporting. ${first.classification.reason || ""}`.trim(),
+    };
+  }
+  const upcoming = children.find((c) => c.classification && c.classification.status === PERIOD_STATUS.LOCKED_FUTURE);
+  if (upcoming && (!fallback || fallback.status === PERIOD_STATUS.LOCKED_FUTURE || fallback.status === PERIOD_STATUS.CURRENT)) {
+    return { ...upcoming.classification, reason: `Next: ${upcoming.label}. ${upcoming.classification.reason || ""}`.trim() };
+  }
+  return fallback;
+}
+
+/**
+ * Active back-reporting opening that covers [startDate, endDate], if any.
+ * Openings are attached to the assignment as `_periodOpenings` by the caller.
+ */
+function findPeriodOpening(assignment, startDate, endDate, todayStr) {
+  const openings = (assignment && assignment._periodOpenings) || [];
+  return (
+    openings.find(
+      (o) =>
+        !o.revoked_at &&
+        o.period_start_date <= startDate &&
+        endDate <= o.period_end_date &&
+        (!o.open_until || todayStr <= o.open_until)
+    ) || null
+  );
+}
+
+/** Load active back-reporting openings for an assignment and attach them to it. */
+async function attachPeriodOpenings(assignment, todayStr) {
+  const { ProductionPeriodOpening } = require("../../models");
+  if (!assignment || !ProductionPeriodOpening) return assignment;
+  const rows = await ProductionPeriodOpening.findAll({
+    where: {
+      assignment_id: assignment.assignment_id,
+      revoked_at: null,
+      [Op.or]: [{ open_until: null }, { open_until: { [Op.gte]: todayStr } }],
+    },
+    raw: true,
+  });
+  assignment._periodOpenings = rows;
+  return assignment;
+}
+
+/**
  * Calculate the rolling past-reporting allowance access window
  */
 function calculateAllowanceWindow(assignment, todayStr) {
@@ -444,6 +607,17 @@ function classifyReportingDate({
     }
   }
 
+  // Back-reporting opened on demand for this date
+  const dailyOpening = findPeriodOpening(assignment, dateStr, dateStr, todayStr);
+  if (dailyOpening) {
+    return {
+      status: PERIOD_STATUS.AVAILABLE_PAST,
+      isAccessible: true,
+      reason: `Opened for back reporting${dailyOpening.open_until ? ` until ${dailyOpening.open_until}` : ""}.`,
+      windowDetails: { phase: "opened_on_demand", openUntil: dailyOpening.open_until },
+    };
+  }
+
   // Past date check: locked
   return {
     status: PERIOD_STATUS.LOCKED_PAST,
@@ -560,7 +734,24 @@ function classifyPeriodRange({
     }
   }
 
-  // 5. Strictly lock past periods
+  // 5. Back-reporting opened on demand for this period
+  const opening = findPeriodOpening(assignment, startDate, endDate, todayStr);
+  if (opening && todayStr > endDate) {
+    return {
+      status: PERIOD_STATUS.AVAILABLE_PAST,
+      isAccessible: true,
+      reason: `Opened for back reporting${opening.open_until ? ` until ${opening.open_until}` : ""}.`,
+      windowDetails: {
+        openDate,
+        closeDate,
+        phase: "opened_on_demand",
+        openUntil: opening.open_until,
+        phaseConfig,
+      },
+    };
+  }
+
+  // 6. Strictly lock past periods
   return {
     status: PERIOD_STATUS.LOCKED_PAST,
     isAccessible: false,
@@ -748,6 +939,8 @@ async function buildTargetAlignedReportingHierarchy({ assignmentId, year = null,
     throw err;
   }
 
+  await attachPeriodOpenings(assignment, todayStr);
+
   const targetDepth = assignment.target_allocation_depth || "quarterly"; // 'annual', 'semi_annual', 'quarterly', 'monthly'
   const reportingFreq = assignment.reportingFrequency ? assignment.reportingFrequency.code : "daily"; // 'daily', 'monthly', 'quarterly', 'semi_annual', 'annual'
   const unitSymbol = assignment.defaultReportingUnit?.symbol || "units";
@@ -855,71 +1048,34 @@ async function buildTargetAlignedReportingHierarchy({ assignmentId, year = null,
     children: [],
   };
 
-  // Determine Primary Child Periods
-  let count = 4;
-  let prefix = "Q";
-  let periodType = "quarter";
-  if (targetDepth === "semi_annual") {
-    count = 2;
-    prefix = "H";
-    periodType = "half_year";
-  } else if (targetDepth === "monthly") {
-    count = 12;
-    prefix = "M";
-    periodType = "month";
-  } else if (targetDepth === "annual") {
-    count = 1;
-    prefix = "";
-    periodType = "year";
-  }
+  // Primary periods: real calendar periods (target depth, or the reporting frequency
+  // when it is coarser than the depth) anchored on the schedule start date.
+  const depthMonths = PERIOD_MONTHS[targetDepth] || 3;
+  const freqMonths = reportingFreq === "daily" ? 0 : PERIOD_MONTHS[reportingFreq] || 1;
+  const primaryMonths = Math.max(depthMonths, freqMonths);
+  const configuredIntervals = generateCalendarPeriods(effStart, effEnd, primaryMonths);
 
-  const configuredIntervals = divideDateRange(effStart, effEnd, count, prefix, periodType);
-
-  let primaryPeriods = [];
-  if (periodTargetAllocations.length > 0) {
-    const targetsAlignWithConfig = periodTargetAllocations[0].period_start_date === effStart;
-
-    if (targetsAlignWithConfig && periodTargetAllocations.length === count) {
-      primaryPeriods = periodTargetAllocations.map((t) => ({
-        id: t.target_id,
-        targetId: t.target_id,
-        periodCode: t.period_label,
-        label: t.period_label || `${t.period_start_date} ~ ${t.period_end_date}`,
-        startDate: t.period_start_date,
-        endDate: t.period_end_date,
-        targetQuantity: Number(t.target_quantity) || 0,
-        level: t.target_period_type || (targetDepth === "semi_annual" ? "half_year" : targetDepth === "monthly" ? "month" : "quarter"),
-      }));
-    } else {
-      // Re-align targets to the configured date intervals, mapping target quantities & IDs proportionally
-      primaryPeriods = configuredIntervals.map((inv, idx) => {
-        const matchingTarget = periodTargetAllocations[idx] || periodTargetAllocations.find((t) => t.period_label && t.period_label.startsWith(inv.period_code));
-        return {
-          id: matchingTarget ? matchingTarget.target_id : `period-${inv.period_start_date}-${inv.period_end_date}`,
-          targetId: matchingTarget ? matchingTarget.target_id : (approvedRootTarget ? approvedRootTarget.target_id : null),
-          periodCode: inv.period_code,
-          label: inv.period_label,
-          startDate: inv.period_start_date,
-          endDate: inv.period_end_date,
-          targetQuantity: matchingTarget ? Number(matchingTarget.target_quantity) || 0 : (annualTargetQuantity > 0 ? Number((annualTargetQuantity / count).toFixed(4)) : 0),
-          level: inv.period_type,
-        };
-      });
-    }
-  } else {
-    // Generate primary periods based on configured targetDepth across [effStart, effEnd]
-    const sliceTarget = annualTargetQuantity > 0 ? Number((annualTargetQuantity / count).toFixed(4)) : 0;
-    primaryPeriods = configuredIntervals.map((inv) => ({
+  // Same number of approved allocations as periods -> use them one-to-one (keeps the
+  // approved amounts); otherwise prorate the approved amounts by days.
+  const oneToOne = periodTargetAllocations.length === configuredIntervals.length;
+  const primaryPeriods = configuredIntervals.map((inv, idx) => {
+    const t = oneToOne
+      ? {
+          quantity: Number(periodTargetAllocations[idx].target_quantity) || 0,
+          targetId: periodTargetAllocations[idx].target_id,
+        }
+      : proratedTarget(inv.period_start_date, inv.period_end_date, periodTargetAllocations, approvedRootTarget);
+    return {
       id: `period-${inv.period_start_date}-${inv.period_end_date}`,
-      targetId: approvedRootTarget ? approvedRootTarget.target_id : null,
+      targetId: t.targetId,
       periodCode: inv.period_code,
       label: inv.period_label,
       startDate: inv.period_start_date,
       endDate: inv.period_end_date,
-      targetQuantity: sliceTarget,
+      targetQuantity: t.quantity,
       level: inv.period_type,
-    }));
-  }
+    };
+  });
 
   // Iterate over primary periods and build hierarchy nodes
   for (const p of primaryPeriods) {
@@ -946,11 +1102,9 @@ async function buildTargetAlignedReportingHierarchy({ assignmentId, year = null,
       frequency: assignment.reportingFrequency || null,
     });
 
-    const isDirectReportingLevel =
-      (targetDepth === "quarterly" && reportingFreq === "quarterly") ||
-      (targetDepth === "semi_annual" && (reportingFreq === "semi_annual" || reportingFreq === "quarterly")) ||
-      (targetDepth === "monthly" && reportingFreq === "monthly") ||
-      (targetDepth === "annual" && reportingFreq === "annual");
+    // Reports are submitted per reporting-frequency period. The primary period is the
+    // reporting level when it has the same length as the frequency period.
+    const isDirectReportingLevel = freqMonths > 0 && freqMonths === primaryMonths;
 
     const pActiveReport = periodReports
       .filter((r) => !r.parent_report_id && r.status !== "rejected" && r.status !== "superseded")
@@ -1017,15 +1171,22 @@ async function buildTargetAlignedReportingHierarchy({ assignmentId, year = null,
     };
 
     // Sub-period decomposition (e.g. daily matrix or monthly breakdown under quarter or half-year)
-    if (!isDirectReportingLevel && (reportingFreq === "daily" || reportingFreq === "monthly")) {
-      let subCount = 3;
-      if (p.level === "half_year") subCount = 6;
-      else if (p.level === "year") subCount = 12;
-
-      const subIntervals = divideDateRange(p.startDate, p.endDate, subCount, `${p.periodCode || ""}-M`, "month");
-      const subTargetQty = Number((p.targetQuantity / subCount).toFixed(4));
+    if (!isDirectReportingLevel) {
+      // Reporting-frequency periods inside this primary period (daily -> months holding the day matrix)
+      const subMonths = freqMonths || 1;
+      const subMeta = PERIOD_META[subMonths] || { prefix: "M", type: "month" };
+      const subIntervals = generateCalendarPeriods(
+        p.startDate,
+        p.endDate,
+        subMonths,
+        `${p.periodCode || ""}-${subMeta.prefix}`,
+        subMeta.type
+      );
 
       for (const sm of subIntervals) {
+        // A grouping period's target is shared equally by its reporting periods
+        const subTarget = { targetId: p.targetId };
+        const subTargetQty = Number((p.targetQuantity / subIntervals.length).toFixed(4));
         const smReports = reports.filter((r) => r.report_date >= sm.period_start_date && r.report_date <= sm.period_end_date);
         
         const effectiveSmReports = smReports.filter((r) => {
@@ -1066,7 +1227,7 @@ async function buildTargetAlignedReportingHierarchy({ assignmentId, year = null,
 
         pNode.children.push({
           id: `sub-${sm.period_start_date}-${sm.period_end_date}`,
-          level: "month",
+          level: sm.period_type,
           label: sm.period_label,
           monthKey: sm.period_start_date.slice(0, 7),
           startDate: sm.period_start_date,
@@ -1075,8 +1236,8 @@ async function buildTargetAlignedReportingHierarchy({ assignmentId, year = null,
           actualQuantity: Number(smActualQty.toFixed(4)),
           unitSymbol,
           classification: smClassification,
-          targetPeriodId: p.targetId,
-          isReportingLevel: reportingFreq === "monthly",
+          targetPeriodId: subTarget.targetId,
+          isReportingLevel: reportingFreq !== "daily",
           requiresDailyMatrix: reportingFreq === "daily",
           activeReport: smActiveReport
             ? {
@@ -1112,7 +1273,19 @@ async function buildTargetAlignedReportingHierarchy({ assignmentId, year = null,
       }
     }
 
+    if (!isDirectReportingLevel && pNode.children.length) {
+      pNode.classification = deriveParentClassification(pNode.children, pNode.classification);
+    }
+
     rootNode.children.push(pNode);
+  }
+
+  // The schedule node reflects its reporting periods too (open if any period is open)
+  if (rootNode.children.length) {
+    rootNode.classification = deriveParentClassification(
+      rootNode.children.flatMap((c) => (c.children && c.children.length ? c.children : [c])),
+      rootNode.classification
+    );
   }
 
   return {
@@ -1171,6 +1344,8 @@ async function buildDailyReportingMatrix({ assignmentId, monthStr, dateOverride 
     err.status = 404;
     throw err;
   }
+
+  await attachPeriodOpenings(assignment, todayStr);
 
   // Days in month
   const totalDaysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
@@ -1341,4 +1516,9 @@ module.exports = {
   getHalfYearDateRange,
   buildTargetAlignedReportingHierarchy,
   buildDailyReportingMatrix,
+  generateCalendarPeriods,
+  resolveAssignmentRange,
+  resolveReportingPeriodForDate,
+  attachPeriodOpenings,
+  PERIOD_MONTHS,
 };

@@ -682,6 +682,43 @@ export const productionApi = baseApi.injectEndpoints({
       ],
     }),
 
+    getPeriodOpenings: builder.query<PeriodOpening[], string>({
+      query: (assignmentId) => ({
+        url: `/production/company/assignments/${assignmentId}/period-openings`,
+        method: "GET",
+      }),
+      transformResponse: (response: { success: boolean; data: PeriodOpening[] }) => response.data,
+      providesTags: (result, error, assignmentId) => [
+        { type: "CompanyProductionAssignments", id: `OPENINGS_${assignmentId}` },
+      ],
+    }),
+
+    openReportingPeriod: builder.mutation<
+      PeriodOpening,
+      { assignmentId: string; period_start_date: string; period_end_date?: string; period_label?: string; open_until: string; reason: string }
+    >({
+      query: ({ assignmentId, ...body }) => ({
+        url: `/production/company/assignments/${assignmentId}/period-openings`,
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: (result, error, { assignmentId }) => [
+        { type: "CompanyProductionAssignments", id: `OPENINGS_${assignmentId}` },
+        { type: "CompanyProductionReports", id: `HIERARCHY_${assignmentId}` },
+      ],
+    }),
+
+    closeReportingPeriodOpening: builder.mutation<PeriodOpening, { assignmentId: string; openingId: string }>({
+      query: ({ assignmentId, openingId }) => ({
+        url: `/production/company/assignments/${assignmentId}/period-openings/${openingId}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: (result, error, { assignmentId }) => [
+        { type: "CompanyProductionAssignments", id: `OPENINGS_${assignmentId}` },
+        { type: "CompanyProductionReports", id: `HIERARCHY_${assignmentId}` },
+      ],
+    }),
+
     getDailyReportingMatrix: builder.query<
       DailyReportingMatrixResponse,
       { assignmentId: string; month: string }
@@ -710,7 +747,25 @@ export const productionApi = baseApi.injectEndpoints({
   }),
 });
 
+export interface PeriodOpening {
+  opening_id: string;
+  assignment_id: string;
+  period_start_date: string;
+  period_end_date: string;
+  period_label?: string | null;
+  open_until: string;
+  reason: string;
+  revoked_at?: string | null;
+  is_active?: boolean;
+  created_at?: string;
+  openedByUser?: { user_id: string; full_name: string; email: string } | null;
+  revokedByUser?: { user_id: string; full_name: string; email: string } | null;
+}
+
 export const {
+  useGetPeriodOpeningsQuery,
+  useOpenReportingPeriodMutation,
+  useCloseReportingPeriodOpeningMutation,
   useGetProductionItemsQuery,
   useGetProductionItemByIdQuery,
   useCreateProductionItemMutation,

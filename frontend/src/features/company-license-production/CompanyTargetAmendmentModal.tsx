@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo, useEffect } from "react";
+import { generateCalendarPeriods, MONTHS_BY_PREFIX } from "@/lib/productionPeriods";
 import {
   Factory,
   AlertCircle,
@@ -78,39 +79,20 @@ export function CompanyTargetAmendmentModal({
     periodType: "year" | "month" | "half_year" | "quarter" | "day",
     totalAnnual: number
   ): TargetPeriodNode[] {
-    const [sY, sM, sD] = startDateStr.split("-").map(Number);
-    const [eY, eM, eD] = endDateStr.split("-").map(Number);
-    const startUtc = Date.UTC(sY, sM - 1, sD);
-    const endUtc = Date.UTC(eY, eM - 1, eD);
-    const oneDay = 24 * 60 * 60 * 1000;
-    const totalDays = Math.max(1, Math.round((endUtc - startUtc) / oneDay) + 1);
-    const daysPerSlice = totalDays / count;
-    const perPeriodQty = totalAnnual > 0 ? Number((totalAnnual / count).toFixed(4)) : 0;
+    // Real calendar periods anchored on the schedule start (count is kept for callers only)
+    const monthsPerPeriod = MONTHS_BY_PREFIX[prefix] ?? 12;
+    const slices = generateCalendarPeriods(startDateStr, endDateStr, monthsPerPeriod, prefix);
+    const perPeriodQty = totalAnnual > 0 && slices.length ? Number((totalAnnual / slices.length).toFixed(4)) : 0;
+    void count;
 
-    const periods: TargetPeriodNode[] = [];
-    let currentStartDay = 0;
-    for (let i = 0; i < count; i++) {
-      const nextStartDay = i === count - 1 ? totalDays : Math.round((i + 1) * daysPerSlice);
-      const pStart = new Date(startUtc + currentStartDay * oneDay);
-      const pEnd = new Date(startUtc + (nextStartDay - 1) * oneDay);
-      currentStartDay = nextStartDay;
-
-      const pStartStr = pStart.toISOString().slice(0, 10);
-      const pEndStr = pEnd.toISOString().slice(0, 10);
-      const label =
-        count === 1
-          ? `Full Period (${pStartStr} ~ ${pEndStr})`
-          : `${prefix}${i + 1} (${pStartStr} ~ ${pEndStr})`;
-
-      periods.push({
-        target_period_type: periodType,
-        period_label: label,
-        period_start_date: pStartStr,
-        period_end_date: pEndStr,
-        target_quantity: perPeriodQty,
-        department_allocations: [],
-      });
-    }
+    const periods: TargetPeriodNode[] = slices.map((sl) => ({
+      target_period_type: periodType,
+      period_label: sl.label,
+      period_start_date: sl.start,
+      period_end_date: sl.end,
+      target_quantity: perPeriodQty,
+      department_allocations: [],
+    }));
     return periods;
   }
 
