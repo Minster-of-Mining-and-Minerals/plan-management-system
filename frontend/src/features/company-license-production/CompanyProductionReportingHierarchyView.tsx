@@ -19,9 +19,14 @@ import {
   Scale,
   Sparkles,
   Eye,
+  Paperclip,
   RefreshCw,
   FileText,
 } from "lucide-react";
+import {
+  AttachmentPreviewModal,
+  type PreviewableAttachment,
+} from "@/components/common/AttachmentPreviewModal";
 import { Card, CardHeader, CardTitle, CardContent, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -69,6 +74,7 @@ export function CompanyProductionReportingHierarchyView({
   const [activePath, setActivePath] = useState<ReportingHierarchyNode[]>([]);
   const [activeDailyMatrixMonth, setActiveDailyMatrixMonth] = useState<string | null>(null);
   const [previewNode, setPreviewNode] = useState<ReportingHierarchyNode | null>(null);
+  const [previewAttachment, setPreviewAttachment] = useState<PreviewableAttachment | null>(null);
 
   const { data: hierarchyBundle, isLoading, refetch } = useGetReportingHierarchyQuery({
     assignmentId,
@@ -384,23 +390,53 @@ export function CompanyProductionReportingHierarchyView({
                   )}
 
                   {node.hasReport && (
-                    <div className="text-[11px] flex items-center justify-between text-muted-foreground">
-                      <span className="flex items-center gap-1">
-                        {node.pendingRevision ? (
-                          <>
-                            <Clock className="h-3 w-3 text-amber-600" />
-                            <span>Rev v{node.pendingRevision.versionNumber} pending</span>
-                          </>
-                        ) : (
-                          <>
-                            <CheckCircle2 className="h-3 w-3 text-emerald-600" />
-                            <span>Reported (v{node.activeReport?.versionNumber || 1})</span>
-                          </>
-                        )}
-                      </span>
-                      <span className="font-mono font-semibold text-foreground">
-                        {(node.pendingRevision?.quantityReported ?? node.activeReport?.quantityReported ?? node.actualQuantity).toLocaleString()} {unitSymbol}
-                      </span>
+                    <div className="space-y-1.5">
+                      <div className="text-[11px] flex items-center justify-between text-muted-foreground">
+                        <span className="flex items-center gap-1">
+                          {node.pendingRevision ? (
+                            <>
+                              <Clock className="h-3 w-3 text-amber-600" />
+                              <span>Rev v{node.pendingRevision.versionNumber} pending</span>
+                            </>
+                          ) : (
+                            <>
+                              <CheckCircle2 className="h-3 w-3 text-emerald-600" />
+                              <span>Reported (v{node.activeReport?.versionNumber || 1})</span>
+                            </>
+                          )}
+                        </span>
+                        <span className="font-mono font-semibold text-foreground">
+                          {(node.pendingRevision?.quantityReported ?? node.activeReport?.quantityReported ?? node.actualQuantity).toLocaleString()} {unitSymbol}
+                        </span>
+                      </div>
+                      {(node.activeReport?.attachments?.length || 0) > 0 && (
+                        <div className="flex flex-wrap gap-1">
+                          {node.activeReport!.attachments!.map((att, idx) => (
+                            <Button
+                              key={`${node.id}-att-${idx}`}
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="h-6 px-2 text-[10px] gap-1"
+                              onClick={() =>
+                                setPreviewAttachment({
+                                  name: att.file_name || att.label || "Attachment",
+                                  url: att.file_path,
+                                  mimeType: att.mime_type,
+                                  label: att.label,
+                                  description: att.description,
+                                })
+                              }
+                            >
+                              <Paperclip className="h-2.5 w-2.5 text-primary" />
+                              <span className="max-w-[110px] truncate">
+                                {att.label || att.file_name || "Attachment"}
+                              </span>
+                              <Eye className="h-2.5 w-2.5 text-muted-foreground" />
+                            </Button>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   )}
                 </CardContent>
@@ -643,6 +679,14 @@ export function CompanyProductionReportingHierarchyView({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <AttachmentPreviewModal
+        open={!!previewAttachment}
+        onOpenChange={(open) => {
+          if (!open) setPreviewAttachment(null);
+        }}
+        file={previewAttachment}
+      />
     </div>
   );
 }

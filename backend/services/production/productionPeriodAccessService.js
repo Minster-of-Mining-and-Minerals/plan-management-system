@@ -1174,12 +1174,15 @@ async function buildTargetAlignedReportingHierarchy({ assignmentId, year = null,
       .filter((r) => r.parent_report_id && (r.status === "submitted" || r.status === "pending_approval"))
       .sort((a, b) => (b.version_number || 1) - (a.version_number || 1))[0] || null;
 
+    const wasWindowAccessible = Boolean(pClassification.isAccessible);
     const hasSubmittedReport = Boolean(pActiveReport || pPendingRevision);
     if (hasSubmittedReport) {
       pClassification = {
         status: pActiveReport?.status === "approved" ? PERIOD_STATUS.COMPLETED : PERIOD_STATUS.SUBMITTED,
-        isAccessible: false,
-        reason: `Report already submitted for this period (${(pActiveReport || pPendingRevision).quantity_reported} ${unitSymbol}). Period locked.`,
+        isAccessible: wasWindowAccessible,
+        reason: wasWindowAccessible
+          ? `${pClassification.reason ? `${pClassification.reason} ` : ""}Report submitted — updates allowed while window is open.`
+          : `Report already submitted for this period (${(pActiveReport || pPendingRevision).quantity_reported} ${unitSymbol}). Period locked.`,
       };
     }
 
@@ -1209,6 +1212,7 @@ async function buildTargetAlignedReportingHierarchy({ assignmentId, year = null,
             periodLabel: pActiveReport.period_label,
             notes: pActiveReport.notes,
             submittedByName: pActiveReport.submitter?.full_name || "Company Representative",
+            attachments: Array.isArray(pActiveReport.attachments) ? pActiveReport.attachments : [],
             createdAt: pActiveReport.created_at,
           }
         : null,
@@ -1224,8 +1228,8 @@ async function buildTargetAlignedReportingHierarchy({ assignmentId, year = null,
           }
         : null,
       hasReport: Boolean(pActiveReport || pPendingRevision),
-      allowUpdate: Boolean(assignment.allow_report_updates),
-      canUpdate: Boolean(assignment.allow_report_updates) && (reportingFreq === "monthly" || targetDepth === "monthly") && !pPendingRevision && hasSubmittedReport,
+      allowUpdate: Boolean(assignment.allow_report_updates || wasWindowAccessible),
+      canUpdate: Boolean((wasWindowAccessible || assignment.allow_report_updates) && !pPendingRevision && hasSubmittedReport),
       canPreview: Boolean(pActiveReport || pPendingRevision),
       children: [],
     };
@@ -1277,12 +1281,15 @@ async function buildTargetAlignedReportingHierarchy({ assignmentId, year = null,
           frequency: assignment.reportingFrequency || null,
         });
 
+        const smWasWindowAccessible = Boolean(smClassification.isAccessible);
         const smHasSubmittedReport = Boolean(smActiveReport || smPendingRevision);
         if (smHasSubmittedReport) {
           smClassification = {
             status: smActiveReport?.status === "approved" ? PERIOD_STATUS.COMPLETED : PERIOD_STATUS.SUBMITTED,
-            isAccessible: false,
-            reason: `Report already submitted for this period (${(smActiveReport || smPendingRevision).quantity_reported} ${unitSymbol}). Period locked.`,
+            isAccessible: smWasWindowAccessible,
+            reason: smWasWindowAccessible
+              ? `${smClassification.reason ? `${smClassification.reason} ` : ""}Report submitted — updates allowed while window is open.`
+              : `Report already submitted for this period (${(smActiveReport || smPendingRevision).quantity_reported} ${unitSymbol}). Period locked.`,
           };
         }
 
@@ -1311,6 +1318,7 @@ async function buildTargetAlignedReportingHierarchy({ assignmentId, year = null,
                 periodLabel: smActiveReport.period_label,
                 notes: smActiveReport.notes,
                 submittedByName: smActiveReport.submitter?.full_name || "Company Representative",
+                attachments: Array.isArray(smActiveReport.attachments) ? smActiveReport.attachments : [],
                 createdAt: smActiveReport.created_at,
               }
             : null,
@@ -1326,8 +1334,8 @@ async function buildTargetAlignedReportingHierarchy({ assignmentId, year = null,
               }
             : null,
           hasReport: Boolean(smActiveReport || smPendingRevision),
-          allowUpdate: Boolean(assignment.allow_report_updates),
-          canUpdate: Boolean(assignment.allow_report_updates) && (reportingFreq === "monthly" || targetDepth === "monthly") && !smPendingRevision && smHasSubmittedReport,
+          allowUpdate: Boolean(assignment.allow_report_updates || smWasWindowAccessible),
+          canUpdate: Boolean((smWasWindowAccessible || assignment.allow_report_updates) && !smPendingRevision && smHasSubmittedReport),
           canPreview: Boolean(smActiveReport || smPendingRevision),
           children: [],
         });

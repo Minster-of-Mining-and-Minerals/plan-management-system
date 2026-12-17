@@ -12,6 +12,7 @@ import {
   Lock,
   Unlock,
   MessageSquare,
+  RefreshCw,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -43,7 +44,9 @@ import {
 import {
   useGetLicenseDocumentReportsQuery,
   useCreateLicenseDocumentReportMutation,
+  useUpdateLicenseDocumentReportMutation,
 } from "@/redux/api/licenseApi";
+import type { LicenseDocumentReport } from "@/redux/types/license";
 import { toast } from "sonner";
 
 export interface DocumentPeriodOption {
@@ -88,8 +91,11 @@ export function LicenseDocumentReportingPanel({
         : allReports,
     [allReports, assignmentId]
   );
-  const [createReport, { isLoading: isSubmitting }] =
+  const [createReport, { isLoading: isCreating }] =
     useCreateLicenseDocumentReportMutation();
+  const [updateReport, { isLoading: isUpdating }] =
+    useUpdateLicenseDocumentReportMutation();
+  const isSubmitting = isCreating || isUpdating;
 
   const accessiblePeriods = React.useMemo(
     () => (periodOptions || []).filter((p) => p.isAccessible !== false),
@@ -99,6 +105,7 @@ export function LicenseDocumentReportingPanel({
   const hasOpenPeriod = !hasSchedulePeriods || accessiblePeriods.length > 0;
 
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingReportId, setEditingReportId] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [reportDate, setReportDate] = useState(
     () => new Date().toISOString().slice(0, 10)
@@ -112,6 +119,7 @@ export function LicenseDocumentReportingPanel({
     useState<PreviewableAttachment | null>(null);
 
   const resetForm = (preferredPeriod?: string) => {
+    setEditingReportId(null);
     setTitle("");
     setReportDate(new Date().toISOString().slice(0, 10));
     setPeriodLabel(preferredPeriod ?? accessiblePeriods[0]?.label ?? "");
@@ -119,8 +127,26 @@ export function LicenseDocumentReportingPanel({
     setAttachments([]);
   };
 
-  const openSubmitModal = (preferredPeriod?: string) => {
-    resetForm(preferredPeriod);
+  const openSubmitModal = (preferredPeriod?: string, existingReport?: LicenseDocumentReport) => {
+    if (existingReport) {
+      setEditingReportId(existingReport.report_id);
+      setTitle(existingReport.title || "");
+      setReportDate(existingReport.report_date || new Date().toISOString().slice(0, 10));
+      setPeriodLabel(existingReport.reporting_period_label || preferredPeriod || "");
+      setNotes(existingReport.notes || "");
+      setAttachments(
+        (existingReport.attachments || []).map((a) => ({
+          label: a.label || a.file_name || "Document",
+          description: a.description || "",
+          file_path: a.file_path,
+          file_name: a.file_name || a.label || "Document",
+          size: a.file_size,
+          mime_type: a.mime_type,
+        }))
+      );
+    } else {
+      resetForm(preferredPeriod);
+    }
     setIsModalOpen(true);
   };
 
@@ -147,30 +173,46 @@ export function LicenseDocumentReportingPanel({
     }
 
     try {
-      await createReport({
-        licenseId,
-        data: {
-          title: title.trim(),
-          report_date: reportDate || undefined,
-          reporting_period_label: periodLabel.trim() || undefined,
-          assignment_id: assignmentId || undefined,
-          notes: notes.trim() || undefined,
-          attachments: attachments.map((a) => ({
-            label: a.label,
-            description: a.description,
-            file_path: a.file_path,
-            file_name: a.file_name,
-            file_size: a.size ?? undefined,
-            mime_type: a.mime_type ?? undefined,
-          })),
-        },
-      }).unwrap();
-      toast.success("Document report submitted successfully!");
+      const mappedAttachments = attachments.map((a) => ({
+        label: a.label,
+        description: a.description,
+        file_path: a.file_path,
+        file_name: a.file_name,
+        file_size: a.size ?? undefined,
+        mime_type: a.mime_type ?? undefined,
+      }));
+      if (editingReportId) {
+        await updateReport({
+          reportId: editingReportId,
+          licenseId,
+          data: {
+            title: title.trim(),
+            report_date: reportDate || undefined,
+            reporting_period_label: periodLabel.trim() || undefined,
+            notes: notes.trim() || undefined,
+            attachments: mappedAttachments,
+          },
+        }).unwrap();
+        toast.success("Document report updated successfully!");
+      } else {
+        await createReport({
+          licenseId,
+          data: {
+            title: title.trim(),
+            report_date: reportDate || undefined,
+            reporting_period_label: periodLabel.trim() || undefined,
+            assignment_id: assignmentId || undefined,
+            notes: notes.trim() || undefined,
+            attachments: mappedAttachments,
+          },
+        }).unwrap();
+        toast.success("Document report submitted successfully!");
+      }
       resetForm();
       setIsModalOpen(false);
       refetch();
     } catch (err: any) {
-      toast.error(err?.data?.message || err?.message || "Failed to submit document report");
+      toast.error(err?.data?.message || err?.message || "Failed to save document report");
     }
   };
 
@@ -221,9 +263,11 @@ export function LicenseDocumentReportingPanel({
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                 {periodOptions!.map((p) => {
                   const isAccessible = p.isAccessible !== false;
-                  const periodReportCount = reports.filter(
+                  const periodReports = reports.filter(
                     (r) => r.reporting_period_label === p.label
-                  ).length;
+                  );
+                  const latestPeriodReport = periodReports[0];
+                  const periodAttachments = periodReports.flatMap((r) => r.attachments || []);
                   return (
                     <div
                       key={p.label}
@@ -274,23 +318,62 @@ export function LicenseDocumentReportingPanel({
                           Reopened{p.openUntil ? ` until ${p.openUntil}` : ""}: {p.openingReason}
                         </div>
                       )}
+                      {periodAttachments.length > 0 && (
+                        <div className="flex flex-wrap gap-1 pt-0.5">
+                          {periodAttachments.map((att, idx) => (
+                            <Button
+                              key={`${p.label}-att-${idx}`}
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="h-6 px-2 text-[10px] gap-1"
+                              onClick={() =>
+                                setPreviewAttachment({
+                                  name: att.file_name || att.label || "Document",
+                                  url: att.file_path,
+                                  mimeType: att.mime_type,
+                                  label: att.label,
+                                  description: att.description,
+                                })
+                              }
+                            >
+                              <Paperclip className="h-2.5 w-2.5 text-indigo-600" />
+                              <span className="max-w-[110px] truncate">
+                                {att.label || att.file_name || "File"}
+                              </span>
+                              <Eye className="h-2.5 w-2.5 text-muted-foreground" />
+                            </Button>
+                          ))}
+                        </div>
+                      )}
                       <div className="flex items-center justify-between pt-1 border-t border-border/50">
                         <span className="text-[11px] text-muted-foreground font-mono">
-                          {periodReportCount} report(s)
+                          {periodReports.length} report(s)
                         </span>
                         <Button
                           type="button"
                           size="sm"
                           variant={isAccessible ? "default" : "outline"}
                           disabled={!isAccessible || !isCurrentlyValid}
-                          onClick={() => openSubmitModal(p.label)}
-                          className="h-7 px-2.5 text-[11px] gap-1"
+                          onClick={() => openSubmitModal(p.label, latestPeriodReport)}
+                          className={`h-7 px-2.5 text-[11px] gap-1 ${
+                            isAccessible && latestPeriodReport
+                              ? "bg-amber-600 hover:bg-amber-700 text-white"
+                              : ""
+                          }`}
                         >
                           {isAccessible ? (
-                            <>
-                              <Plus className="h-3 w-3" />
-                              Submit Report
-                            </>
+                            latestPeriodReport ? (
+                              <>
+                                <RefreshCw className="h-3 w-3" />
+                                Update Report
+                              </>
+                            ) : (
+                              <>
+                                <Plus className="h-3 w-3" />
+                                Submit Report
+                              </>
+                            )
                           ) : (
                             <>
                               <Lock className="h-3 w-3" />
@@ -418,7 +501,7 @@ export function LicenseDocumentReportingPanel({
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <FileText className="h-5 w-5 text-indigo-600" />
-              Submit Document Report ({licenseNumber})
+              {editingReportId ? "Update Document Report" : "Submit Document Report"} ({licenseNumber})
             </DialogTitle>
             <DialogDescription className="text-xs">
               Attach exploration or compliance reports for this license. No production targets or quantities are required.
@@ -523,7 +606,13 @@ export function LicenseDocumentReportingPanel({
                 disabled={isSubmitting}
                 className="text-xs"
               >
-                {isSubmitting ? "Submitting..." : "Submit Report"}
+                {isSubmitting
+                  ? editingReportId
+                    ? "Updating..."
+                    : "Submitting..."
+                  : editingReportId
+                  ? "Update Report"
+                  : "Submit Report"}
               </Button>
             </div>
           </form>

@@ -145,11 +145,9 @@ export function BackReportingTab({
     () => Object.fromEntries(openings.filter((o) => o.is_active).map((o) => [o.period_start_date, o])),
     [openings]
   );
-  // Past periods whose normal window has closed and that have no report yet
+  // Past periods whose normal window has closed (kept open until admin closes on demand)
   const closedPast = periods.filter(
-    (p) =>
-      (isDaily || !p.hasReport) &&
-      (p.classification.status === "LOCKED_PAST" || activeByStart[p.startDate])
+    (p) => p.classification.status === "LOCKED_PAST" || activeByStart[p.startDate]
   );
 
   const [dialog, setDialog] = useState<ReportingHierarchyNode | null>(null);

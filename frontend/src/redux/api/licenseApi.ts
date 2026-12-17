@@ -200,6 +200,22 @@ export const licenseApi = baseApi.injectEndpoints({
       ],
     }),
 
+    updateLicenseDocumentReport: builder.mutation<
+      LicenseDocumentReport,
+      { reportId: string; licenseId: string; data: Partial<CreateLicenseDocumentReportPayload> }
+    >({
+      query: ({ reportId, data }) => ({
+        url: `/licenses/document-reports/${reportId}`,
+        method: "PUT",
+        body: data,
+      }),
+      transformResponse: (res: { data: LicenseDocumentReport }) => res.data,
+      invalidatesTags: (_res, _err, { licenseId }) => [
+        { type: "CompanyLicenses", id: `DOC_REPORTS_${licenseId}` },
+        { type: "CompanyLicenses", id: "DOC_REPORTS_ALL" },
+      ],
+    }),
+
     reviewLicenseDocumentReport: builder.mutation<
       LicenseDocumentReport,
       { reportId: string; review_comment?: string }
@@ -230,5 +246,6 @@ export const {
   useGetLicenseDocumentReportsQuery,
   useGetAllLicenseDocumentReportsQuery,
   useCreateLicenseDocumentReportMutation,
+  useUpdateLicenseDocumentReportMutation,
   useReviewLicenseDocumentReportMutation,
 } = licenseApi;

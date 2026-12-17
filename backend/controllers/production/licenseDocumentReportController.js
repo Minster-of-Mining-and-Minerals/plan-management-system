@@ -147,6 +147,48 @@ async function createLicenseDocumentReport(req, res) {
   }
 }
 
+async function updateLicenseDocumentReport(req, res) {
+  try {
+    const { reportId } = req.params;
+    const report = await LicenseDocumentReport.findByPk(reportId);
+    if (!report) {
+      return res.status(404).json({ success: false, message: "Document report not found." });
+    }
+    if (req.user?.company_id && req.user.company_id !== report.company_id) {
+      return res.status(403).json({ success: false, message: "Access denied for this document report." });
+    }
+
+    const { title, report_date, reporting_year, reporting_period_label, notes, attachments } = req.body;
+    if (title !== undefined && !String(title).trim()) {
+      return res.status(400).json({ success: false, message: "Document report title is required." });
+    }
+    if (attachments !== undefined) {
+      const cleanAttachments = Array.isArray(attachments) ? attachments : [];
+      if (cleanAttachments.length === 0) {
+        return res.status(400).json({
+          success: false,
+          message: "Please attach at least one report document.",
+        });
+      }
+      report.attachments = cleanAttachments;
+    }
+    if (title !== undefined) report.title = String(title).trim();
+    if (report_date !== undefined) report.report_date = report_date || report.report_date;
+    if (reporting_year !== undefined) report.reporting_year = Number(reporting_year) || report.reporting_year;
+    if (reporting_period_label !== undefined) {
+      report.reporting_period_label = reporting_period_label ? String(reporting_period_label).trim() : null;
+    }
+    if (notes !== undefined) report.notes = notes ? String(notes).trim() : null;
+    report.status = "submitted";
+    await report.save();
+
+    return res.status(200).json({ success: true, data: report });
+  } catch (err) {
+    console.error("Error updating document report:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+}
+
 async function reviewLicenseDocumentReport(req, res) {
   try {
     if (req.user?.company_id) {
@@ -174,5 +216,6 @@ module.exports = {
   listAllDocumentReports,
   listLicenseDocumentReports,
   createLicenseDocumentReport,
+  updateLicenseDocumentReport,
   reviewLicenseDocumentReport,
 };
