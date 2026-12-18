@@ -114,7 +114,7 @@ async function run() {
     where: {
       owner_region_id: null,
       region_id: region.region_id,
-      is_active: true,
+      status: "active",
     },
     include: [
       {
