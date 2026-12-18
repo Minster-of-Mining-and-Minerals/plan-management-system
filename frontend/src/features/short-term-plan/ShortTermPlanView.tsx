@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ColumnDef } from "@tanstack/react-table";
 import {
@@ -91,6 +91,21 @@ import {
 } from "@/components/common/AttachmentPreviewModal";
 import { toast } from "sonner";
 
+// In-memory filter cache: persists across SPA navigation (e.g. Back to KPI List) and resets on browser refresh.
+let cachedShortTermPlanFilters: {
+  selectedPlanId: string;
+  displayFormat: "table" | "cards";
+  planSearch: string;
+  activeTab: "kpis" | "analytics" | "config";
+  kpiViewScopeOverride: "all" | "mine" | "approvals" | null;
+  sectorFilter: string;
+  frequencyFilter: string;
+  evalModeFilter: string;
+  assignmentFilter: string;
+  kpiSectorFilter: string;
+  searchQuery: string;
+} | null = null;
+
 export function ShortTermPlanView() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -133,11 +148,19 @@ export function ShortTermPlanView() {
   const [viewMode, setViewMode] = useState<"directory" | "workspace">(
     initialPlanId ? "workspace" : "directory"
   );
-  const [displayFormat, setDisplayFormat] = useState<"table" | "cards">("table");
-  const [planSearch, setPlanSearch] = useState<string>("");
-  const [activeTab, setActiveTab] = useState<"kpis" | "analytics" | "config">("kpis");
+  const [displayFormat, setDisplayFormat] = useState<"table" | "cards">(
+    () => cachedShortTermPlanFilters?.displayFormat || "table"
+  );
+  const [planSearch, setPlanSearch] = useState<string>(
+    () => cachedShortTermPlanFilters?.planSearch || ""
+  );
+  const [activeTab, setActiveTab] = useState<"kpis" | "analytics" | "config">(
+    () => (initialPlanId && cachedShortTermPlanFilters?.activeTab) || "kpis"
+  );
 
-  const [kpiViewScopeOverride, setKpiViewScopeOverride] = useState<"all" | "mine" | "approvals" | null>(null);
+  const [kpiViewScopeOverride, setKpiViewScopeOverride] = useState<"all" | "mine" | "approvals" | null>(
+    () => cachedShortTermPlanFilters?.kpiViewScopeOverride ?? null
+  );
   const kpiViewScope: "all" | "mine" | "approvals" =
     kpiViewScopeOverride === "approvals" && canApproveReports
       ? "approvals"
@@ -151,7 +174,9 @@ export function ShortTermPlanView() {
       ? "mine"
       : "approvals";
 
-  const [sectorFilter, setSectorFilter] = useState<string>("all");
+  const [sectorFilter, setSectorFilter] = useState<string>(
+    () => cachedShortTermPlanFilters?.sectorFilter || "all"
+  );
   const { data: plans = [], isLoading: isLoadingPlans } = useGetShortTermPlansQuery({
     ...(sectorFilter !== "all" ? { government_structure_id: sectorFilter } : {}),
     view_scope: kpiViewScope,
@@ -213,11 +238,64 @@ export function ShortTermPlanView() {
     }
   };
 
-  // Table Filters
-  const [frequencyFilter, setFrequencyFilter] = useState<string>("all");
-  const [evalModeFilter, setEvalModeFilter] = useState<string>("all");
-  const [assignmentFilter, setAssignmentFilter] = useState<string>("all");
-  const [kpiSectorFilter, setKpiSectorFilter] = useState<string>("all");
+  // Table Filters (restored from in-memory cache when returning from KPI detail; cleared on browser refresh)
+  const sameCachedPlan = Boolean(
+    initialPlanId && cachedShortTermPlanFilters?.selectedPlanId === initialPlanId
+  );
+  const [frequencyFilter, setFrequencyFilter] = useState<string>(
+    () => (sameCachedPlan ? cachedShortTermPlanFilters?.frequencyFilter : undefined) || "all"
+  );
+  const [evalModeFilter, setEvalModeFilter] = useState<string>(
+    () => (sameCachedPlan ? cachedShortTermPlanFilters?.evalModeFilter : undefined) || "all"
+  );
+  const [assignmentFilter, setAssignmentFilter] = useState<string>(
+    () => (sameCachedPlan ? cachedShortTermPlanFilters?.assignmentFilter : undefined) || "all"
+  );
+  const [kpiSectorFilter, setKpiSectorFilter] = useState<string>(
+    () => (sameCachedPlan ? cachedShortTermPlanFilters?.kpiSectorFilter : undefined) || "all"
+  );
+
+  useEffect(() => {
+    if (
+      sameCachedPlan &&
+      cachedShortTermPlanFilters?.searchQuery &&
+      !searchParams.get("search")
+    ) {
+      const next = new URLSearchParams(searchParams.toString());
+      next.set("search", cachedShortTermPlanFilters.searchQuery);
+      router.replace(`/short-term-plan?${next.toString()}`);
+    }
+    // Only restore search param once on return mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    cachedShortTermPlanFilters = {
+      selectedPlanId,
+      displayFormat,
+      planSearch,
+      activeTab,
+      kpiViewScopeOverride,
+      sectorFilter,
+      frequencyFilter,
+      evalModeFilter,
+      assignmentFilter,
+      kpiSectorFilter,
+      searchQuery,
+    };
+  }, [
+    selectedPlanId,
+    displayFormat,
+    planSearch,
+    activeTab,
+    kpiViewScopeOverride,
+    sectorFilter,
+    frequencyFilter,
+    evalModeFilter,
+    assignmentFilter,
+    kpiSectorFilter,
+    searchQuery,
+  ]);
 
   // Create Plan Dialog
   const [isCreatePlanOpen, setIsCreatePlanOpen] = useState(false);
