@@ -97,6 +97,7 @@ export interface ExternalUnitPayload {
   name?: string;
   code?: string;
   description?: string | null;
+  allow_sub_units?: boolean;
 }
 
 export interface RegionalStructure {

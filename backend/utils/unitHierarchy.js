@@ -113,7 +113,8 @@ async function isDescendantOf(ancestorId, regionId) {
   return ids.includes(regionId);
 }
 
-/** Resolve effective structure_preferences for any unit by walking up to its root region. */
+/** Resolve effective structure_preferences for any unit by walking up to its root region,
+ *  preserving per-zone `allow_sub_units` override when explicitly set on the zone. */
 async function getStructurePreferencesForUnit(regionId) {
   if (!regionId) return normalizeStructurePreferences(null);
   const unit = await getUnitInfo(regionId);
@@ -123,7 +124,13 @@ async function getStructurePreferencesForUnit(regionId) {
   }
   const ancestors = await getAncestors(regionId);
   const root = ancestors[ancestors.length - 1] || unit;
-  return normalizeStructurePreferences(root.structure_preferences);
+  const prefs = normalizeStructurePreferences(root.structure_preferences);
+  // Check the zone (either `unit` itself if zone, or `unit`'s parent if woreda) for per-zone allow_sub_units override
+  const zoneUnit = (unit.unit_level || "") === "zone" ? unit : ancestors.find((a) => a.unit_level === "zone");
+  if (zoneUnit && zoneUnit.structure_preferences && typeof zoneUnit.structure_preferences.allow_sub_units === "boolean") {
+    prefs.allow_sub_units = zoneUnit.structure_preferences.allow_sub_units;
+  }
+  return prefs;
 }
 
 module.exports = {

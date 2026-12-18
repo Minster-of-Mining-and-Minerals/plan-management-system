@@ -136,13 +136,17 @@ export default function ExternalStructureTree({
 
               const isFixedRoot = nd.attributes.isRoot && !!fixedRootId;
               const isDirectChild = !!manageableParentId && unit.parent_region_id === manageableParentId;
+              const isManageableSubtree =
+                Boolean(manageableParentId) &&
+                !isFixedRoot &&
+                (isDirectChild || unit.unit_level === "woreda");
               const showAdd =
                 canCreate &&
                 !!onAdd &&
                 unit.is_active &&
                 !!unit.child_unit_level &&
-                unit.region_id === manageableParentId;
-              const showEdit = canUpdate && !!onEdit && isDirectChild;
+                (unit.region_id === manageableParentId || isDirectChild);
+              const showEdit = canUpdate && !!onEdit && isManageableSubtree;
               const showView = !!onView && !isFixedRoot;
 
               return (

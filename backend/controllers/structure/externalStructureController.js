@@ -2,6 +2,7 @@
 
 const externalStructureService = require("../../services/externalStructureService");
 const { hasPermissionWithUnitLevelFallback } = require("../../middlewares/authMiddleware");
+const { isDescendantOf } = require("../../utils/unitHierarchy");
 const {
   isSuperAdminActor,
   isRegionalActor,
@@ -22,10 +23,11 @@ function fail(res, error, fallback) {
 }
 
 /**
- * Only the unit itself (its own users with the permission) manages the units directly below it.
+ * The unit itself OR a parent unit (e.g. Regional Admin managing child units under its zones)
+ * with the external structure permission may manage units directly below `parentId`.
  * Federal admins with REGIONS:MANAGE / super admin may also manage.
  */
-function assertCanManage(req, parentId, action) {
+async function assertCanManage(req, parentId, action) {
   if (isSuperAdminActor(req)) return;
   if (isCompanyActor(req) || isPurchasingCenterActor(req)) {
     const e = new Error("Access denied.");
@@ -33,8 +35,13 @@ function assertCanManage(req, parentId, action) {
     throw e;
   }
   if (isRegionalActor(req)) {
-    if (req.user.region_id !== parentId) {
-      const e = new Error("You can only manage units directly below your own unit.");
+    const isOwn = req.user.region_id === parentId;
+    const isDescendant =
+      !isOwn &&
+      ((Array.isArray(req.user.descendant_region_ids) && req.user.descendant_region_ids.includes(parentId)) ||
+        (await isDescendantOf(req.user.region_id, parentId)));
+    if (!isOwn && !isDescendant) {
+      const e = new Error("You can only manage units within your own administrative hierarchy.");
       e.status = 403;
       throw e;
     }
@@ -80,7 +87,7 @@ async function getFederalTree(req, res) {
 
 async function createChildUnit(req, res) {
   try {
-    assertCanManage(req, req.params.id, "create");
+    await assertCanManage(req, req.params.id, "create");
     const unit = await externalStructureService.createChildUnit(req.params.id, req.body);
     return res.status(201).json({ success: true, message: `${unit.name} created.`, data: unit });
   } catch (error) {
@@ -90,7 +97,7 @@ async function createChildUnit(req, res) {
 
 async function updateChildUnit(req, res) {
   try {
-    assertCanManage(req, req.params.id, "update");
+    await assertCanManage(req, req.params.id, "update");
     const unit = await externalStructureService.updateChildUnit(req.params.id, req.params.unitId, req.body);
     return res.json({ success: true, message: "Unit updated.", data: unit });
   } catch (error) {
@@ -100,7 +107,7 @@ async function updateChildUnit(req, res) {
 
 async function setChildUnitStatus(req, res) {
   try {
-    assertCanManage(req, req.params.id, "update");
+    await assertCanManage(req, req.params.id, "update");
     const unit = await externalStructureService.setChildUnitStatus(
       req.params.id,
       req.params.unitId,
@@ -118,7 +125,7 @@ async function setChildUnitStatus(req, res) {
 
 async function deleteChildUnit(req, res) {
   try {
-    assertCanManage(req, req.params.id, "delete");
+    await assertCanManage(req, req.params.id, "delete");
     const result = await externalStructureService.deleteChildUnit(req.params.id, req.params.unitId);
     return res.json({ success: true, message: "Unit deleted.", data: result });
   } catch (error) {
@@ -128,7 +135,7 @@ async function deleteChildUnit(req, res) {
 
 async function updateStructurePreferences(req, res) {
   try {
-    assertCanManage(req, req.params.id, "update");
+    await assertCanManage(req, req.params.id, "update");
     const prefs = await externalStructureService.updateStructurePreferences(req.params.id, req.body);
     return res.json({
       success: true,

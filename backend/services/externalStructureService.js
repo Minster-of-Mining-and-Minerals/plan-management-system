@@ -50,26 +50,40 @@ async function getTree(rootId, { includeRoot = true } = {}) {
 
 function buildTree(rows, rootId, includeRoot, defaultPrefs = null) {
   const byId = new Map();
-  rows.forEach((r) =>
+  const rawAllowById = new Map();
+  rows.forEach((r) => {
+    if (r.structure_preferences && typeof r.structure_preferences.allow_sub_units === "boolean") {
+      rawAllowById.set(r.region_id, r.structure_preferences.allow_sub_units);
+    }
+    const unitPrefs = defaultPrefs
+      ? {
+          ...defaultPrefs,
+          ...(rawAllowById.has(r.region_id) ? { allow_sub_units: rawAllowById.get(r.region_id) } : {}),
+        }
+      : normalizeStructurePreferences(r.structure_preferences);
     byId.set(r.region_id, {
       ...r,
       unit_level: r.unit_level || "region",
-      unit_level_label: levelLabel(r.unit_level, defaultPrefs),
-      child_unit_level: childLevelOf(r.unit_level, defaultPrefs),
-      structure_preferences: defaultPrefs || normalizeStructurePreferences(r.structure_preferences),
+      unit_level_label: levelLabel(r.unit_level, unitPrefs),
+      child_unit_level: childLevelOf(r.unit_level, unitPrefs),
+      structure_preferences: unitPrefs,
       children: [],
-    })
-  );
+    });
+  });
   let root = null;
   for (const node of byId.values()) {
     if (node.region_id === rootId) root = node;
     else if (byId.has(node.parent_region_id)) byId.get(node.parent_region_id).children.push(node);
   }
   const propagatePrefs = (node, prefs) => {
-    node.structure_preferences = prefs;
-    node.unit_level_label = levelLabel(node.unit_level, prefs);
-    node.child_unit_level = childLevelOf(node.unit_level, prefs);
-    node.children.forEach((c) => propagatePrefs(c, prefs));
+    const effectiveAllow = rawAllowById.has(node.region_id)
+      ? rawAllowById.get(node.region_id)
+      : prefs.allow_sub_units;
+    const nodePrefs = { ...prefs, allow_sub_units: effectiveAllow };
+    node.structure_preferences = nodePrefs;
+    node.unit_level_label = levelLabel(node.unit_level, nodePrefs);
+    node.child_unit_level = childLevelOf(node.unit_level, nodePrefs);
+    node.children.forEach((c) => propagatePrefs(c, nodePrefs));
   };
   if (root && !defaultPrefs) {
     // Federal tree: each top-level region carries its own structure_preferences down to its subtree
@@ -136,6 +150,13 @@ async function createChildUnit(parentId, payload = {}) {
 
   const parentBranding = await RegionalBrandingSetting.findOne({ where: { region_id: parentId } });
 
+  const zoneAllowSubUnits =
+    level === "zone"
+      ? typeof payload.allow_sub_units === "boolean"
+        ? payload.allow_sub_units
+        : prefs.allow_sub_units !== false
+      : undefined;
+
   const unit = await sequelize.transaction(async (t) => {
     const created = await Region.create(
       {
@@ -147,6 +168,7 @@ async function createChildUnit(parentId, payload = {}) {
         is_active: true,
         national_reporting_method: "form_based",
         form_reporting_active: true,
+        ...(level === "zone" ? { structure_preferences: { allow_sub_units: zoneAllowSubUnits } } : {}),
       },
       { transaction: t }
     );
@@ -194,6 +216,12 @@ async function updateChildUnit(parentId, unitId, payload = {}) {
     updates.code = code;
   }
   if (payload.description !== undefined) updates.description = payload.description?.trim() || null;
+  if (unit.unit_level === "zone" && typeof payload.allow_sub_units === "boolean") {
+    updates.structure_preferences = {
+      ...(unit.structure_preferences && typeof unit.structure_preferences === "object" ? unit.structure_preferences : {}),
+      allow_sub_units: payload.allow_sub_units,
+    };
+  }
   await unit.update(updates);
   clearHierarchyCache();
   return unit;

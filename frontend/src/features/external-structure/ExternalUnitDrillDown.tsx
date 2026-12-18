@@ -71,6 +71,7 @@ import { useAuth } from "@/hooks/use-auth";
 import {
   useGetRegionByIdQuery,
   useGetExternalStructureQuery,
+  useCreateExternalUnitMutation,
   useGetRegionalStructuresQuery,
   useCreateRegionalStructureMutation,
   useUpdateRegionalStructureMutation,
@@ -177,6 +178,11 @@ export default function ExternalUnitDrillDown() {
   const [togglePermissionMutation, { isLoading: isTogglingPermission }] =
     useTogglePermissionMutation();
   const [updateBranding, { isLoading: isUpdatingBranding }] = useUpdateRegionalBrandingMutation();
+  const [createChildUnit, { isLoading: isCreatingChildUnit }] = useCreateExternalUnitMutation();
+  const [isChildUnitModalOpen, setIsChildUnitModalOpen] = useState(false);
+  const [childUnitName, setChildUnitName] = useState("");
+  const [childUnitCode, setChildUnitCode] = useState("");
+  const [childUnitDescription, setChildUnitDescription] = useState("");
 
   // Permissions for actions
   const canManageStructure =
@@ -618,7 +624,7 @@ export default function ExternalUnitDrillDown() {
       variant: activeTab === "branding" ? "default" : "outline",
       onClick: () => setActiveTab("branding"),
     },
-    ...(unitLevel === "zone" && labels.allowSubUnits
+    ...(unitLevel === "zone" && (unit?.structure_preferences?.allow_sub_units ?? labels.allowSubUnits)
       ? [
           {
             label: pluralizeUnitLabel(labels.woredaLabel),
@@ -1182,6 +1188,22 @@ export default function ExternalUnitDrillDown() {
               </CardDescription>
             </div>
             <div className="flex flex-wrap gap-2">
+              {canManageStructure && unit.is_active !== false && (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    setChildUnitName("");
+                    setChildUnitCode("");
+                    setChildUnitDescription("");
+                    setIsChildUnitModalOpen(true);
+                  }}
+                  className="gap-1.5 text-xs"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Add {labels.woredaLabel}</span>
+                </Button>
+              )}
               {sideActionTabs.map((action, index) => (
                 <Button key={index} type="button" variant={action.variant || "outline"} size="sm" onClick={action.onClick} className="gap-1.5 text-xs">
                   {action.icon}
@@ -1191,10 +1213,92 @@ export default function ExternalUnitDrillDown() {
             </div>
           </CardHeader>
           <CardContent>
-            {subTree && <ExternalStructureTree roots={[subTree]} onView={goUnit} />}
+            {subTree && (
+              <ExternalStructureTree
+                roots={[subTree]}
+                fixedRootId={unitId}
+                manageableParentId={canManageStructure ? unitId : null}
+                canCreate={canManageStructure}
+                onAdd={() => {
+                  setChildUnitName("");
+                  setChildUnitCode("");
+                  setChildUnitDescription("");
+                  setIsChildUnitModalOpen(true);
+                }}
+                onView={goUnit}
+              />
+            )}
           </CardContent>
         </Card>
       )}
+
+      <Dialog open={isChildUnitModalOpen} onOpenChange={setIsChildUnitModalOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Add {labels.woredaLabel} under {unit.name}</DialogTitle>
+            <DialogDescription className="text-xs">
+              Create a new {labels.woredaLabel.toLowerCase()} directly below {unit.name}.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1">
+              <label className="text-xs font-semibold">Name *</label>
+              <Input
+                value={childUnitName}
+                onChange={(e) => setChildUnitName(e.target.value)}
+                placeholder={`${labels.woredaLabel} name`}
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold">Code *</label>
+              <Input
+                value={childUnitCode}
+                onChange={(e) => setChildUnitCode(e.target.value.toUpperCase())}
+                placeholder="Unique short code"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold">Description</label>
+              <textarea
+                value={childUnitDescription}
+                onChange={(e) => setChildUnitDescription(e.target.value)}
+                rows={2}
+                className="w-full rounded-md border border-input bg-background px-3 py-2 text-xs"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsChildUnitModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              disabled={isCreatingChildUnit}
+              onClick={async () => {
+                if (!childUnitName.trim() || !childUnitCode.trim()) {
+                  actionFeedback.error("Name and code are required.");
+                  return;
+                }
+                try {
+                  await createChildUnit({
+                    parentId: unitId,
+                    data: {
+                      name: childUnitName.trim(),
+                      code: childUnitCode.trim(),
+                      description: childUnitDescription.trim() || null,
+                    },
+                  }).unwrap();
+                  actionFeedback.success(`${labels.woredaLabel} created.`);
+                  setIsChildUnitModalOpen(false);
+                } catch (err: any) {
+                  actionFeedback.error(err?.data?.message || "Failed to create unit.");
+                }
+              }}
+            >
+              {isCreatingChildUnit ? "Creating..." : `Create ${labels.woredaLabel}`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* TAB 7: REPORTING OVERSIGHT */}
       {activeTab === "reporting" && (

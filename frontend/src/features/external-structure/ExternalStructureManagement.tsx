@@ -106,6 +106,8 @@ export default function ExternalStructureManagement() {
   const [tableLevelFilter, setTableLevelFilter] = useState("");
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<ExternalUnitNode | null>(null);
+  const [parentUnitForCreate, setParentUnitForCreate] = useState<ExternalUnitNode | null>(null);
+  const [zoneAllowSubUnitsDraft, setZoneAllowSubUnitsDraft] = useState<boolean>(true);
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
   const [description, setDescription] = useState("");
@@ -191,8 +193,10 @@ export default function ExternalStructureManagement() {
     }
   };
 
-  const openCreate = () => {
+  const openCreate = (parent?: ExternalUnitNode) => {
     setEditing(null);
+    setParentUnitForCreate(parent && parent.region_id !== unitId ? parent : null);
+    setZoneAllowSubUnitsDraft(labels.allowSubUnits);
     setName("");
     setCode("");
     setDescription("");
@@ -201,6 +205,8 @@ export default function ExternalStructureManagement() {
 
   const openEdit = (u: ExternalUnitNode) => {
     setEditing(u);
+    setParentUnitForCreate(null);
+    setZoneAllowSubUnitsDraft(u.structure_preferences?.allow_sub_units ?? labels.allowSubUnits);
     setName(u.name);
     setCode(u.code);
     setDescription(u.description || "");
@@ -214,18 +220,33 @@ export default function ExternalStructureManagement() {
     }
     try {
       if (editing) {
+        const editParentId = editing.parent_region_id || unitId;
         await updateUnit({
-          parentId: unitId,
+          parentId: editParentId,
           unitId: editing.region_id,
-          data: { name: name.trim(), code: code.trim(), description: description.trim() || null },
+          data: {
+            name: name.trim(),
+            code: code.trim(),
+            description: description.trim() || null,
+            ...(editing.unit_level === "zone" ? { allow_sub_units: zoneAllowSubUnitsDraft } : {}),
+          },
         }).unwrap();
         actionFeedback.success(`${getUnitLevelLabel(editing.unit_level, prefs)} updated.`);
       } else {
+        const targetParentId = parentUnitForCreate?.region_id || unitId;
+        const targetParentLevel = parentUnitForCreate?.unit_level || unit?.unit_level || "region";
+        const createdLabel =
+          targetParentLevel === "zone" ? labels.woredaLabel : childLabel;
         await createUnit({
-          parentId: unitId,
-          data: { name: name.trim(), code: code.trim(), description: description.trim() || null },
+          parentId: targetParentId,
+          data: {
+            name: name.trim(),
+            code: code.trim(),
+            description: description.trim() || null,
+            ...(targetParentLevel === "region" ? { allow_sub_units: zoneAllowSubUnitsDraft } : {}),
+          },
         }).unwrap();
-        actionFeedback.success(`${childLabel} created. Now add its administrator account.`);
+        actionFeedback.success(`${createdLabel} created. Now add its administrator account.`);
       }
       setFormOpen(false);
     } catch (err: any) {
@@ -235,7 +256,8 @@ export default function ExternalStructureManagement() {
 
   const toggleStatus = async (u: ExternalUnitNode) => {
     try {
-      await setStatus({ parentId: unitId, unitId: u.region_id, is_active: !u.is_active }).unwrap();
+      const targetParentId = u.parent_region_id || unitId;
+      await setStatus({ parentId: targetParentId, unitId: u.region_id, is_active: !u.is_active }).unwrap();
       actionFeedback.success(`${u.name} ${u.is_active ? "deactivated" : "activated"}.`);
       if (editing) setEditing({ ...editing, is_active: !u.is_active });
     } catch (err: any) {
@@ -246,7 +268,8 @@ export default function ExternalStructureManagement() {
   const remove = async (u: ExternalUnitNode) => {
     if (!confirm(`Delete ${u.name}? This only works when it has no users, departments or units below it.`)) return;
     try {
-      await deleteUnit({ parentId: unitId, unitId: u.region_id }).unwrap();
+      const targetParentId = u.parent_region_id || unitId;
+      await deleteUnit({ parentId: targetParentId, unitId: u.region_id }).unwrap();
       actionFeedback.success(`${u.name} deleted.`);
       setFormOpen(false);
     } catch (err: any) {
@@ -369,9 +392,21 @@ export default function ExternalStructureManagement() {
       header: () => <div className="text-right">Actions</div>,
       cell: ({ row }) => {
         const r = row.original;
-        const direct = r.parent_region_id === unitId;
+        const canManageRow = r.parent_region_id === unitId || r.unit_level === "woreda";
         return (
           <div className="flex justify-end gap-1">
+            {canCreate && r.is_active && r.unit_level === "zone" && r.child_unit_level === "woreda" && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => openCreate(r)}
+                title={`Add ${labels.woredaLabel} under ${r.name}`}
+                className="h-8 gap-1 text-xs"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                {labels.woredaLabel}
+              </Button>
+            )}
             <Button
               size="sm"
               variant="outline"
@@ -382,7 +417,7 @@ export default function ExternalStructureManagement() {
               <Eye className="h-3.5 w-3.5" />
               Manage
             </Button>
-            {direct && canUpdate && (
+            {canManageRow && canUpdate && (
               <>
                 <Button size="sm" variant="ghost" onClick={() => openEdit(r)} title="Edit">
                   <Pencil className="h-4 w-4" />
@@ -397,7 +432,7 @@ export default function ExternalStructureManagement() {
                 </Button>
               </>
             )}
-            {direct && canCreate && r.is_active && (
+            {canManageRow && canCreate && r.is_active && (
               <Button size="sm" variant="ghost" onClick={() => openAdmin(r)} title="Add administrator">
                 <UserPlus className="h-4 w-4" />
               </Button>
@@ -440,7 +475,7 @@ export default function ExternalStructureManagement() {
               </Button>
             </div>
             {canCreate && unit?.is_active !== false && (
-              <Button size="sm" onClick={openCreate}>
+              <Button size="sm" onClick={() => openCreate()}>
                 <Plus className="mr-1 h-4 w-4" /> Add {childLabel}
               </Button>
             )}
@@ -468,7 +503,7 @@ export default function ExternalStructureManagement() {
           manageableParentId={unitId}
           canCreate={canCreate}
           canUpdate={canUpdate}
-          onAdd={openCreate}
+          onAdd={(parentNode) => openCreate(parentNode)}
           onEdit={openEdit}
           onView={goView}
           structurePreferences={prefs}
@@ -485,7 +520,7 @@ export default function ExternalStructureManagement() {
                     label: `Add ${childLabel}`,
                     icon: <Plus className="h-4 w-4" />,
                     variant: "default" as const,
-                    onClick: openCreate,
+                    onClick: () => openCreate(),
                   },
                 ]
               : []),
@@ -533,18 +568,36 @@ export default function ExternalStructureManagement() {
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>
-              {editing ? `Edit ${getUnitLevelLabel(editing.unit_level, prefs)}` : `Add ${childLabel}`}
+              {editing
+                ? `Edit ${getUnitLevelLabel(editing.unit_level, prefs)}`
+                : `Add ${
+                    (parentUnitForCreate?.unit_level || unit?.unit_level || "region") === "zone"
+                      ? labels.woredaLabel
+                      : childLabel
+                  }`}
             </DialogTitle>
             <DialogDescription>
               {editing
                 ? "Change the name, code or description, or activate / deactivate it."
-                : `The new ${childLabel.toLowerCase()} is placed under ${unit?.name}.`}
+                : `The new ${(
+                    (parentUnitForCreate?.unit_level || unit?.unit_level || "region") === "zone"
+                      ? labels.woredaLabel
+                      : childLabel
+                  ).toLowerCase()} is placed under ${parentUnitForCreate?.name || unit?.name}.`}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-1.5">
               <Label>Name *</Label>
-              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={`${childLabel} name`} />
+              <Input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder={`${
+                  (parentUnitForCreate?.unit_level || unit?.unit_level || "region") === "zone"
+                    ? labels.woredaLabel
+                    : childLabel
+                } name`}
+              />
             </div>
             <div className="space-y-1.5">
               <Label>Code *</Label>
@@ -558,6 +611,20 @@ export default function ExternalStructureManagement() {
               <Label>Description</Label>
               <Textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} />
             </div>
+            {((editing && editing.unit_level === "zone") ||
+              (!editing && (parentUnitForCreate?.unit_level || unit?.unit_level || "region") === "region")) && (
+              <div className="flex items-center justify-between rounded-lg border border-border p-3 bg-muted/20">
+                <div>
+                  <p className="text-sm font-medium">
+                    Allow child {pluralizeUnitLabel(labels.woredaLabel)} under this {labels.zoneLabel}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Enable to allow creating and managing {pluralizeUnitLabel(labels.woredaLabel).toLowerCase()} independently under this {labels.zoneLabel.toLowerCase()}.
+                  </p>
+                </div>
+                <Switch checked={zoneAllowSubUnitsDraft} onCheckedChange={setZoneAllowSubUnitsDraft} />
+              </div>
+            )}
             {editing && (
               <div className="flex items-center justify-between rounded-lg border border-border p-3">
                 <div>
