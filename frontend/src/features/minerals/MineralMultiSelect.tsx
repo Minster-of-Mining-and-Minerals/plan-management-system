@@ -25,13 +25,30 @@ export function MineralMultiSelect({
   disabled,
   error,
 }: MineralMultiSelectProps) {
-  const { data: minerals = [], isLoading } = useGetMineralsQuery();
-
   const needsLicenseType = licenseTypeId !== undefined && !licenseTypeId;
+
+  const { data: licenseTypeMinerals = [], isFetching: isLoadingByType } = useGetMineralsQuery(
+    licenseTypeId ? { license_type_id: licenseTypeId } : undefined,
+    { skip: needsLicenseType }
+  );
+  const { data: allMinerals = [], isFetching: isLoadingAll } = useGetMineralsQuery(undefined, {
+    skip: !licenseTypeId || value.length === 0,
+  });
+
+  const isLoading = isLoadingByType || (Boolean(licenseTypeId) && value.length > 0 && isLoadingAll);
 
   const options: SelectOption[] = useMemo(() => {
     if (needsLicenseType) return [];
-    return minerals
+    const merged = new Map<string, (typeof licenseTypeMinerals)[number]>();
+    for (const m of licenseTypeMinerals) {
+      merged.set(m.mineral_id, m);
+    }
+    for (const m of allMinerals) {
+      if (value.includes(m.mineral_id) && !merged.has(m.mineral_id)) {
+        merged.set(m.mineral_id, m);
+      }
+    }
+    return Array.from(merged.values())
       .filter((m) => {
         if (value.includes(m.mineral_id)) return true;
         if (!m.is_active) return false;
@@ -46,7 +63,7 @@ export function MineralMultiSelect({
         label: m.is_active ? m.name : `${m.name} (inactive)`,
         data: { description: m.category || undefined },
       }));
-  }, [minerals, value, licenseTypeId, needsLicenseType]);
+  }, [licenseTypeMinerals, allMinerals, value, licenseTypeId, needsLicenseType]);
 
   const selected = options.filter((o) => value.includes(o.value));
 

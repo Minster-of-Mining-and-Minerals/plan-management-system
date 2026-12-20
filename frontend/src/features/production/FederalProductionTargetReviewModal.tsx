@@ -191,7 +191,7 @@ export function FederalProductionTargetReviewModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in duration-200">
-      <div className="bg-card border rounded-2xl shadow-2xl max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+      <div className="bg-card border rounded-2xl shadow-2xl max-w-4xl w-full max-h-[min(80dvh,calc(100vh-2rem))] flex flex-col overflow-hidden">
         {/* Modal Header */}
         <div className="px-6 py-4 border-b bg-muted/30 flex items-center justify-between shrink-0">
           <div>

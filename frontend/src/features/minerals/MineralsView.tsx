@@ -334,6 +334,7 @@ export function MineralsView() {
   const searchQuery = searchParams.get("search") || "";
   const [statusFilter, setStatusFilter] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
+  const [licenseTypeFilter, setLicenseTypeFilter] = useState("all");
   const [dialog, setDialog] = useState<{ open: boolean; mineral: Mineral | null; key: number }>({
     open: false,
     mineral: null,
@@ -344,6 +345,7 @@ export function MineralsView() {
   const canWrite = canAny(WRITE_PERMISSIONS as any);
 
   const { data: minerals = [], isLoading, isError, refetch } = useGetMineralsQuery();
+  const { data: licenseTypes = [] } = useGetLicenseTypesQuery();
   const [updateMineral] = useUpdateMineralMutation();
   const [deleteMineral] = useDeleteMineralMutation();
 
@@ -358,6 +360,12 @@ export function MineralsView() {
         if (!matchesActiveInactiveFilter(statusFilter, m.is_active)) return false;
         const catName = m.mineralCategory?.name || m.category || "";
         if (categoryFilter !== "all" && catName !== categoryFilter) return false;
+        if (
+          licenseTypeFilter !== "all" &&
+          !(m.licenseTypes || []).some((lt) => lt.license_type_id === licenseTypeFilter)
+        ) {
+          return false;
+        }
         return matchesSearchQuery(searchQuery, [
           m.name,
           m.code,
@@ -365,7 +373,7 @@ export function MineralsView() {
           ...(m.licenseTypes || []).map((lt) => lt.name),
         ]);
       }),
-    [minerals, statusFilter, categoryFilter, searchQuery]
+    [minerals, statusFilter, categoryFilter, licenseTypeFilter, searchQuery]
   );
 
   const openDialog = (mineral: Mineral | null) =>
@@ -520,6 +528,18 @@ export function MineralsView() {
       onChange: setCategoryFilter,
       options: [{ label: "All Categories", value: "all" }, ...categories.map((c) => ({ label: c, value: c }))],
     },
+    {
+      key: "license_type",
+      label: "License Type",
+      type: "select",
+      placeholder: "All License Types",
+      value: licenseTypeFilter,
+      onChange: setLicenseTypeFilter,
+      options: [
+        { label: "All License Types", value: "all" },
+        ...licenseTypes.map((lt) => ({ label: lt.name, value: lt.license_type_id })),
+      ],
+    },
   ];
 
   const actions: ActionButton[] = canWrite
@@ -533,7 +553,7 @@ export function MineralsView() {
         description="Unified registry of minerals, license categories, and unit configurations for company reporting."
         actions={actions}
         filters={filters}
-        filterColumnsPerRow={2}
+        filterColumnsPerRow={3}
       >
         <DataTable
           columns={columns}
@@ -542,7 +562,7 @@ export function MineralsView() {
           isError={isError}
           errorMessage="Failed to load minerals."
           onRetry={refetch}
-          resetKey={`${searchQuery}-${statusFilter}-${categoryFilter}`}
+          resetKey={`${searchQuery}-${statusFilter}-${categoryFilter}-${licenseTypeFilter}`}
         />
       </TableLayout>
       {dialog.open && (

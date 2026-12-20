@@ -658,7 +658,7 @@ export function CompanyProductionDetailTab({ companyId }: { companyId: string })
       {/* New Assignment Modal */}
       {isAssignModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto">
-          <div className="w-full max-w-lg rounded-2xl bg-card border shadow-2xl p-6 text-foreground animate-in fade-in zoom-in-95 duration-150">
+          <div className="w-full max-w-lg max-h-[min(80dvh,calc(100vh-2rem))] overflow-y-auto overscroll-contain rounded-2xl bg-card border shadow-2xl p-4 sm:p-6 text-foreground animate-in fade-in zoom-in-95 duration-150">
             <h2 className="text-xl font-bold mb-1">Assign Production Item</h2>
             <p className="text-xs text-muted-foreground mb-4">
               Configure reporting frequency and target hierarchy depth for this company.
@@ -805,7 +805,7 @@ export function CompanyProductionDetailTab({ companyId }: { companyId: string })
       {/* Target Hierarchy Modal */}
       {targetModalAssignment && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto">
-          <div className="w-full max-w-xl rounded-2xl bg-card border shadow-2xl p-6 text-foreground animate-in fade-in zoom-in-95 duration-150">
+          <div className="w-full max-w-xl max-h-[min(80dvh,calc(100vh-2rem))] overflow-y-auto overscroll-contain rounded-2xl bg-card border shadow-2xl p-4 sm:p-6 text-foreground animate-in fade-in zoom-in-95 duration-150">
             <h2 className="text-xl font-bold mb-1">Configure Target Allocation Hierarchy</h2>
             <p className="text-xs text-muted-foreground mb-4">
               Item: <span className="font-semibold text-foreground">{targetModalAssignment.productionItem?.name}</span> •{" "}
@@ -920,7 +920,7 @@ export function CompanyProductionDetailTab({ companyId }: { companyId: string })
       {/* Edit Assignment Modal */}
       {isEditModalOpen && editingAssignment && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto">
-          <div className="w-full max-w-lg rounded-2xl bg-card border shadow-2xl p-6 text-foreground animate-in fade-in zoom-in-95 duration-150">
+          <div className="w-full max-w-lg max-h-[min(80dvh,calc(100vh-2rem))] overflow-y-auto overscroll-contain rounded-2xl bg-card border shadow-2xl p-4 sm:p-6 text-foreground animate-in fade-in zoom-in-95 duration-150">
             <h2 className="text-xl font-bold mb-1">Edit Assignment Settings</h2>
             <p className="text-xs text-muted-foreground mb-4">
               Modify reporting schedule, permitted units, review policies, or status for this assignment.

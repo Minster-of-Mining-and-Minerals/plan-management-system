@@ -380,7 +380,7 @@ export function ProductionFrequenciesView() {
       {/* Add / Edit Frequency Modal */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="w-full max-w-lg rounded-2xl bg-card border shadow-2xl p-6 text-foreground animate-in fade-in zoom-in-95 duration-150">
+          <div className="w-full max-w-lg max-h-[min(80dvh,calc(100vh-2rem))] overflow-y-auto overscroll-contain rounded-2xl bg-card border shadow-2xl p-4 sm:p-6 text-foreground animate-in fade-in zoom-in-95 duration-150">
             <h2 className="text-xl font-bold mb-1">
               {editingFrequency ? `Configure Frequency: ${editingFrequency.name}` : "Add Reporting Frequency"}
             </h2>

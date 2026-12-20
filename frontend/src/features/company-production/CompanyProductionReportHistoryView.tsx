@@ -363,7 +363,7 @@ export function CompanyProductionReportHistoryView({ companyId: propCompanyId }:
       {/* Edit Report Modal */}
       {isEditModalOpen && selectedReport && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-          <div className="bg-card border border-border w-full max-w-md rounded-2xl shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+          <div className="bg-card border border-border w-full max-w-md max-h-[min(80dvh,calc(100vh-2rem))] overflow-y-auto overscroll-contain rounded-2xl shadow-xl animate-in fade-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between p-5 border-b border-border">
               <h3 className="font-bold text-foreground flex items-center gap-2">
                 <Edit2 className="h-4 w-4 text-primary" />

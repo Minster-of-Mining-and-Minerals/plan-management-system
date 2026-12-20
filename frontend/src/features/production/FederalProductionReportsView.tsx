@@ -549,7 +549,7 @@ export function FederalProductionReportsView() {
       {/* Audit / Review Modal */}
       {isReviewModalOpen && activeReport && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in duration-200">
-          <div className="w-full max-w-lg rounded-2xl border bg-card p-6 shadow-2xl space-y-5">
+          <div className="w-full max-w-lg max-h-[min(80dvh,calc(100vh-2rem))] overflow-y-auto overscroll-contain rounded-2xl border bg-card p-4 sm:p-6 shadow-2xl space-y-5">
             <div className="flex items-start justify-between border-b border-border pb-3">
               <div>
                 <h3 className="text-lg font-bold text-foreground">

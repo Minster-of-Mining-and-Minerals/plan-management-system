@@ -828,20 +828,22 @@ export function CompanyProductionAssignmentsView() {
 
       {/* Modal 1: Assign Production Item */}
       {isAssignModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto">
-          <div className="w-full max-w-lg rounded-2xl bg-card border shadow-2xl p-6 text-foreground animate-in fade-in zoom-in-95 duration-150">
-            <h2 className="text-xl font-bold mb-1">Assign Production Item to Company</h2>
-            <p className="text-xs text-muted-foreground mb-4">
-              Authorize a company to report production and establish their reporting schedule.
-            </p>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-3 sm:p-4">
+          <div className="w-full max-w-lg max-h-[min(80dvh,calc(100vh-2rem))] flex flex-col overflow-hidden rounded-2xl bg-card border shadow-2xl text-foreground animate-in fade-in zoom-in-95 duration-150">
+            <div className="px-4 sm:px-6 pt-5 pb-3 border-b shrink-0">
+              <h2 className="text-lg sm:text-xl font-bold mb-1">Assign Production Item to Company</h2>
+              <p className="text-xs text-muted-foreground">
+                Authorize a company to report production and establish their reporting schedule.
+              </p>
+            </div>
 
-            {assignError && (
-              <div className="mb-4 rounded-lg bg-destructive/10 border border-destructive/20 p-3 text-xs text-destructive">
-                {assignError}
-              </div>
-            )}
-
-            <form onSubmit={handleCreateAssignment} className="space-y-4 text-sm">
+            <form onSubmit={handleCreateAssignment} className="flex flex-col min-h-0 flex-1">
+              <div className="flex-1 overflow-y-auto overscroll-contain px-4 sm:px-6 py-4 space-y-4 text-sm">
+                {assignError && (
+                  <div className="rounded-lg bg-destructive/10 border border-destructive/20 p-3 text-xs text-destructive">
+                    {assignError}
+                  </div>
+                )}
               <div>
                 <label className="block text-xs font-semibold mb-1">Company *</label>
                 <select
@@ -902,7 +904,7 @@ export function CompanyProductionAssignmentsView() {
                 )}
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium mb-1">Reporting Frequency *</label>
                   <select
@@ -950,7 +952,7 @@ export function CompanyProductionAssignmentsView() {
                 </p>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium mb-1">Effective From *</label>
                   <DualCalendarDatePicker
@@ -999,7 +1001,9 @@ export function CompanyProductionAssignmentsView() {
                 />
               </div>
 
-              <div className="pt-3 border-t flex justify-end gap-2">
+              </div>
+
+              <div className="px-4 sm:px-6 py-3 border-t bg-card shrink-0 flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
                 <Button
                   type="button"
                   variant="outline"
@@ -1024,7 +1028,7 @@ export function CompanyProductionAssignmentsView() {
       {/* Modal 2: Configure / Revise Target Hierarchy */}
       {targetModalAssignment && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto">
-          <div className="w-full max-w-2xl rounded-2xl bg-card border shadow-2xl p-6 text-foreground animate-in fade-in zoom-in-95 duration-150">
+          <div className="w-full max-w-2xl max-h-[min(80dvh,calc(100vh-2rem))] overflow-y-auto overscroll-contain rounded-2xl bg-card border shadow-2xl p-4 sm:p-6 text-foreground animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-start justify-between mb-2">
               <div>
                 <h2 className="text-xl font-bold">Configure Target Allocation Hierarchy</h2>
@@ -1168,7 +1172,7 @@ export function CompanyProductionAssignmentsView() {
       {/* Modal 3: Edit Assignment Settings */}
       {isEditModalOpen && editingAssignment && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto">
-          <div className="w-full max-w-lg rounded-2xl bg-card border shadow-2xl p-6 text-foreground animate-in fade-in zoom-in-95 duration-150">
+          <div className="w-full max-w-lg max-h-[min(80dvh,calc(100vh-2rem))] overflow-y-auto overscroll-contain rounded-2xl bg-card border shadow-2xl p-4 sm:p-6 text-foreground animate-in fade-in zoom-in-95 duration-150">
             <h2 className="text-xl font-bold mb-1">Edit Assignment Settings</h2>
             <p className="text-xs text-muted-foreground mb-4">
               Modify reporting schedule, permitted units, review policies, or status for this assignment.
@@ -1289,7 +1293,7 @@ export function CompanyProductionAssignmentsView() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium mb-1">Effective From *</label>
                   <DualCalendarDatePicker
