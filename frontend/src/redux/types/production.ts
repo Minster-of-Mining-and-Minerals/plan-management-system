@@ -37,15 +37,31 @@ export interface MineralLicenseTypeRef {
   is_active: boolean;
 }
 
+export interface MineralUnit {
+  mineral_unit_id?: string;
+  mineral_id?: string;
+  unit_id: string;
+  conversion_factor_to_base: number | string;
+  is_default_reporting_unit: boolean;
+  is_active: boolean;
+  unit?: { unit_id: string; name: string; code: string; symbol?: string | null };
+}
+
 export interface Mineral {
   mineral_id: string;
   name: string;
   code: string;
   mineral_category_id?: string | null;
   category?: string | null;
+  base_unit_id?: string | null;
+  default_reporting_unit_id?: string | null;
+  legacy_production_item_id?: string | null;
   description?: string | null;
   is_active: boolean;
   license_count?: number;
+  baseUnit?: { unit_id: string; name: string; code: string; symbol?: string | null } | null;
+  defaultReportingUnit?: { unit_id: string; name: string; code: string; symbol?: string | null } | null;
+  supportedUnits?: MineralUnit[];
   mineralCategory?: Pick<MineralCategory, "mineral_category_id" | "name" | "code" | "is_active"> | null;
   licenseTypes?: MineralLicenseTypeRef[];
   productionItems?: Pick<ProductionItem, "production_item_id" | "name" | "code" | "is_active">[];

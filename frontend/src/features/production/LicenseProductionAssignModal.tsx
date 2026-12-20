@@ -30,11 +30,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import {
-  useGetProductionItemsQuery,
   useGetFrequenciesQuery,
   useCreateAssignmentMutation,
 } from "@/redux/api/productionApi";
-import { NO_LICENSE_ITEMS_MESSAGE } from "./useLicenseProductionItems";
+import { useLicenseProductionItems, NO_LICENSE_ITEMS_MESSAGE } from "./useLicenseProductionItems";
 import type { CompanyLicense } from "@/redux/types/license";
 import type { ProductionReportingFrequency } from "@/redux/types/production";
 import { CalendarSystemSelector } from "@/components/ui/calendar-system-selector";
@@ -57,15 +56,14 @@ export function LicenseProductionAssignModal({
   onOpenChange,
   onSuccess,
 }: LicenseProductionAssignModalProps) {
-  // Only items linked to this license's minerals.
-  const { data: productionItems = [], isLoading: itemsLoading } = useGetProductionItemsQuery(
-    { is_active: true, license_id: license.license_id },
-    { skip: !open }
+  const [selectedItemId, setSelectedItemId] = useState("");
+  const { items: productionItems, isFetching: itemsLoading } = useLicenseProductionItems(
+    open ? license.license_id : undefined,
+    selectedItemId,
+    setSelectedItemId
   );
   const { data: frequencies = [], isLoading: freqsLoading } = useGetFrequenciesQuery();
   const [createAssignment, { isLoading: isSubmitting }] = useCreateAssignmentMutation();
-
-  const [selectedItemId, setSelectedItemId] = useState("");
   const [selectedFrequencyId, setSelectedFrequencyId] = useState("");
   const [targetDepth, setTargetDepth] = useState<"annual" | "semi_annual" | "quarterly" | "monthly">("quarterly");
   const [selectedUnitId, setSelectedUnitId] = useState("");

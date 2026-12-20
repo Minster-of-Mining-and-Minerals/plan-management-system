@@ -7,6 +7,9 @@ const {
   LicenseType,
   ProductionItem,
   ProductionItemUnit,
+  Mineral,
+  MineralUnit,
+  LicenseMineral,
   ProductionReportingFrequency,
   CompanyProductionAssignment,
   CompanyProductionTarget,
@@ -44,6 +47,7 @@ async function listAssignments(query = {}) {
   const where = {};
   if (query.company_id) where.company_id = query.company_id;
   if (query.license_id) where.license_id = query.license_id;
+  if (query.mineral_id) where.mineral_id = query.mineral_id;
   if (query.production_item_id) where.production_item_id = query.production_item_id;
   if (query.is_active !== undefined) {
     where.is_active = query.is_active === "true" || query.is_active === true;
@@ -56,6 +60,20 @@ async function listAssignments(query = {}) {
         model: Company,
         as: "company",
         attributes: ["company_id", "name", "code"],
+      },
+      {
+        model: Mineral,
+        as: "mineral",
+        attributes: ["mineral_id", "name", "code", "category", "base_unit_id", "default_reporting_unit_id", "is_active"],
+        include: [
+          { model: GoldMeasurementUnit, as: "baseUnit", attributes: ["unit_id", "name", "code", "symbol"] },
+          {
+            model: MineralUnit,
+            as: "supportedUnits",
+            include: [{ model: GoldMeasurementUnit, as: "unit", attributes: ["unit_id", "name", "code", "symbol"] }],
+          },
+        ],
+        required: false,
       },
       {
         model: CompanyLicense,
@@ -116,6 +134,20 @@ async function getAssignmentById(assignmentId) {
         model: Company,
         as: "company",
         attributes: ["company_id", "name", "code"],
+      },
+      {
+        model: Mineral,
+        as: "mineral",
+        attributes: ["mineral_id", "name", "code", "category", "base_unit_id", "default_reporting_unit_id", "is_active"],
+        include: [
+          { model: GoldMeasurementUnit, as: "baseUnit", attributes: ["unit_id", "name", "code", "symbol"] },
+          {
+            model: MineralUnit,
+            as: "supportedUnits",
+            include: [{ model: GoldMeasurementUnit, as: "unit", attributes: ["unit_id", "name", "code", "symbol"] }],
+          },
+        ],
+        required: false,
       },
       {
         model: CompanyLicense,
@@ -179,6 +211,7 @@ async function createAssignment(data, userId) {
   const {
     company_id,
     license_id,
+    mineral_id,
     production_item_id,
     reporting_frequency_id,
     target_allocation_depth,
@@ -251,36 +284,80 @@ async function createAssignment(data, userId) {
     }
   }
 
-  // Verify production item exists
-  const item = await ProductionItem.findByPk(production_item_id);
-  if (!item) {
-    const err = new Error("Production item not found.");
-    err.status = 404;
-    throw err;
-  }
-  if (!item.is_active) {
-    const err = new Error(`Production item "${item.name}" is inactive and cannot be assigned.`);
+  // Resolve unified Mineral (preferring mineral_id, or resolving from production_item_id)
+  let resolvedMineralId = mineral_id || null;
+  let resolvedItemId = production_item_id || null;
+  let item = null;
+  let mineral = null;
+
+  if (resolvedMineralId) {
+    mineral = await Mineral.findByPk(resolvedMineralId);
+    if (!mineral) {
+      const err = new Error("Mineral not found.");
+      err.status = 404;
+      throw err;
+    }
+    if (!mineral.is_active) {
+      const err = new Error(`Mineral "${mineral.name}" is inactive and cannot be assigned.`);
+      err.status = 400;
+      throw err;
+    }
+    if (!resolvedItemId && mineral.legacy_production_item_id) {
+      resolvedItemId = mineral.legacy_production_item_id;
+    }
+    if (license_id) {
+      const onLicense = await LicenseMineral.findOne({
+        where: { license_id, mineral_id: resolvedMineralId },
+      });
+      if (!onLicense) {
+        const err = new Error(`"${mineral.name}" is not attached to this license.`);
+        err.status = 400;
+        throw err;
+      }
+    }
+  } else if (resolvedItemId) {
+    item = await ProductionItem.findByPk(resolvedItemId);
+    if (!item) {
+      // Fallback: caller may have passed mineral_id in production_item_id
+      mineral = await Mineral.findByPk(resolvedItemId);
+      if (!mineral) {
+        const err = new Error("Mineral / Production item not found.");
+        err.status = 404;
+        throw err;
+      }
+      resolvedMineralId = mineral.mineral_id;
+      resolvedItemId = mineral.legacy_production_item_id || null;
+    } else {
+      if (!item.is_active) {
+        const err = new Error(`Production item "${item.name}" is inactive and cannot be assigned.`);
+        err.status = 400;
+        throw err;
+      }
+      const matchedMineral = await Mineral.findOne({
+        where: { legacy_production_item_id: item.production_item_id },
+      });
+      if (matchedMineral) resolvedMineralId = matchedMineral.mineral_id;
+
+      const { getAllowedProductionItemIdsForLicense } = require("./mineralService");
+      const allowed = await getAllowedProductionItemIdsForLicense(license_id);
+      if (allowed.length && !allowed.includes(resolvedItemId)) {
+        const err = new Error(
+          `"${item.name}" is not a production item of this license's minerals. Add the mineral to the license or link the item to one of its minerals.`
+        );
+        err.status = 400;
+        throw err;
+      }
+    }
+  } else {
+    const err = new Error("mineral_id or production_item_id is required.");
     err.status = 400;
     throw err;
   }
 
-  // The item must belong to one of the license's minerals.
-  {
-    const { getAllowedProductionItemIdsForLicense } = require("./mineralService");
-    const allowed = await getAllowedProductionItemIdsForLicense(license_id);
-    if (!allowed.includes(production_item_id)) {
-      const err = new Error(
-        `"${item.name}" is not a production item of this license's minerals. Add the mineral to the license or link the item to one of its minerals.`
-      );
-      err.status = 400;
-      throw err;
-    }
-  }
-
   // Check duplicate active assignment
   const duplicateWhere = {
-    production_item_id,
     is_active: true,
+    ...(resolvedMineralId ? { mineral_id: resolvedMineralId } : { production_item_id: resolvedItemId }),
   };
   if (license_id) {
     duplicateWhere.license_id = license_id;
@@ -294,20 +371,26 @@ async function createAssignment(data, userId) {
   if (existing) {
     const err = new Error(
       license_id
-        ? "An active assignment for this production item already exists on this license."
-        : "An active assignment for this company and production item already exists."
+        ? "An active assignment for this mineral already exists on this license."
+        : "An active assignment for this company and mineral already exists."
     );
     err.status = 409;
     throw err;
   }
 
+  const sourceEntity = mineral || item;
   const assignment = await CompanyProductionAssignment.create({
     company_id,
     license_id: license_id || null,
-    production_item_id,
+    mineral_id: resolvedMineralId,
+    production_item_id: resolvedItemId,
     reporting_frequency_id,
     target_allocation_depth: target_allocation_depth || "quarterly",
-    default_reporting_unit_id: default_reporting_unit_id || item.default_reporting_unit_id || item.base_unit_id,
+    default_reporting_unit_id:
+      default_reporting_unit_id ||
+      sourceEntity?.default_reporting_unit_id ||
+      sourceEntity?.base_unit_id ||
+      null,
     effective_from,
     effective_to: effective_to || null,
     calendar_system_override: calendar_system_override || null,
@@ -989,7 +1072,8 @@ async function submitReport(data, userId, companyScope = null) {
         reporting_frequency: freqCode,
         reporting_period_key: resolvedPeriodKey,
         company_structure_id: data.company_structure_id || null,
-        production_item_id: assignment.production_item_id,
+        mineral_id: assignment.mineral_id || null,
+        production_item_id: assignment.production_item_id || null,
         report_date,
         period_label: resolvedPeriodLabel,
         quantity_reported: numQty,
@@ -3154,6 +3238,20 @@ async function getProductionDetail(assignmentId, companyScope = null) {
         model: Company,
         as: "company",
         attributes: ["company_id", "name", "code"],
+      },
+      {
+        model: Mineral,
+        as: "mineral",
+        attributes: ["mineral_id", "name", "code", "category", "base_unit_id", "default_reporting_unit_id", "is_active"],
+        include: [
+          { model: GoldMeasurementUnit, as: "baseUnit", attributes: ["unit_id", "name", "code", "symbol"] },
+          {
+            model: MineralUnit,
+            as: "supportedUnits",
+            include: [{ model: GoldMeasurementUnit, as: "unit", attributes: ["unit_id", "name", "code", "symbol"] }],
+          },
+        ],
+        required: false,
       },
       {
         model: CompanyLicense,

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Gem, Plus, Edit, Trash2 } from "lucide-react";
+import { Gem, Plus, Edit, Trash2, Scale } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { ColumnDef } from "@tanstack/react-table";
 import { Button } from "@/components/ui/button";
@@ -34,6 +34,7 @@ import {
   useDeleteMineralMutation,
 } from "@/redux/api/mineralApi";
 import { useGetLicenseTypesQuery } from "@/redux/api/licenseApi";
+import { useGetMeasurementUnitsQuery } from "@/redux/api/productionApi";
 import type { Mineral } from "@/redux/types/production";
 
 const WRITE_PERMISSIONS = [
@@ -64,10 +65,24 @@ function MineralDialog({
   const [licenseTypeIds, setLicenseTypeIds] = useState<string[]>(
     (mineral?.licenseTypes || []).map((lt) => lt.license_type_id)
   );
+  const [baseUnitId, setBaseUnitId] = useState<string>(mineral?.base_unit_id || "");
+  const [defaultUnitId, setDefaultUnitId] = useState<string>(
+    mineral?.default_reporting_unit_id || mineral?.base_unit_id || ""
+  );
+  const [supportedUnits, setSupportedUnits] = useState<
+    Array<{ unit_id: string; conversion_factor_to_base: string; is_active: boolean }>
+  >(
+    (mineral?.supportedUnits || []).map((su) => ({
+      unit_id: su.unit_id,
+      conversion_factor_to_base: String(su.conversion_factor_to_base ?? 1),
+      is_active: su.is_active !== false,
+    }))
+  );
   const [error, setError] = useState("");
 
   const { data: configuredCategories = [] } = useGetMineralCategoriesQuery();
   const { data: configuredLicenseTypes = [] } = useGetLicenseTypesQuery();
+  const { data: units = [] } = useGetMeasurementUnitsQuery();
   const [createMineral, { isLoading: creating }] = useCreateMineralMutation();
   const [updateMineral, { isLoading: updating }] = useUpdateMineralMutation();
 
@@ -105,6 +120,16 @@ function MineralDialog({
       name: name.trim(),
       code: code.trim() || undefined,
       mineral_category_id: mineralCategoryId || null,
+      base_unit_id: baseUnitId || null,
+      default_reporting_unit_id: defaultUnitId || baseUnitId || null,
+      supported_units: supportedUnits
+        .filter((su) => su.unit_id)
+        .map((su) => ({
+          unit_id: su.unit_id,
+          conversion_factor_to_base: Number(su.conversion_factor_to_base) || 1,
+          is_default_reporting_unit: su.unit_id === (defaultUnitId || baseUnitId),
+          is_active: su.is_active,
+        })),
       description: description.trim() || null,
       is_active: isActive,
       license_type_ids: licenseTypeIds,
@@ -172,6 +197,112 @@ function MineralDialog({
               onChange={(v) => setLicenseTypeIds(((v as SelectOption[]) || []).map((o) => o.value))}
               placeholder="Select one or more license types..."
             />
+          </div>
+
+          {/* Unit Configuration (merged from Production Items) */}
+          <div className="rounded-lg border p-3 space-y-3 bg-muted/20">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+              <Scale className="h-3.5 w-3.5 text-primary" />
+              <span>Unit Configuration</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label className="text-xs">Base Unit (Canonical)</Label>
+                <select
+                  className="w-full h-9 rounded-md border border-input bg-background px-2.5 text-xs"
+                  value={baseUnitId}
+                  onChange={(e) => {
+                    const nextBase = e.target.value;
+                    setBaseUnitId(nextBase);
+                    if (!defaultUnitId) setDefaultUnitId(nextBase);
+                  }}
+                >
+                  <option value="">Select base unit...</option>
+                  {units.map((u) => (
+                    <option key={u.unit_id} value={u.unit_id}>
+                      {u.name} ({u.symbol || u.code})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Default Reporting Unit</Label>
+                <select
+                  className="w-full h-9 rounded-md border border-input bg-background px-2.5 text-xs"
+                  value={defaultUnitId}
+                  onChange={(e) => setDefaultUnitId(e.target.value)}
+                >
+                  <option value="">Same as base unit</option>
+                  {units.map((u) => (
+                    <option key={u.unit_id} value={u.unit_id}>
+                      {u.name} ({u.symbol || u.code})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <Label className="text-xs text-muted-foreground">Supported Reporting Units</Label>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-7 text-xs px-2"
+                  onClick={() =>
+                    setSupportedUnits((prev) => [
+                      ...prev,
+                      { unit_id: units[0]?.unit_id || "", conversion_factor_to_base: "1", is_active: true },
+                    ])
+                  }
+                >
+                  + Add Unit
+                </Button>
+              </div>
+              {supportedUnits.map((su, idx) => (
+                <div key={idx} className="grid grid-cols-12 gap-2 items-center">
+                  <select
+                    className="col-span-6 h-8 rounded-md border border-input bg-background px-2 text-xs"
+                    value={su.unit_id}
+                    onChange={(e) =>
+                      setSupportedUnits((prev) =>
+                        prev.map((row, i) => (i === idx ? { ...row, unit_id: e.target.value } : row))
+                      )
+                    }
+                  >
+                    <option value="">Select unit...</option>
+                    {units.map((u) => (
+                      <option key={u.unit_id} value={u.unit_id}>
+                        {u.name} ({u.symbol || u.code})
+                      </option>
+                    ))}
+                  </select>
+                  <Input
+                    type="number"
+                    step="any"
+                    className="col-span-4 h-8 text-xs"
+                    placeholder="Factor to base"
+                    value={su.conversion_factor_to_base}
+                    onChange={(e) =>
+                      setSupportedUnits((prev) =>
+                        prev.map((row, i) =>
+                          i === idx ? { ...row, conversion_factor_to_base: e.target.value } : row
+                        )
+                      )
+                    }
+                  />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="col-span-2 h-8 text-xs text-destructive"
+                    onClick={() => setSupportedUnits((prev) => prev.filter((_, i) => i !== idx))}
+                  >
+                    Remove
+                  </Button>
+                </div>
+              ))}
+            </div>
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs font-semibold">Description</Label>
@@ -308,6 +439,21 @@ export function MineralsView() {
       },
     },
     {
+      id: "unit",
+      header: "Unit Config",
+      cell: ({ row }) =>
+        row.original.baseUnit ? (
+          <div className="text-xs">
+            <span className="font-medium">{row.original.baseUnit.name}</span>
+            <span className="text-muted-foreground ml-1">
+              ({row.original.supportedUnits?.length || 1} unit{(row.original.supportedUnits?.length || 1) === 1 ? "" : "s"})
+            </span>
+          </div>
+        ) : (
+          <span className="text-xs text-muted-foreground">—</span>
+        ),
+    },
+    {
       id: "licenses",
       header: "Licenses",
       cell: ({ row }) => <span className="text-sm tabular-nums">{row.original.license_count || 0}</span>,
@@ -383,8 +529,8 @@ export function MineralsView() {
   return (
     <>
       <TableLayout
-        title="Minerals"
-        description="The minerals licenses can hold, and the production items reported for each mineral."
+        title="Minerals & Production Items"
+        description="Unified registry of minerals, license categories, and unit configurations for company reporting."
         actions={actions}
         filters={filters}
         filterColumnsPerRow={2}

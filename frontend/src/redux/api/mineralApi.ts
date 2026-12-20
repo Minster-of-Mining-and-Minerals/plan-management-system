@@ -6,6 +6,14 @@ export interface MineralPayload {
   code?: string;
   mineral_category_id?: string | null;
   category?: string | null;
+  base_unit_id?: string | null;
+  default_reporting_unit_id?: string | null;
+  supported_units?: Array<{
+    unit_id: string;
+    conversion_factor_to_base: number;
+    is_default_reporting_unit?: boolean;
+    is_active?: boolean;
+  }>;
   description?: string | null;
   is_active?: boolean;
   license_type_ids?: string[];
@@ -26,7 +34,10 @@ const RELATED = [
 
 export const mineralApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
-    getMinerals: builder.query<Mineral[], { is_active?: boolean | string; search?: string } | void>({
+    getMinerals: builder.query<
+      Mineral[],
+      { is_active?: boolean | string; search?: string; license_id?: string; license_type_id?: string } | void
+    >({
       query: (params) => ({ url: "/minerals", method: "GET", params: params || {} }),
       transformResponse: (res: { data: Mineral[] }) => res.data,
       providesTags: [{ type: "Minerals", id: "LIST" }],

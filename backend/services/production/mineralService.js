@@ -5,6 +5,8 @@ const {
   Mineral,
   MineralCategory,
   MineralLicenseType,
+  MineralUnit,
+  GoldMeasurementUnit,
   LicenseType,
   LicenseMineral,
   ProductionItemMineral,
@@ -109,6 +111,16 @@ async function listMinerals(query = {}) {
   if (query.is_active !== undefined && query.is_active !== "") {
     where.is_active = query.is_active === true || query.is_active === "true";
   }
+  if (query.license_id) {
+    const links = await LicenseMineral.findAll({
+      where: { license_id: query.license_id },
+      attributes: ["mineral_id"],
+      raw: true,
+    });
+    const ids = links.map((l) => l.mineral_id);
+    if (!ids.length) return [];
+    where.mineral_id = { [Op.in]: ids };
+  }
   if (query.search) {
     const s = `%${String(query.search).trim()}%`;
     where[Op.or] = [{ name: { [Op.iLike]: s } }, { code: { [Op.iLike]: s } }, { category: { [Op.iLike]: s } }];
@@ -120,6 +132,24 @@ async function listMinerals(query = {}) {
         model: MineralCategory,
         as: "mineralCategory",
         attributes: ["mineral_category_id", "name", "code", "is_active"],
+        required: false,
+      },
+      {
+        model: GoldMeasurementUnit,
+        as: "baseUnit",
+        attributes: ["unit_id", "name", "code", "symbol"],
+        required: false,
+      },
+      {
+        model: GoldMeasurementUnit,
+        as: "defaultReportingUnit",
+        attributes: ["unit_id", "name", "code", "symbol"],
+        required: false,
+      },
+      {
+        model: MineralUnit,
+        as: "supportedUnits",
+        include: [{ model: GoldMeasurementUnit, as: "unit", attributes: ["unit_id", "name", "code", "symbol"] }],
         required: false,
       },
       {
@@ -141,6 +171,36 @@ async function listMinerals(query = {}) {
   });
   const licenseCount = Object.fromEntries(counts.map((c) => [c.mineral_id, Number(c.count)]));
   return minerals.map((m) => ({ ...m.toJSON(), license_count: licenseCount[m.mineral_id] || 0 }));
+}
+
+async function setMineralUnits(mineralId, supportedUnits, baseUnitId, defaultUnitId, transaction) {
+  if (!Array.isArray(supportedUnits)) return;
+  const rows = [];
+  const seen = new Set();
+  for (const su of supportedUnits) {
+    if (!su?.unit_id || seen.has(su.unit_id)) continue;
+    seen.add(su.unit_id);
+    rows.push({
+      mineral_id: mineralId,
+      unit_id: su.unit_id,
+      conversion_factor_to_base: Number(su.conversion_factor_to_base) || 1,
+      is_default_reporting_unit: su.unit_id === defaultUnitId || Boolean(su.is_default_reporting_unit),
+      is_active: su.is_active === undefined ? true : Boolean(su.is_active),
+    });
+  }
+  if (baseUnitId && !seen.has(baseUnitId)) {
+    rows.push({
+      mineral_id: mineralId,
+      unit_id: baseUnitId,
+      conversion_factor_to_base: 1,
+      is_default_reporting_unit: baseUnitId === defaultUnitId,
+      is_active: true,
+    });
+  }
+  await MineralUnit.destroy({ where: { mineral_id: mineralId }, transaction });
+  if (rows.length) {
+    await MineralUnit.bulkCreate(rows, { transaction });
+  }
 }
 
 async function setMineralLicenseTypes(mineralId, licenseTypeIds, transaction) {
@@ -220,12 +280,16 @@ async function createMineral(data, userId) {
   await assertUnique(name, code);
   return sequelize.transaction(async (transaction) => {
     const { mineral_category_id, category } = await resolveCategoryFields(data, null, transaction);
+    const baseUnitId = data.base_unit_id || null;
+    const defaultUnitId = data.default_reporting_unit_id || baseUnitId || null;
     const mineral = await Mineral.create(
       {
         name,
         code: code.toUpperCase(),
         mineral_category_id,
         category,
+        base_unit_id: baseUnitId,
+        default_reporting_unit_id: defaultUnitId,
         description: data.description ? String(data.description).trim() : null,
         is_active: data.is_active === undefined ? true : Boolean(data.is_active),
         created_by: userId || null,
@@ -234,6 +298,9 @@ async function createMineral(data, userId) {
     );
     if (Array.isArray(data.license_type_ids)) {
       await setMineralLicenseTypes(mineral.mineral_id, data.license_type_ids, transaction);
+    }
+    if (Array.isArray(data.supported_units) || baseUnitId) {
+      await setMineralUnits(mineral.mineral_id, data.supported_units || [], baseUnitId, defaultUnitId, transaction);
     }
     return mineral;
   });
@@ -249,12 +316,19 @@ async function updateMineral(mineralId, data) {
   return sequelize.transaction(async (transaction) => {
     const renamed = name !== mineral.name;
     const { mineral_category_id, category } = await resolveCategoryFields(data, mineral, transaction);
+    const baseUnitId = data.base_unit_id !== undefined ? (data.base_unit_id || null) : mineral.base_unit_id;
+    const defaultUnitId =
+      data.default_reporting_unit_id !== undefined
+        ? (data.default_reporting_unit_id || baseUnitId || null)
+        : mineral.default_reporting_unit_id;
     await mineral.update(
       {
         name,
         code: code.toUpperCase(),
         mineral_category_id,
         category,
+        base_unit_id: baseUnitId,
+        default_reporting_unit_id: defaultUnitId,
         description:
           data.description !== undefined ? (data.description ? String(data.description).trim() : null) : mineral.description,
         is_active: data.is_active !== undefined ? Boolean(data.is_active) : mineral.is_active,
@@ -263,6 +337,9 @@ async function updateMineral(mineralId, data) {
     );
     if (Array.isArray(data.license_type_ids)) {
       await setMineralLicenseTypes(mineralId, data.license_type_ids, transaction);
+    }
+    if (Array.isArray(data.supported_units)) {
+      await setMineralUnits(mineralId, data.supported_units, baseUnitId, defaultUnitId, transaction);
     }
     if (renamed) {
       const licenseIds = (

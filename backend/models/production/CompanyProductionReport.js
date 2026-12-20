@@ -24,6 +24,10 @@ module.exports = (sequelize, DataTypes) => {
         foreignKey: "production_item_id",
         as: "productionItem",
       });
+      CompanyProductionReport.belongsTo(models.Mineral, {
+        foreignKey: "mineral_id",
+        as: "mineral",
+      });
 
       CompanyProductionReport.belongsTo(models.GoldMeasurementUnit, {
         foreignKey: "reported_unit_id",
@@ -88,6 +92,10 @@ module.exports = (sequelize, DataTypes) => {
         allowNull: false,
       },
       license_id: {
+        type: DataTypes.UUID,
+        allowNull: true,
+      },
+      mineral_id: {
         type: DataTypes.UUID,
         allowNull: true,
       },
