@@ -222,6 +222,58 @@ function resolveReportReviewFlags(report, actorContext = null) {
 }
 
 /**
+ * Unapproved reports (pending_approval, pending_validation, rejected) are visible
+ * ONLY to the reporter (or their assigned unit) and the gate approver / validator.
+ * Everyone else only sees reports once approved (`isReportCountable`).
+ */
+function canUserViewShortTermReport(report, assignment = null, actorContext = null) {
+  if (!report) return false;
+  if (isReportCountable(report)) return true;
+  if (!actorContext || !actorContext.currentUser) return false;
+
+  const { currentUser, hasApprove, hasValidate } = actorContext;
+  const userId = currentUser.user_id;
+
+  if (report.submitted_by && userId && report.submitted_by === userId) {
+    return true;
+  }
+  if (assignment) {
+    const assignedUserIds = [
+      assignment.assigned_user_id,
+      ...(Array.isArray(assignment.assigned_user_ids) ? assignment.assigned_user_ids : []),
+    ].filter(Boolean);
+    if (userId && assignedUserIds.includes(userId)) {
+      return true;
+    }
+    const assignedDeptIds = [
+      assignment.internal_structure_id,
+      ...(Array.isArray(assignment.internal_structure_ids) ? assignment.internal_structure_ids : []),
+    ].filter(Boolean);
+    if (currentUser.internal_structure_id && assignedDeptIds.includes(currentUser.internal_structure_id)) {
+      return true;
+    }
+  }
+
+  const flags = resolveReportReviewFlags(report, actorContext);
+  if (flags.can_approve || flags.can_validate) {
+    return true;
+  }
+
+  if (
+    hasApprove &&
+    report.approver_structure_id &&
+    currentUser.internal_structure_id === report.approver_structure_id
+  ) {
+    return true;
+  }
+  if (hasValidate && report.review_status === "pending_validation") {
+    return true;
+  }
+
+  return false;
+}
+
+/**
  * Compute aggregate achievement and report stats for an assignment across its divisions & submitted reports.
  */
 function summarizeAssignmentProgress(kpi, assignment, divisions, reports = [], windowConfig = null, actorContext = null) {
@@ -246,7 +298,11 @@ function summarizeAssignmentProgress(kpi, assignment, divisions, reports = [], w
       periodTargets[div.period_label] !== undefined && periodTargets[div.period_label] !== null && periodTargets[div.period_label] !== ""
         ? Number(periodTargets[div.period_label])
         : null;
-    const report = reportsByLabel.get(String(div.period_label).trim().toLowerCase()) || null;
+    const rawReport = reportsByLabel.get(String(div.period_label).trim().toLowerCase()) || null;
+    const report =
+      rawReport && (!actorContext || canUserViewShortTermReport(rawReport, assignment, actorContext))
+        ? rawReport
+        : null;
     const lockInfo = computeDivisionLockStatus(div, todayGc, windowConfig);
 
     if (report && (report.review_status === "pending_approval" || report.review_status === "pending_validation")) {
@@ -435,6 +491,7 @@ function summarizeAssignmentByPeriodScope(kpi, assignment, divisions, reports = 
 
 module.exports = {
   isReportCountable,
+  canUserViewShortTermReport,
   resolveReportReviewFlags,
   VALID_FREQUENCIES,
   VALID_EVALUATION_MODES,

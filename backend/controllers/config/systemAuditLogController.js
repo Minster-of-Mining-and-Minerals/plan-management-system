@@ -40,6 +40,16 @@ async function resolveAuditLogUserWhere(req, query = {}) {
   if (req.user?.is_purchasing_center && req.user?.purchasing_center_id) {
     return { purchasing_center_id: req.user.purchasing_center_id };
   }
+  const perms = new Set(
+    (req.user?.permissions || []).map((p) => String(p).toUpperCase())
+  );
+  if (
+    query.portal === "company" &&
+    query.entity_id &&
+    (perms.has("COMPANY_AUDIT_LOGS:READ") || perms.has("COMPANY_SUPPORT:READ"))
+  ) {
+    return { company_id: query.entity_id };
+  }
   if (req.user?.government_structure_id) {
     const structureIndex = await loadGovernmentStructureIndex();
     const visibleIds = [

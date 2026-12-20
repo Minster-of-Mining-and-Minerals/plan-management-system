@@ -1851,18 +1851,24 @@ function AssignmentCommitmentCard({
                       <span className="text-[10px] text-emerald-600 font-semibold">Reported</span>
                     ) : winStatus === "GRACE_PERIOD" ? (
                       <span className="text-[10px] text-amber-600 font-semibold">
-                        Grace: {winDetails?.graceDaysLeft ?? 0}d left
+                        {winDetails?.graceDaysLeft === 0
+                          ? "Grace: Closes today"
+                          : `Grace: ${winDetails?.graceDaysLeft ?? 0}d left`}
                       </span>
                     ) : winStatus === "CURRENT" || winStatus === "OPEN" || winStatus === "AVAILABLE_PAST" ? (
                       <span className="text-[10px] text-teal-600 font-semibold">
                         {winDetails?.daysRemaining !== undefined
-                          ? `${winDetails.daysRemaining}d left to report`
+                          ? winDetails.daysRemaining === 0
+                            ? "Closes today"
+                            : `${winDetails.daysRemaining}d left to close`
                           : "Window Open"}
                       </span>
                     ) : winStatus === "LOCKED_FUTURE" ? (
                       <span className="text-[10px] text-slate-600 dark:text-slate-400 font-medium">
                         {winDetails?.daysUntilOpen !== undefined
-                          ? `Opens in ${winDetails.daysUntilOpen}d`
+                          ? winDetails.daysUntilOpen === 0
+                            ? "Opens today"
+                            : `Opens in ${winDetails.daysUntilOpen}d`
                           : `Opens ${winDetails?.openDate || ""}`}
                       </span>
                     ) : winStatus === "LOCKED_PAST" ? (

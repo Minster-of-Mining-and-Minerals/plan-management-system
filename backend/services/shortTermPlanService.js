@@ -25,6 +25,7 @@ const {
   summarizeAssignmentProgress,
   summarizeAssignmentByPeriodScope,
   isReportCountable,
+  canUserViewShortTermReport,
   resolveReportReviewFlags,
 } = require("../utils/shortTermPlanPeriodUtils");
 const shortTermReportApproval = require("./shortTermReportApprovalService");
@@ -345,10 +346,12 @@ class ShortTermPlanService {
           ...k,
           assignments: (k.assignments || []).map((a) => ({
             ...a,
-            reports: (a.reports || []).map((r) => ({
-              ...r,
-              ...resolveReportReviewFlags(r, actorContext),
-            })),
+            reports: (a.reports || [])
+              .filter((r) => canUserViewShortTermReport(r, a, actorContext))
+              .map((r) => ({
+                ...r,
+                ...resolveReportReviewFlags(r, actorContext),
+              })),
           })),
         }));
 
@@ -731,6 +734,9 @@ class ShortTermPlanService {
             const access = resolveAssignmentReportingAccess(a, currentUser);
             return {
               ...a,
+              reports: (a.reports || []).filter((r) =>
+                canUserViewShortTermReport(r, a, actorContext)
+              ),
               effective_frequency: effFreq,
               can_report: access.can_report,
               access_reason: access.access_reason,
@@ -894,10 +900,12 @@ class ShortTermPlanService {
 
       return {
         ...a,
-        reports: (a.reports || []).map((r) => ({
-          ...r,
-          ...resolveReportReviewFlags(r, actorContext),
-        })),
+        reports: (a.reports || [])
+          .filter((r) => canUserViewShortTermReport(r, a, actorContext))
+          .map((r) => ({
+            ...r,
+            ...resolveReportReviewFlags(r, actorContext),
+          })),
         effective_frequency: effFreq,
         can_report: access.can_report,
         access_reason: access.access_reason,

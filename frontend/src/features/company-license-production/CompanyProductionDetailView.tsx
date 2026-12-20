@@ -882,7 +882,13 @@ export function CompanyProductionDetailView({
             asChild
             className="h-8 gap-1 text-xs"
           >
-            <Link href={`/companies/${companyId}/productions${searchParams.get("planId") ? `?planId=${searchParams.get("planId")}` : ""}`}>
+            <Link
+              href={`/companies/${companyId}/productions${
+                searchParams.get("planId") || assignment?.plan_id || (assignment as any)?.plan?.plan_id
+                  ? `?planId=${searchParams.get("planId") || assignment?.plan_id || (assignment as any)?.plan?.plan_id}`
+                  : ""
+              }`}
+            >
               <ArrowLeft className="h-3.5 w-3.5" />
               Back to Productions List
             </Link>

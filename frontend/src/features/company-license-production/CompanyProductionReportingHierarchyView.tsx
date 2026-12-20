@@ -162,23 +162,51 @@ export function CompanyProductionReportingHierarchyView({
       );
     }
     if (status === "GRACE_PERIOD") {
+      const graceLeft = windowDetails?.graceDaysLeft;
+      const graceLabel =
+        graceLeft !== undefined
+          ? graceLeft === 0
+            ? "Closes today"
+            : `${graceLeft}d left`
+          : `Closes ${windowDetails?.closeDate || "soon"}`;
       return (
         <Badge className="bg-amber-100 text-amber-900 dark:bg-amber-950/70 dark:text-amber-200 border border-amber-300 dark:border-amber-700 text-[10px] font-semibold gap-1">
-          <Clock className="h-3 w-3 text-amber-600 animate-pulse" /> Grace Period: Closes {windowDetails?.closeDate || "soon"}
+          <Clock className="h-3 w-3 text-amber-600 animate-pulse" /> Grace Period ({graceLabel})
+        </Badge>
+      );
+    }
+    if (status === "AVAILABLE_PAST" && windowDetails?.phase === "opened_on_demand") {
+      return (
+        <Badge className="bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-300 dark:border-blue-700 text-[10px] font-semibold gap-1">
+          <Clock className="h-3 w-3" /> Open on Demand{windowDetails?.openUntil ? ` (until ${windowDetails.openUntil})` : ""}
         </Badge>
       );
     }
     if (status === "CURRENT" || isAccessible) {
+      const daysLeft = windowDetails?.daysRemaining;
+      const openLabel =
+        daysLeft !== undefined
+          ? daysLeft === 0
+            ? "Reporting Open (Closes today)"
+            : `Reporting Open (${daysLeft}d left to close)`
+          : "Reporting Open";
       return (
         <Badge className="bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 text-[10px] font-semibold gap-1">
-          <Clock className="h-3 w-3" /> Reporting Open
+          <Clock className="h-3 w-3" /> {openLabel}
         </Badge>
       );
     }
     if (status === "LOCKED_FUTURE") {
+      const daysUntil = windowDetails?.daysUntilOpen;
+      const futureLabel =
+        daysUntil !== undefined
+          ? daysUntil === 0
+            ? "Opens today"
+            : `Opens in ${daysUntil}d`
+          : `Opens ${windowDetails?.openDate || "upcoming"}`;
       return (
         <Badge className="bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-[10px] font-semibold gap-1">
-          <Lock className="h-3 w-3" /> Opens {windowDetails?.openDate || "upcoming"}
+          <Lock className="h-3 w-3" /> {futureLabel}
         </Badge>
       );
     }

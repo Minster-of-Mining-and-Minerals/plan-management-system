@@ -492,12 +492,12 @@ export function CompanyAssignmentLockModal({
                   p.accessStatus === "SUBMITTED";
                 const isCurrentlyOpen =
                   isManuallyUnlocked ||
+                  isInCurrentDateRange ||
                   p.isAccessible ||
                   p.accessStatus === "CURRENT" ||
                   p.accessStatus === "OPEN" ||
                   p.accessStatus === "GRACE_PERIOD" ||
-                  p.accessStatus === "AVAILABLE_PAST" ||
-                  (isInCurrentDateRange && p.accessStatus !== "NO_APPROVED_TARGET");
+                  p.accessStatus === "AVAILABLE_PAST";
 
                 let lockBadgeText = "Locked";
                 let lockBadgeColor = "bg-amber-100 text-amber-800 border-amber-300";
@@ -510,7 +510,7 @@ export function CompanyAssignmentLockModal({
                   lockBadgeText = "Grace Period (Open)";
                   lockBadgeColor =
                     "bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300 border-amber-300";
-                } else if (isCurrentlyOpen) {
+                } else if (isInCurrentDateRange || isCurrentlyOpen) {
                   lockBadgeText = "Active Window (Open)";
                   lockBadgeColor =
                     "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-300";

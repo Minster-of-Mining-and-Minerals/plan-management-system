@@ -602,6 +602,18 @@ function CompanyProductionAssignmentsInner({
             </div>
           );
         }
+        const isDocOnly = row.original.license?.licenseType?.reporting_mode === "document_only";
+        if (isDocOnly) {
+          return (
+            <Badge
+              variant="outline"
+              className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 text-[10px] gap-1"
+            >
+              <CheckCircle2 className="h-2.5 w-2.5" />
+              Not Required
+            </Badge>
+          );
+        }
         return (
           <span className="text-amber-600 dark:text-amber-400 italic flex items-center gap-1 text-xs">
             <AlertTriangle className="h-3 w-3" />
