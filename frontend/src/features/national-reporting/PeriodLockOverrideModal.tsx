@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import {
   Dialog,
   DialogContent,
@@ -97,21 +97,84 @@ export function PeriodLockOverrideModal({
   const [selectedDurationDays, setSelectedDurationDays] = useState<number | null>(5);
   const [reasonDraft, setReasonDraft] = useState("");
   const [unlockedUntilDraft, setUnlockedUntilDraft] = useState("");
+  const [confirmedLockOverrides, setConfirmedLockOverrides] = useState<Record<string, any> | null>(null);
+
+  useEffect(() => {
+    setConfirmedLockOverrides(assignment?.lock_overrides || null);
+  }, [assignment?.assignment_id, assignment?.lock_overrides]);
 
   const todayStr = useMemo(() => formatDate(new Date()), []);
   const now = useMemo(() => new Date(), []);
 
-  // Guarantee that periods are always present even if assignment was fetched without recurringPeriods
+  // Guarantee that periods are always present and reflect backend-confirmed lockOverrides immediately
   const resolvedPeriods = useMemo<ReportingPeriod[]>(() => {
     if (!assignment) return [];
 
+    const lockOverrides = confirmedLockOverrides ?? assignment.lock_overrides ?? {};
+
+    const applyOverrideToPeriod = (p: ReportingPeriod): ReportingPeriod => {
+      const pLabel = p.period_label;
+      const override =
+        lockOverrides[pLabel] ||
+        lockOverrides[pLabel.toUpperCase()] ||
+        ((p as any).division_label ? lockOverrides[(p as any).division_label] : null) ||
+        null;
+
+      if (!override || typeof override.is_unlocked !== "boolean") {
+        return p;
+      }
+
+      if (override.is_unlocked) {
+        if (override.unlocked_until) {
+          const until = new Date(override.unlocked_until);
+          if (String(override.unlocked_until).length === 10) {
+            until.setHours(23, 59, 59, 999);
+          }
+          if (until < now) {
+            return {
+              ...p,
+              is_locked: true,
+              lock_state: "closed_deadline_passed",
+              lock_reason: `Admin on-demand unlock expired on ${override.unlocked_until}`,
+              is_manually_unlocked: false,
+              lock_override: override,
+            };
+          }
+          return {
+            ...p,
+            is_locked: false,
+            lock_state: "unlocked_override",
+            lock_reason: override.reason || `Open on demand until ${override.unlocked_until}`,
+            is_manually_unlocked: true,
+            lock_override: override,
+          };
+        }
+        return {
+          ...p,
+          is_locked: false,
+          lock_state: "unlocked_override",
+          lock_reason: override.reason || "Administratively unlocked on demand",
+          is_manually_unlocked: true,
+          lock_override: override,
+        };
+      }
+
+      return {
+        ...p,
+        is_locked: true,
+        lock_state: "manually_locked",
+        lock_reason: override.reason || "Administratively locked by Federal Administrator",
+        is_manually_unlocked: false,
+        lock_override: override,
+      };
+    };
+
     const existing = assignment.recurringPeriods;
     if (existing && existing.length > 0) {
-      return existing;
+      return existing.map(applyOverrideToPeriod);
     }
 
     // Fallback: Generate the 12 standard Ethiopian fiscal year divisions
-    const lockOverrides = assignment.lock_overrides || {};
     return DIVISION_BOUNDARIES_DEF.map((div) => {
       const pLabel = div.monthLabel;
       const override =
@@ -176,11 +239,11 @@ export function PeriodLockOverrideModal({
         lock_override: override,
       };
     });
-  }, [assignment, todayStr, now]);
+  }, [assignment, confirmedLockOverrides, todayStr, now]);
 
   if (!assignment) return null;
 
-  const lockOverrides = assignment.lock_overrides || {};
+  const lockOverrides = confirmedLockOverrides ?? assignment.lock_overrides ?? {};
 
   const handleSelectDuration = (days: number) => {
     setSelectedDurationDays(days);
@@ -214,13 +277,17 @@ export function PeriodLockOverrideModal({
     if (!activePeriod || !targetAction) return;
 
     try {
-      await toggleLock({
+      const result = await toggleLock({
         assignmentId: assignment.assignment_id,
         periodLabel: activePeriod.period_label,
         isUnlocked: targetAction === "unlock",
         reason: reasonDraft.trim() || undefined,
         unlockedUntil: targetAction === "unlock" && unlockedUntilDraft ? unlockedUntilDraft : undefined,
       }).unwrap();
+
+      if (result?.lockOverrides) {
+        setConfirmedLockOverrides(result.lockOverrides);
+      }
 
       toast.success(
         targetAction === "unlock"

@@ -64,7 +64,8 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
         menuPlacement="auto"
         closeMenuOnSelect={!isMulti}
         blurInputOnSelect={true}
-        menuPosition="absolute"
+        menuPosition="fixed"
+        menuPortalTarget={typeof document !== 'undefined' ? document.body : undefined}
         onBlur={onBlur}
         styles={{
           control: (provided, state) => ({
@@ -100,6 +101,11 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
           menu: (provided) => ({
             ...provided,
             zIndex: 99999,
+          }),
+          menuPortal: (provided) => ({
+            ...provided,
+            zIndex: 99999,
+            pointerEvents: 'auto',
           }),
           multiValue: (provided) => ({
             ...provided,

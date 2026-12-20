@@ -268,7 +268,18 @@ export const nationalReportingApi = baseApi.injectEndpoints({
     }),
 
     togglePeriodLockOverride: builder.mutation<
-      NationalReportingAssignment,
+      {
+        assignmentId: string;
+        periodLabel: string;
+        override: {
+          is_unlocked: boolean;
+          unlocked_by?: string;
+          unlocked_at?: string;
+          unlocked_until?: string | null;
+          reason?: string;
+        };
+        lockOverrides: Record<string, any>;
+      },
       TogglePeriodLockPayload
     >({
       query: ({ assignmentId, ...body }) => ({
@@ -276,8 +287,12 @@ export const nationalReportingApi = baseApi.injectEndpoints({
         method: "POST",
         body,
       }),
+      transformResponse: (res: any) => res.data,
       invalidatesTags: [
         { type: "NationalAssignment", id: "LIST" },
+        { type: "NationalRequirement", id: "LIST" },
+        "NationalAssignment",
+        "NationalRequirement",
         "NationalDashboard",
       ],
     }),
