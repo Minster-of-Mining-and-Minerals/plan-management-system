@@ -377,6 +377,23 @@ export function CompanyDailyReportSubmitView({ companyId: propCompanyId }: { com
                     </option>
                   ))}
                 </select>
+                {(selectedAssignment as any)?.effective_phase_config && (
+                  <p className="text-[11px] text-muted-foreground flex items-center gap-1.5 pt-0.5">
+                    <Clock className="h-3.5 w-3.5 text-blue-600 shrink-0" />
+                    <span>
+                      Configured Window:{" "}
+                      <strong>
+                        {(selectedAssignment as any).effective_phase_config.openDaysBefore ?? 0}d opening lead
+                      </strong>{" "}
+                      &middot;{" "}
+                      <strong>
+                        {(selectedAssignment as any).effective_phase_config.allowGracePeriod
+                          ? `${(selectedAssignment as any).effective_phase_config.closeDaysAfter ?? 0}d grace period`
+                          : "No grace period"}
+                      </strong>
+                    </span>
+                  </p>
+                )}
               </div>
 
               {/* Date / Period and Quantity Grid */}

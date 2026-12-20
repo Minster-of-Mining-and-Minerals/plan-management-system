@@ -303,6 +303,23 @@ const DEFAULT_FREQUENCY_PHASE_RULES = {
   annually: { open_days_before: 30, close_days_after: 30, allow_grace_period: true, phase_description: "Opens 30 days before fiscal year end, 30-day grace period" },
 };
 
+const FREQUENCY_ALIAS_MAP = {
+  annual: "annually",
+  yearly: "annually",
+  semi_annual: "semi_annually",
+  semiannual: "semi_annually",
+  half_year: "semi_annually",
+  month: "monthly",
+  quarter: "quarterly",
+  week: "weekly",
+  day: "daily",
+};
+
+function normalizeFrequencyKey(frequency) {
+  const clean = String(frequency || "quarterly").toLowerCase().replace(/[\s\-]/g, "_");
+  return FREQUENCY_ALIAS_MAP[clean] || clean;
+}
+
 /**
  * Resolve effective reporting phase configuration for an assignment.
  * Priority:
@@ -311,7 +328,8 @@ const DEFAULT_FREQUENCY_PHASE_RULES = {
  * 3. Default system baseline matrix (DEFAULT_FREQUENCY_PHASE_RULES)
  */
 function resolveEffectivePhaseConfig(frequency, assignmentOverride = null, globalConfigsMap = {}) {
-  const cleanFreq = String(frequency || "quarterly").toLowerCase().replace(/[\s\-]/g, "_");
+  const cleanFreq = normalizeFrequencyKey(frequency);
+  const rawFreq = String(frequency || "quarterly").toLowerCase().replace(/[\s\-]/g, "_");
   const fallback = DEFAULT_FREQUENCY_PHASE_RULES[cleanFreq] || DEFAULT_FREQUENCY_PHASE_RULES.quarterly;
 
   if (assignmentOverride && assignmentOverride.is_custom) {
@@ -325,7 +343,7 @@ function resolveEffectivePhaseConfig(frequency, assignmentOverride = null, globa
     };
   }
 
-  const globalCfg = globalConfigsMap[cleanFreq] || null;
+  const globalCfg = globalConfigsMap[cleanFreq] || globalConfigsMap[rawFreq] || null;
   if (globalCfg) {
     return {
       open_days_before: Number(

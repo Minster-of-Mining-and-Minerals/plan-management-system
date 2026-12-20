@@ -37,6 +37,7 @@ const {
   buildDailyReportingMatrix,
   resolveReportingPeriodForDate,
   attachPeriodOpenings,
+  resolveEffectiveCompanyPhaseConfig,
   getBusinessToday,
 } = require("./productionPeriodAccessService");
 
@@ -53,7 +54,7 @@ async function listAssignments(query = {}) {
     where.is_active = query.is_active === "true" || query.is_active === true;
   }
 
-  return await CompanyProductionAssignment.findAll({
+  const rows = await CompanyProductionAssignment.findAll({
     where,
     include: [
       {
@@ -121,6 +122,15 @@ async function listAssignments(query = {}) {
       },
     ],
     order: [["created_at", "DESC"]],
+  });
+
+  return rows.map((row) => {
+    const plain = row.toJSON();
+    plain.effective_phase_config = resolveEffectiveCompanyPhaseConfig(
+      plain.reportingFrequency,
+      plain
+    );
+    return plain;
   });
 }
 
@@ -1284,7 +1294,13 @@ async function listReports(query = {}, companyScope = null) {
     where.company_id = query.company_id;
   }
 
-  if (query.production_item_id) where.production_item_id = query.production_item_id;
+  if (query.production_item_id) {
+    where[Op.or] = [
+      { production_item_id: query.production_item_id },
+      { mineral_id: query.production_item_id },
+    ];
+  }
+  if (query.mineral_id) where.mineral_id = query.mineral_id;
   if (query.assignment_id) where.assignment_id = query.assignment_id;
   if (query.status) where.status = query.status;
 
@@ -1302,6 +1318,35 @@ async function listReports(query = {}, companyScope = null) {
     where,
     include: [
       { model: Company, as: "company", attributes: ["company_id", "name", "code"] },
+      {
+        model: CompanyProductionAssignment,
+        as: "assignment",
+        attributes: ["assignment_id", "license_id"],
+        required: Boolean(query.license_type_id),
+        include: [
+          {
+            model: CompanyLicense,
+            as: "license",
+            attributes: ["license_id", "license_number", "license_name", "license_type_id"],
+            required: Boolean(query.license_type_id),
+            ...(query.license_type_id ? { where: { license_type_id: query.license_type_id } } : {}),
+            include: [
+              {
+                model: LicenseType,
+                as: "licenseType",
+                attributes: ["license_type_id", "name", "code"],
+              },
+            ],
+          },
+        ],
+      },
+      {
+        model: Mineral,
+        as: "mineral",
+        attributes: ["mineral_id", "name", "code"],
+        include: [{ model: GoldMeasurementUnit, as: "baseUnit" }],
+        required: false,
+      },
       {
         model: ProductionItem,
         as: "productionItem",
@@ -3276,6 +3321,15 @@ async function listTargetAmendments(filters = {}) {
     ],
     order: [["created_at", "DESC"]],
   });
+
+  return rows.map((row) => {
+    const plain = row.toJSON();
+    plain.effective_phase_config = resolveEffectiveCompanyPhaseConfig(
+      plain.reportingFrequency,
+      plain
+    );
+    return plain;
+  });
 }
 
 /**
@@ -3406,6 +3460,15 @@ async function getProductionDetail(assignmentId, companyScope = null) {
       { model: User, as: "reviewer", attributes: ["user_id", "full_name", "email"] },
     ],
     order: [["created_at", "DESC"]],
+  });
+
+  return rows.map((row) => {
+    const plain = row.toJSON();
+    plain.effective_phase_config = resolveEffectiveCompanyPhaseConfig(
+      plain.reportingFrequency,
+      plain
+    );
+    return plain;
   });
 
   const pendingAmendment =

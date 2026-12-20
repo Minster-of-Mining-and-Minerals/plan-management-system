@@ -438,7 +438,13 @@ export const nationalReportingApi = baseApi.injectEndpoints({
         method: "PUT",
         body,
       }),
-      invalidatesTags: ["PeriodConfigs" as any],
+      invalidatesTags: [
+        "PeriodConfigs" as any,
+        "NationalDashboard" as any,
+        "NationalAssignments" as any,
+        "RegionalDashboard" as any,
+        "RegionalRequirements" as any,
+      ],
     }),
 
     // ================= Regional Endpoints =================

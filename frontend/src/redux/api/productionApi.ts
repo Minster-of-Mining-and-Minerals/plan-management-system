@@ -129,7 +129,12 @@ export const productionApi = baseApi.injectEndpoints({
       }),
       transformResponse: (response: { success: boolean; data: ProductionReportingFrequency }) =>
         response.data,
-      invalidatesTags: [{ type: "ProductionFrequencies", id: "LIST" }],
+      invalidatesTags: [
+        { type: "ProductionFrequencies", id: "LIST" },
+        { type: "ProductionAssignments", id: "LIST" },
+        { type: "CompanyProductionDashboard" as any, id: "LIST" },
+        "PeriodAccess" as any,
+      ],
     }),
 
     updateFrequency: builder.mutation<
@@ -143,7 +148,12 @@ export const productionApi = baseApi.injectEndpoints({
       }),
       transformResponse: (response: { success: boolean; data: ProductionReportingFrequency }) =>
         response.data,
-      invalidatesTags: [{ type: "ProductionFrequencies", id: "LIST" }],
+      invalidatesTags: [
+        { type: "ProductionFrequencies", id: "LIST" },
+        { type: "ProductionAssignments", id: "LIST" },
+        { type: "CompanyProductionDashboard" as any, id: "LIST" },
+        "PeriodAccess" as any,
+      ],
     }),
 
     getTargetPeriods: builder.query<
@@ -505,6 +515,7 @@ export const productionApi = baseApi.injectEndpoints({
       {
         company_id?: string;
         production_item_id?: string;
+        license_type_id?: string;
         assignment_id?: string;
         status?: string;
         start_date?: string;

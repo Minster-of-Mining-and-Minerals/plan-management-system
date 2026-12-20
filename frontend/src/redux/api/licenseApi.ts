@@ -174,7 +174,16 @@ export const licenseApi = baseApi.injectEndpoints({
 
     getAllLicenseDocumentReports: builder.query<
       LicenseDocumentReport[],
-      { company_id?: string; license_id?: string; status?: string; search?: string } | void
+      {
+        company_id?: string;
+        license_id?: string;
+        license_type_id?: string;
+        production_item_id?: string;
+        status?: string;
+        start_date?: string;
+        end_date?: string;
+        search?: string;
+      } | void
     >({
       query: (params) => ({
         url: "/licenses/document-reports/all",

@@ -451,9 +451,12 @@ class RegionalNationalReportingService {
     let configByFreq = {};
     if (NationalReportingPeriodConfig) {
       try {
-        const periodConfigs = await NationalReportingPeriodConfig.findAll();
+        const periodConfigs = await NationalReportingPeriodConfig.findAll({ skipOwnerScope: true });
         periodConfigs.forEach((c) => {
-          configByFreq[String(c.frequency).toLowerCase().replace(/[\s\-]/g, "_")] = c;
+          if (!c.owner_region_id) {
+            const key = String(c.frequency).toLowerCase().replace(/[\s\-]/g, "_");
+            configByFreq[key] = c;
+          }
         });
       } catch (err) {
         console.warn("[WARN] Could not preload NationalReportingPeriodConfig:", err.message);
@@ -1398,9 +1401,12 @@ class RegionalNationalReportingService {
     let configByFreq = {};
     if (NationalReportingPeriodConfig) {
       try {
-        const periodConfigs = await NationalReportingPeriodConfig.findAll();
+        const periodConfigs = await NationalReportingPeriodConfig.findAll({ skipOwnerScope: true });
         periodConfigs.forEach((c) => {
-          configByFreq[String(c.frequency).toLowerCase().replace(/[\s\-]/g, "_")] = c;
+          if (!c.owner_region_id) {
+            const key = String(c.frequency).toLowerCase().replace(/[\s\-]/g, "_");
+            configByFreq[key] = c;
+          }
         });
       } catch (err) {
         console.warn("[WARN] Could not preload period configs for submit:", err.message);

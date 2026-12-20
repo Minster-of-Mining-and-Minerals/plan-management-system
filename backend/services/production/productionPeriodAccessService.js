@@ -627,17 +627,27 @@ function classifyReportingDate({
     };
   }
 
+  // Check if grace period is enabled for daily frequency or assignment
+  const phaseConfig = resolveEffectiveCompanyPhaseConfig(assignment?.reportingFrequency, assignment);
+
   // Today check
   if (dateStr === todayStr) {
+    const graceCloseDate = phaseConfig.allowGracePeriod
+      ? offsetDateStr(dateStr, phaseConfig.closeDaysAfter)
+      : dateStr;
     return {
       status: PERIOD_STATUS.CURRENT,
       isAccessible: true,
       reason: "Today's production reporting is open.",
+      windowDetails: {
+        openDate: dateStr,
+        closeDate: graceCloseDate,
+        phase: "active",
+        phaseConfig,
+      },
     };
   }
 
-  // Check if grace period is enabled for daily frequency or assignment
-  const phaseConfig = resolveEffectiveCompanyPhaseConfig(assignment?.reportingFrequency, assignment);
   if (phaseConfig.allowGracePeriod && phaseConfig.closeDaysAfter > 0) {
     const graceCloseDate = offsetDateStr(dateStr, phaseConfig.closeDaysAfter);
     if (todayStr <= graceCloseDate) {

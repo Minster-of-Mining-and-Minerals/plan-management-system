@@ -71,6 +71,7 @@ import {
   useGetCompanyProductionDashboardQuery,
   useGetAssignmentsQuery,
   useGetProductionPerformanceQuery,
+  useGetReportingHierarchyQuery,
 } from "@/redux/api/productionApi";
 import type {
   CompanyProductionAssignment,
@@ -1383,6 +1384,28 @@ function AssignmentCommitmentCard({
     (ct: CompanyProductionTarget) => ct.period_label === selectedPeriodLabel
   );
 
+  const { data: reportingHierarchy } = useGetReportingHierarchyQuery(
+    { assignmentId: assignment.assignment_id },
+    { skip: !assignment?.assignment_id }
+  );
+
+  const effectivePhaseConfig =
+    (reportingHierarchy?.assignment as any)?.effective_phase_config ||
+    (assignment as any)?.effective_phase_config;
+
+  const hierarchyNodes = useMemo(() => {
+    const nodes: any[] = [];
+    const walk = (node: any) => {
+      if (!node) return;
+      nodes.push(node);
+      if (Array.isArray(node.children)) {
+        node.children.forEach(walk);
+      }
+    };
+    walk(reportingHierarchy?.hierarchy);
+    return nodes;
+  }, [reportingHierarchy]);
+
   // Authoritative backend drill-down query for selected sub-period
   const { data: drillDownPerformance, isFetching: isDrillingDown } =
     useGetProductionPerformanceQuery(
@@ -1446,6 +1469,19 @@ function AssignmentCommitmentCard({
             >
               {assignment.reportingFrequency?.name || "Daily"} Reporting
             </Badge>
+            {effectivePhaseConfig && (
+              <Badge
+                variant="outline"
+                className="text-[10px] bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-300 font-medium"
+                title={effectivePhaseConfig.description || "Configured reporting window"}
+              >
+                <Clock className="h-3 w-3 mr-1" />
+                Window: {effectivePhaseConfig.openDaysBefore ?? 0}d lead ·{" "}
+                {effectivePhaseConfig.allowGracePeriod
+                  ? `${effectivePhaseConfig.closeDaysAfter ?? 0}d grace`
+                  : "No grace"}
+              </Badge>
+            )}
 
             {/* Health Badge with Red to Green Coloring */}
             <Badge
@@ -1732,6 +1768,13 @@ function AssignmentCommitmentCard({
               const targetQty = Number(ct.target_quantity || 0);
               const achRate = targetQty > 0 && reportedQty > 0 ? Math.round((reportedQty / targetQty) * 1000) / 10 : (reportedQty > 0 ? 100 : 0);
               const hasReport = matchingReports.length > 0;
+              const periodNode = hierarchyNodes.find(
+                (n: any) =>
+                  (n.label && ct.period_label && n.label === ct.period_label) ||
+                  (n.startDate === ct.period_start_date && n.endDate === ct.period_end_date)
+              );
+              const winStatus = periodNode?.accessStatus;
+              const winDetails = periodNode?.windowDetails;
 
               return (
                 <button
@@ -1786,6 +1829,18 @@ function AssignmentCommitmentCard({
                     <span>{ct.period_start_date} &rarr; {ct.period_end_date}</span>
                     {hasReport ? (
                       <span className="text-[10px] text-emerald-600 font-semibold">Reported</span>
+                    ) : winStatus === "GRACE_PERIOD" ? (
+                      <span className="text-[10px] text-amber-600 font-semibold">
+                        Grace ({winDetails?.graceDaysLeft ?? 0}d left)
+                      </span>
+                    ) : winStatus === "CURRENT" || winStatus === "OPEN" || winStatus === "AVAILABLE_PAST" ? (
+                      <span className="text-[10px] text-teal-600 font-semibold">Window Open</span>
+                    ) : winStatus === "LOCKED_FUTURE" ? (
+                      <span className="text-[10px] text-slate-500">
+                        Opens {winDetails?.openDate || ""}
+                      </span>
+                    ) : winStatus === "LOCKED_PAST" ? (
+                      <span className="text-[10px] text-rose-600 font-semibold">Window Closed</span>
                     ) : (
                       <span className="text-[10px] text-muted-foreground italic">Pending</span>
                     )}

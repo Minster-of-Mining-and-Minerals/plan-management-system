@@ -32,19 +32,21 @@ import {
   useGetProductionItemsQuery,
 } from "@/redux/api/productionApi";
 import { useGetCompaniesQuery } from "@/redux/api/companyApi";
+import { useGetLicenseTypesQuery } from "@/redux/api/licenseApi";
 import type { CompanyProductionReport } from "@/redux/types/production";
 import { FederalDocumentReportsTab } from "./FederalDocumentReportsTab";
 
 export function FederalProductionReportsView() {
   const [activeTab, setActiveTab] = useState<"production" | "documents">("production");
   const [selectedCompanyId, setSelectedCompanyId] = useState<string>("all");
+  const [selectedLicenseTypeId, setSelectedLicenseTypeId] = useState<string>("all");
   const [selectedItemId, setSelectedItemId] = useState<string>("all");
   const [selectedStatus, setSelectedStatus] = useState<string>("all");
   const [startDate, setStartDate] = useState<string>("");
   const [endDate, setEndDate] = useState<string>("");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState<number>(1);
-  const [limit, setLimit] = useState<number>(15);
+  const [limit, setLimit] = useState<number>(10);
 
   // Review Modal State
   const [activeReport, setActiveReport] = useState<CompanyProductionReport | null>(null);
@@ -56,15 +58,17 @@ export function FederalProductionReportsView() {
   const queryParams = useMemo(() => {
     const p: any = { page, limit };
     if (selectedCompanyId !== "all") p.company_id = selectedCompanyId;
+    if (selectedLicenseTypeId !== "all") p.license_type_id = selectedLicenseTypeId;
     if (selectedItemId !== "all") p.production_item_id = selectedItemId;
     if (selectedStatus !== "all") p.status = selectedStatus;
     if (startDate) p.start_date = startDate;
     if (endDate) p.end_date = endDate;
     return p;
-  }, [selectedCompanyId, selectedItemId, selectedStatus, startDate, endDate, page, limit]);
+  }, [selectedCompanyId, selectedLicenseTypeId, selectedItemId, selectedStatus, startDate, endDate, page, limit]);
 
   const { data: reportsData, isLoading, isFetching, refetch } = useGetReportsQuery(queryParams);
   const { data: companies = [] } = useGetCompaniesQuery();
+  const { data: licenseTypes = [] } = useGetLicenseTypesQuery();
   const { data: items = [] } = useGetProductionItemsQuery();
   const [reviewReport, { isLoading: isReviewing }] = useReviewReportMutation();
 
@@ -383,7 +387,7 @@ export function FederalProductionReportsView() {
           <span>Filter Submissions</span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-6 gap-3">
           <div className="space-y-1">
             <label className="text-xs font-medium text-muted-foreground">Company</label>
             <select
@@ -398,6 +402,25 @@ export function FederalProductionReportsView() {
               {companies.map((c) => (
                 <option key={c.company_id} value={c.company_id}>
                   {c.name} ({c.code})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-muted-foreground">License Type</label>
+            <select
+              value={selectedLicenseTypeId}
+              onChange={(e) => {
+                setSelectedLicenseTypeId(e.target.value);
+                setPage(1);
+              }}
+              className="w-full h-9 rounded-md border border-input bg-background px-3 text-xs focus:ring-2 focus:ring-teal-500"
+            >
+              <option value="all">All License Types</option>
+              {licenseTypes.map((lt) => (
+                <option key={lt.license_type_id} value={lt.license_type_id}>
+                  {lt.name}
                 </option>
               ))}
             </select>

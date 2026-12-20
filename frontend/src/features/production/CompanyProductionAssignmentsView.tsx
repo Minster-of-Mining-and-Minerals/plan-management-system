@@ -46,6 +46,7 @@ import {
   useListTargetAmendmentsQuery,
 } from "@/redux/api/productionApi";
 import { useLicenseProductionItems, NO_LICENSE_ITEMS_MESSAGE } from "./useLicenseProductionItems";
+import { CompanyAssignmentLockModal } from "./CompanyAssignmentLockModal";
 import { useGetCompaniesQuery } from "@/redux/api/companyApi";
 import { useGetCompanyLicensesQuery } from "@/redux/api/licenseApi";
 import type { CompanyProductionAssignment, TargetPeriodNode } from "@/redux/types/production";
@@ -643,6 +644,16 @@ export function CompanyProductionAssignmentsView() {
                 </Button>
               )
             )}
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => setLockedWindowAssignment(row.original)}
+              className="h-8 px-2 text-xs text-amber-700 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950 flex items-center gap-1"
+              title="Admin period unlock/lock management"
+            >
+              <ShieldCheck className="h-3.5 w-3.5" />
+              <span>Lock Control</span>
+            </Button>
             <Button
               variant="outline"
               size="sm"
@@ -1526,6 +1537,11 @@ export function CompanyProductionAssignmentsView() {
           )}
         </DialogContent>
       </Dialog>
+      <CompanyAssignmentLockModal
+        isOpen={Boolean(lockedWindowAssignment)}
+        onClose={() => setLockedWindowAssignment(null)}
+        assignment={lockedWindowAssignment}
+      />
     </>
   );
 }

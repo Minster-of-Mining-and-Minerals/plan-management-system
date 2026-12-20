@@ -1,5 +1,6 @@
 "use strict";
 
+const { Op } = require("sequelize");
 const {
   LicenseDocumentReport,
   CompanyLicense,
@@ -24,6 +25,14 @@ async function listAllDocumentReports(req, res) {
     if (req.query.assignment_id) {
       where.assignment_id = req.query.assignment_id;
     }
+    if (req.query.status) {
+      where.status = req.query.status;
+    }
+    if (req.query.start_date || req.query.end_date) {
+      where.report_date = {};
+      if (req.query.start_date) where.report_date[Op.gte] = req.query.start_date;
+      if (req.query.end_date) where.report_date[Op.lte] = req.query.end_date;
+    }
 
     const reports = await LicenseDocumentReport.findAll({
       where,
@@ -33,12 +42,25 @@ async function listAllDocumentReports(req, res) {
           model: CompanyLicense,
           as: "license",
           attributes: ["license_id", "license_number", "license_name", "license_type_id"],
+          required: Boolean(req.query.license_type_id),
+          ...(req.query.license_type_id ? { where: { license_type_id: req.query.license_type_id } } : {}),
           include: [{ model: LicenseType, as: "licenseType", attributes: ["license_type_id", "name", "code", "reporting_mode"] }],
         },
         {
           model: CompanyProductionAssignment,
           as: "assignment",
-          attributes: ["assignment_id", "production_item_id"],
+          attributes: ["assignment_id", "production_item_id", "mineral_id"],
+          required: Boolean(req.query.production_item_id),
+          ...(req.query.production_item_id
+            ? {
+                where: {
+                  [Op.or]: [
+                    { production_item_id: req.query.production_item_id },
+                    { mineral_id: req.query.production_item_id },
+                  ],
+                },
+              }
+            : {}),
           include: [{ model: ProductionItem, as: "productionItem", attributes: ["production_item_id", "name", "code"] }],
         },
         { model: User, as: "submitter", attributes: ["user_id", "full_name", "email"] },
