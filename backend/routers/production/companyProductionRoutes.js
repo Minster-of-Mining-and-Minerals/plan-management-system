@@ -101,6 +101,7 @@ router.get("/assignments/:id/detail", assignmentReadAccess, companyProductionCon
 router.get("/assignments/:id/reporting-hierarchy", targetProposalAccess, companyProductionController.getReportingHierarchyHandler);
 router.get("/assignments/:id/daily-matrix", targetProposalAccess, companyProductionController.getDailyReportingMatrixHandler);
 router.put("/assignments/:id", assignmentManageAccess, companyProductionController.updateAssignmentHandler);
+router.post("/assignments/:id/duplicate-next-year", assignmentManageAccess, companyProductionController.duplicateAssignmentNextYearHandler);
 
 // Back reporting on demand: open a closed past period until a given date
 const periodOpeningService = require("../../services/production/periodOpeningService");

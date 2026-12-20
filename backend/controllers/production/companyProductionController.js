@@ -802,11 +802,35 @@ async function getDailyReportingMatrixHandler(req, res, next) {
   }
 }
 
+async function duplicateAssignmentNextYearHandler(req, res, next) {
+  try {
+    if (req.user?.company_id) {
+      return res.status(403).json({
+        success: false,
+        message: "Forbidden: Only ministry administrators can roll over assignments to the next year.",
+      });
+    }
+    const created = await companyProductionService.duplicateAssignmentToNextYear(
+      req.params.id,
+      req.body || {},
+      req.user ? req.user.user_id : null
+    );
+    return res.status(201).json({
+      success: true,
+      message: "Assignment duplicated for the next reporting year.",
+      data: created,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   listAssignmentsHandler,
   getAssignmentByIdHandler,
   createAssignmentHandler,
   updateAssignmentHandler,
+  duplicateAssignmentNextYearHandler,
   saveTargetHierarchyHandler,
   saveTargetProposalHandler,
   submitTargetProposalHandler,

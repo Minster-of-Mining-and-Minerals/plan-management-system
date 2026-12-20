@@ -1831,16 +1831,22 @@ function AssignmentCommitmentCard({
                       <span className="text-[10px] text-emerald-600 font-semibold">Reported</span>
                     ) : winStatus === "GRACE_PERIOD" ? (
                       <span className="text-[10px] text-amber-600 font-semibold">
-                        Grace ({winDetails?.graceDaysLeft ?? 0}d left)
+                        Grace: {winDetails?.graceDaysLeft ?? 0}d left
                       </span>
                     ) : winStatus === "CURRENT" || winStatus === "OPEN" || winStatus === "AVAILABLE_PAST" ? (
-                      <span className="text-[10px] text-teal-600 font-semibold">Window Open</span>
+                      <span className="text-[10px] text-teal-600 font-semibold">
+                        {winDetails?.daysRemaining !== undefined
+                          ? `${winDetails.daysRemaining}d left to report`
+                          : "Window Open"}
+                      </span>
                     ) : winStatus === "LOCKED_FUTURE" ? (
-                      <span className="text-[10px] text-slate-500">
-                        Opens {winDetails?.openDate || ""}
+                      <span className="text-[10px] text-slate-600 dark:text-slate-400 font-medium">
+                        {winDetails?.daysUntilOpen !== undefined
+                          ? `Opens in ${winDetails.daysUntilOpen}d`
+                          : `Opens ${winDetails?.openDate || ""}`}
                       </span>
                     ) : winStatus === "LOCKED_PAST" ? (
-                      <span className="text-[10px] text-rose-600 font-semibold">Window Closed</span>
+                      <span className="text-[10px] text-rose-600 font-semibold">Window closed</span>
                     ) : (
                       <span className="text-[10px] text-muted-foreground italic">Pending</span>
                     )}

@@ -62,9 +62,9 @@ export const BRANDING_SIDEBAR_COLOR_FIELDS = [
 ] as const;
 
 export const BRANDING_TOOLBAR_COLOR_FIELDS = [
-  { key: "toolbar_button_color", label: "Toolbar Selected Button" },
-  { key: "toolbar_button_hover_color", label: "Toolbar Selected Button Hover" },
-  { key: "toolbar_button_text_color", label: "Toolbar Selected Button Text" },
+  { key: "toolbar_button_color", label: "Action Button Default" },
+  { key: "toolbar_button_hover_color", label: "Action Button Hover" },
+  { key: "toolbar_button_text_color", label: "Action Button Text" },
   { key: "table_header_color", label: "Table Header Background" },
   { key: "table_header_hover_color", label: "Table Header Hover" },
   { key: "table_header_text_color", label: "Table Header Text" },

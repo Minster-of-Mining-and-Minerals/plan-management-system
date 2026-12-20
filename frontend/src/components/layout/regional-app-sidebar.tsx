@@ -173,10 +173,10 @@ export function RegionalAppSidebar({ regionId }: { regionId?: string }) {
     <Sidebar
       collapsible="icon"
       variant="floating"
-      className="bg-white dark:bg-card border-r border-border text-foreground hide-scrollbar shadow-xs"
+      className="bg-sidebar border-r border-border text-sidebar-foreground hide-scrollbar shadow-xs"
     >
       {/* ---------- HEADER ---------- */}
-      <SidebarHeader className="py-5 px-4 border-b border-border/80 bg-white dark:bg-card">
+      <SidebarHeader className="py-5 px-4 border-b border-border/80 bg-sidebar">
         <SidebarMenu>
           <SidebarMenuItem>
             <Link href={basePath} className="flex items-center gap-3">
@@ -209,7 +209,7 @@ export function RegionalAppSidebar({ regionId }: { regionId?: string }) {
       </SidebarHeader>
 
       {/* ---------- CATEGORIZED SIDEBAR CONTENT (WHITE BG) ---------- */}
-      <SidebarContent className="px-3 py-3 space-y-4 hide-scrollbar [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden bg-white dark:bg-card">
+      <SidebarContent className="px-3 py-3 space-y-4 hide-scrollbar [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden bg-sidebar">
         {visibleCategories.map((cat, catIdx) => (
           <div key={cat.category || catIdx} className="space-y-1">
             {/* Category Header Label */}
@@ -249,16 +249,16 @@ export function RegionalAppSidebar({ regionId }: { regionId?: string }) {
                         href={item.url}
                         className={`flex-1 flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-all group-data-[collapsible=icon]:justify-center ${
                           active
-                            ? "bg-[#E5A93C] text-slate-950 font-bold shadow-xs hover:bg-[#d89c30]"
-                            : "text-slate-700 hover:text-slate-950 hover:bg-slate-100 dark:text-slate-300 dark:hover:text-white dark:hover:bg-slate-800/60"
+                            ? "bg-sidebar-nav-active text-sidebar-nav-active-foreground font-bold shadow-xs hover:opacity-95"
+                            : "text-sidebar-foreground/85 hover:text-sidebar-foreground hover:bg-sidebar-nav-hover"
                         }`}
                         title={item.title}
                       >
                         <item.icon
                           className={`size-4.5 shrink-0 ${
                             active
-                              ? "text-slate-950"
-                              : "text-slate-500 dark:text-slate-400"
+                              ? "text-sidebar-nav-active-foreground"
+                              : "text-sidebar-foreground/60"
                           }`}
                         />
                         <span className="truncate group-data-[collapsible=icon]:hidden">
@@ -303,16 +303,16 @@ export function RegionalAppSidebar({ regionId }: { regionId?: string }) {
                               href={child.url}
                               className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs transition-all ${
                                 childActive
-                                  ? "bg-[#E5A93C]/20 text-amber-950 dark:text-amber-200 font-semibold border-l-2 border-[#E5A93C] shadow-2xs hover:bg-[#E5A93C]/30"
-                                  : "text-slate-600 hover:text-slate-950 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800/60"
+                                  ? "bg-sidebar-subnav-active text-sidebar-subnav-active-foreground font-semibold border-l-2 border-sidebar-nav-active shadow-2xs hover:opacity-95"
+                                  : "text-sidebar-foreground/75 hover:text-sidebar-foreground hover:bg-sidebar-nav-hover"
                               }`}
                               title={child.title}
                             >
                               <child.icon
                                 className={`size-3.5 shrink-0 ${
                                   childActive
-                                    ? "text-[#C7871C] dark:text-[#F3C973]"
-                                    : "text-slate-400 dark:text-slate-500"
+                                    ? "text-sidebar-subnav-active-foreground"
+                                    : "text-sidebar-foreground/55"
                                 }`}
                               />
                               <span className="truncate">{child.title}</span>
@@ -329,8 +329,8 @@ export function RegionalAppSidebar({ regionId }: { regionId?: string }) {
                           href={item.url}
                           className={`flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs transition-all ${
                             pathname === item.url
-                              ? "bg-[#E5A93C]/20 text-amber-950 dark:text-amber-200 font-semibold border-l-2 border-[#E5A93C] shadow-2xs"
-                              : "text-slate-600 hover:text-slate-950 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800/60"
+                              ? "bg-sidebar-subnav-active text-sidebar-subnav-active-foreground font-semibold border-l-2 border-sidebar-nav-active shadow-2xs"
+                              : "text-sidebar-foreground/75 hover:text-sidebar-foreground hover:bg-sidebar-nav-hover"
                           }`}
                           title={`All ${structureLabels.externalStructureLabel}`}
                         >
@@ -346,8 +346,8 @@ export function RegionalAppSidebar({ regionId }: { regionId?: string }) {
                                 href={unitUrl}
                                 className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md text-xs transition-all ${
                                   unitActive
-                                    ? "bg-[#E5A93C]/20 text-amber-950 dark:text-amber-200 font-semibold border-l-2 border-[#E5A93C] shadow-2xs"
-                                    : "text-slate-600 hover:text-slate-950 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800/60"
+                                    ? "bg-sidebar-subnav-active text-sidebar-subnav-active-foreground font-semibold border-l-2 border-sidebar-nav-active shadow-2xs"
+                                    : "text-sidebar-foreground/75 hover:text-sidebar-foreground hover:bg-sidebar-nav-hover"
                                 }`}
                                 title={`${unit.name} (${unit.unit_level_label})`}
                               >
@@ -370,8 +370,8 @@ export function RegionalAppSidebar({ regionId }: { regionId?: string }) {
                                         href={subUrl}
                                         className={`flex items-center justify-between gap-2 px-2 py-1 rounded-md text-[11px] transition-all ${
                                           subActive
-                                            ? "bg-[#E5A93C]/20 text-amber-950 dark:text-amber-200 font-semibold"
-                                            : "text-slate-500 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800/60"
+                                            ? "bg-sidebar-subnav-active text-sidebar-subnav-active-foreground font-semibold"
+                                            : "text-sidebar-foreground/70 hover:text-sidebar-foreground hover:bg-sidebar-nav-hover"
                                         }`}
                                         title={`${sub.name} (${sub.unit_level_label})`}
                                       >

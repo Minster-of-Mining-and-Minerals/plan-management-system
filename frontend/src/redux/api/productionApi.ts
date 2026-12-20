@@ -239,6 +239,24 @@ export const productionApi = baseApi.injectEndpoints({
       ],
     }),
 
+    duplicateAssignmentNextYear: builder.mutation<
+      CompanyProductionAssignment,
+      { id: string; effective_from?: string; effective_to?: string | null; notes?: string | null }
+    >({
+      query: ({ id, ...body }) => ({
+        url: `/production/company/assignments/${id}/duplicate-next-year`,
+        method: "POST",
+        body,
+      }),
+      transformResponse: (response: { success: boolean; data: CompanyProductionAssignment }) =>
+        response.data,
+      invalidatesTags: [
+        { type: "CompanyProductionAssignments", id: "LIST" },
+        { type: "ProductionDashboard", id: "FEDERAL" },
+        { type: "ProductionDashboard", id: "COMPANY" },
+      ],
+    }),
+
     saveTargetHierarchy: builder.mutation<
       CompanyProductionTarget[],
       { id: string; targets: TargetPeriodNode[]; revision_reason?: string }
@@ -791,6 +809,7 @@ export const {
   useGetAssignmentByIdQuery,
   useCreateAssignmentMutation,
   useUpdateAssignmentMutation,
+  useDuplicateAssignmentNextYearMutation,
   useSaveTargetHierarchyMutation,
   useGetTargetsByAssignmentQuery,
   useGetProductionDetailQuery,

@@ -14,7 +14,9 @@ import {
   RotateCcw,
   CheckCircle2,
   LockOpen,
+  Calendar,
 } from "lucide-react";
+import { toast } from "sonner";
 import {
   Dialog,
   DialogContent,
@@ -40,6 +42,7 @@ import {
   useGetAssignmentsQuery,
   useCreateAssignmentMutation,
   useUpdateAssignmentMutation,
+  useDuplicateAssignmentNextYearMutation,
   useSaveTargetHierarchyMutation,
   useGetFrequenciesQuery,
   useGetTargetPeriodsQuery,
@@ -130,6 +133,7 @@ export function CompanyProductionAssignmentsView() {
 
   const [createAssignment, { isLoading: isCreatingAssignment }] = useCreateAssignmentMutation();
   const [updateAssignment, { isLoading: isUpdatingAssignment }] = useUpdateAssignmentMutation();
+  const [duplicateNextYear, { isLoading: isDuplicatingYear }] = useDuplicateAssignmentNextYearMutation();
   const [saveTargetHierarchy, { isLoading: isSavingTargets }] = useSaveTargetHierarchyMutation();
 
   // Dynamic target period generator query for target hierarchy modal
@@ -644,6 +648,27 @@ export function CompanyProductionAssignmentsView() {
                 </Button>
               )
             )}
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={async () => {
+                const name = row.original.productionItem?.name || "this assignment";
+                if (!window.confirm(`Duplicate "${name}" for ${row.original.company?.name} into the next reporting year?`)) return;
+                try {
+                  await duplicateNextYear({ id: row.original.assignment_id }).unwrap();
+                  toast.success("Assignment rolled over to the next reporting year.");
+                  refetch();
+                } catch (err: any) {
+                  toast.error(err?.data?.message || err?.message || "Failed to roll over assignment.");
+                }
+              }}
+              disabled={isDuplicatingYear}
+              className="h-8 px-2 text-xs text-blue-700 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-950 flex items-center gap-1"
+              title="Duplicate assignment for next reporting year"
+            >
+              <Calendar className="h-3.5 w-3.5" />
+              <span>Next Year</span>
+            </Button>
             <Button
               size="sm"
               variant="ghost"

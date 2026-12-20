@@ -3321,15 +3321,6 @@ async function listTargetAmendments(filters = {}) {
     ],
     order: [["created_at", "DESC"]],
   });
-
-  return rows.map((row) => {
-    const plain = row.toJSON();
-    plain.effective_phase_config = resolveEffectiveCompanyPhaseConfig(
-      plain.reportingFrequency,
-      plain
-    );
-    return plain;
-  });
 }
 
 /**
@@ -3462,15 +3453,6 @@ async function getProductionDetail(assignmentId, companyScope = null) {
     order: [["created_at", "DESC"]],
   });
 
-  return rows.map((row) => {
-    const plain = row.toJSON();
-    plain.effective_phase_config = resolveEffectiveCompanyPhaseConfig(
-      plain.reportingFrequency,
-      plain
-    );
-    return plain;
-  });
-
   const pendingAmendment =
     allAmendments.find((a) =>
       ["amendment_submitted", "amendment_under_review", "amendment_revision_requested"].includes(a.status)
@@ -3541,11 +3523,138 @@ async function getDailyReportingMatrix({ assignmentId, month, companyScope = nul
   return await buildDailyReportingMatrix({ assignmentId, monthStr: month });
 }
 
+async function duplicateAssignmentToNextYear(assignmentId, data = {}, userId = null) {
+  const source = await CompanyProductionAssignment.findByPk(assignmentId, {
+    include: [
+      { model: CompanyLicense, as: "license" },
+      { model: CompanyProductionResponsibility, as: "responsibilities" },
+    ],
+  });
+  if (!source) {
+    const err = new Error("Assignment not found.");
+    err.status = 404;
+    throw err;
+  }
+
+  const addOneYearIso = (dateStr) => {
+    if (!dateStr) return null;
+    const [y, m, d] = String(dateStr).slice(0, 10).split("-").map(Number);
+    const dt = new Date(Date.UTC(y + 1, m - 1, d));
+    return dt.toISOString().slice(0, 10);
+  };
+
+  let nextFrom = data.effective_from || null;
+  if (!nextFrom) {
+    if (source.effective_to) {
+      const [y, m, d] = String(source.effective_to).slice(0, 10).split("-").map(Number);
+      const dt = new Date(Date.UTC(y, m - 1, d + 1));
+      nextFrom = dt.toISOString().slice(0, 10);
+    } else if (source.effective_from) {
+      nextFrom = addOneYearIso(source.effective_from);
+    } else {
+      nextFrom = new Date().toISOString().slice(0, 10);
+    }
+  }
+
+  let nextTo = data.effective_to !== undefined ? data.effective_to : null;
+  if (!nextTo) {
+    if (source.effective_to) {
+      nextTo = addOneYearIso(source.effective_to);
+    } else {
+      const cal = source.calendar_system_override || "EC";
+      nextTo = calculateCalendarAnnualEndDate(nextFrom, cal);
+    }
+  }
+
+  if (source.license?.effective_end_date && nextFrom > source.license.effective_end_date) {
+    const err = new Error(
+      `Cannot roll over: next period start (${nextFrom}) exceeds license end date (${source.license.effective_end_date}).`
+    );
+    err.status = 400;
+    throw err;
+  }
+  if (source.license?.effective_end_date && nextTo && nextTo > source.license.effective_end_date) {
+    nextTo = source.license.effective_end_date;
+  }
+  if (nextTo && new Date(nextTo) < new Date(nextFrom)) {
+    const err = new Error("Effective end date cannot be earlier than start date.");
+    err.status = 400;
+    throw err;
+  }
+
+  const dupWhere = {
+    company_id: source.company_id,
+    effective_from: nextFrom,
+    ...(source.license_id ? { license_id: source.license_id } : {}),
+    ...(source.mineral_id
+      ? { mineral_id: source.mineral_id }
+      : { production_item_id: source.production_item_id }),
+  };
+  const existing = await CompanyProductionAssignment.findOne({ where: dupWhere });
+  if (existing) {
+    const err = new Error(`An assignment for this period starting ${nextFrom} already exists.`);
+    err.status = 409;
+    throw err;
+  }
+
+  return await sequelize.transaction(async (transaction) => {
+    const created = await CompanyProductionAssignment.create(
+      {
+        company_id: source.company_id,
+        license_id: source.license_id,
+        mineral_id: source.mineral_id,
+        production_item_id: source.production_item_id,
+        reporting_frequency_id: source.reporting_frequency_id,
+        target_allocation_depth: source.target_allocation_depth,
+        default_reporting_unit_id: source.default_reporting_unit_id,
+        effective_from: nextFrom,
+        effective_to: nextTo,
+        calendar_system_override: source.calendar_system_override,
+        requires_review: source.requires_review,
+        allow_past_reporting: source.allow_past_reporting,
+        past_reporting_duration: source.past_reporting_duration,
+        past_reporting_unit: source.past_reporting_unit,
+        allow_report_updates: source.allow_report_updates,
+        is_custom_reporting_window: source.is_custom_reporting_window,
+        reporting_phase_open_days_before: source.reporting_phase_open_days_before,
+        reporting_phase_close_days_after: source.reporting_phase_close_days_after,
+        allow_grace_period: source.allow_grace_period,
+        custom_window_notes: source.custom_window_notes,
+        notes: data.notes !== undefined ? data.notes : source.notes,
+        is_active: true,
+        assigned_by: userId,
+      },
+      { transaction }
+    );
+
+    if (Array.isArray(source.responsibilities) && source.responsibilities.length > 0) {
+      await CompanyProductionResponsibility.bulkCreate(
+        source.responsibilities
+          .filter((r) => r.is_active !== false)
+          .map((r) => ({
+            assignment_id: created.assignment_id,
+            user_id: r.user_id,
+            company_structure_id: r.company_structure_id,
+            role_id: r.role_id,
+            responsibility_type: r.responsibility_type,
+            notes: r.notes,
+            is_active: true,
+            assigned_by: userId,
+          })),
+        { transaction }
+      );
+    }
+
+    return created;
+  });
+}
+
 module.exports = {
   listAssignments,
   getAssignmentById,
   createAssignment,
   updateAssignment,
+  duplicateAssignmentToNextYear,
   saveTargetHierarchy,
   getTargetsByAssignment,
   saveTargetProposal,
