@@ -3,9 +3,11 @@
 const { Op } = require("sequelize");
 const {
   Mineral,
+  MineralCategory,
+  MineralLicenseType,
+  LicenseType,
   LicenseMineral,
   ProductionItemMineral,
-  ProductionItem,
   CompanyLicense,
   sequelize,
 } = require("../../models");
@@ -90,10 +92,17 @@ async function listMinerals(query = {}) {
     where,
     include: [
       {
-        model: ProductionItem,
-        as: "productionItems",
-        attributes: ["production_item_id", "name", "code", "is_active"],
+        model: MineralCategory,
+        as: "mineralCategory",
+        attributes: ["mineral_category_id", "name", "code", "is_active"],
+        required: false,
+      },
+      {
+        model: LicenseType,
+        as: "licenseTypes",
+        attributes: ["license_type_id", "name", "code", "is_active"],
         through: { attributes: [] },
+        required: false,
       },
     ],
     order: [["category", "ASC"], ["name", "ASC"]],
@@ -107,26 +116,50 @@ async function listMinerals(query = {}) {
   return minerals.map((m) => ({ ...m.toJSON(), license_count: licenseCount[m.mineral_id] || 0 }));
 }
 
-async function setMineralItems(mineralId, itemIds, transaction) {
-  const ids = [...new Set((Array.isArray(itemIds) ? itemIds : []).filter(Boolean))];
+async function setMineralLicenseTypes(mineralId, licenseTypeIds, transaction) {
+  const ids = [...new Set((Array.isArray(licenseTypeIds) ? licenseTypeIds : []).filter(Boolean))];
   if (ids.length) {
-    const found = await ProductionItem.count({ where: { production_item_id: { [Op.in]: ids } }, transaction });
-    if (found !== ids.length) throw httpError(400, "One or more production items were not found.");
+    const found = await LicenseType.count({ where: { license_type_id: { [Op.in]: ids } }, transaction });
+    if (found !== ids.length) throw httpError(400, "One or more selected license types were not found.");
   }
-  await ProductionItemMineral.destroy({
-    where: { mineral_id: mineralId, production_item_id: { [Op.notIn]: ids.length ? ids : [null] } },
+  await MineralLicenseType.destroy({
+    where: { mineral_id: mineralId, license_type_id: { [Op.notIn]: ids.length ? ids : [null] } },
     transaction,
   });
   const current = (
-    await ProductionItemMineral.findAll({ where: { mineral_id: mineralId }, attributes: ["production_item_id"], transaction })
-  ).map((r) => r.production_item_id);
+    await MineralLicenseType.findAll({ where: { mineral_id: mineralId }, attributes: ["license_type_id"], transaction })
+  ).map((r) => r.license_type_id);
   const toAdd = ids.filter((id) => !current.includes(id));
   if (toAdd.length) {
-    await ProductionItemMineral.bulkCreate(
-      toAdd.map((production_item_id) => ({ production_item_id, mineral_id: mineralId })),
+    await MineralLicenseType.bulkCreate(
+      toAdd.map((license_type_id) => ({ license_type_id, mineral_id: mineralId })),
       { transaction }
     );
   }
+}
+
+async function resolveCategoryFields(data, existingMineral = null, transaction = null) {
+  if (data.mineral_category_id !== undefined) {
+    if (!data.mineral_category_id) {
+      return { mineral_category_id: null, category: null };
+    }
+    const cat = await MineralCategory.findByPk(data.mineral_category_id, { transaction });
+    if (!cat) throw httpError(400, "Selected mineral category was not found.");
+    return { mineral_category_id: cat.mineral_category_id, category: cat.name };
+  }
+  if (data.category !== undefined) {
+    const catName = data.category ? String(data.category).trim() : null;
+    if (!catName) return { mineral_category_id: null, category: null };
+    const cat = await MineralCategory.findOne({
+      where: sequelize.where(sequelize.fn("LOWER", sequelize.fn("TRIM", sequelize.col("name"))), catName.toLowerCase()),
+      transaction,
+    });
+    return { mineral_category_id: cat ? cat.mineral_category_id : null, category: cat ? cat.name : catName };
+  }
+  return {
+    mineral_category_id: existingMineral ? existingMineral.mineral_category_id : null,
+    category: existingMineral ? existingMineral.category : null,
+  };
 }
 
 async function assertUnique(name, code, exceptId) {
@@ -159,19 +192,21 @@ async function createMineral(data, userId) {
   const code = String(data.code || "").trim() || toCode(name);
   await assertUnique(name, code);
   return sequelize.transaction(async (transaction) => {
+    const { mineral_category_id, category } = await resolveCategoryFields(data, null, transaction);
     const mineral = await Mineral.create(
       {
         name,
         code: code.toUpperCase(),
-        category: data.category ? String(data.category).trim() : null,
+        mineral_category_id,
+        category,
         description: data.description ? String(data.description).trim() : null,
         is_active: data.is_active === undefined ? true : Boolean(data.is_active),
         created_by: userId || null,
       },
       { transaction }
     );
-    if (Array.isArray(data.production_item_ids)) {
-      await setMineralItems(mineral.mineral_id, data.production_item_ids, transaction);
+    if (Array.isArray(data.license_type_ids)) {
+      await setMineralLicenseTypes(mineral.mineral_id, data.license_type_ids, transaction);
     }
     return mineral;
   });
@@ -186,19 +221,21 @@ async function updateMineral(mineralId, data) {
   await assertUnique(name, code, mineralId);
   return sequelize.transaction(async (transaction) => {
     const renamed = name !== mineral.name;
+    const { mineral_category_id, category } = await resolveCategoryFields(data, mineral, transaction);
     await mineral.update(
       {
         name,
         code: code.toUpperCase(),
-        category: data.category !== undefined ? (data.category ? String(data.category).trim() : null) : mineral.category,
+        mineral_category_id,
+        category,
         description:
           data.description !== undefined ? (data.description ? String(data.description).trim() : null) : mineral.description,
         is_active: data.is_active !== undefined ? Boolean(data.is_active) : mineral.is_active,
       },
       { transaction }
     );
-    if (Array.isArray(data.production_item_ids)) {
-      await setMineralItems(mineralId, data.production_item_ids, transaction);
+    if (Array.isArray(data.license_type_ids)) {
+      await setMineralLicenseTypes(mineralId, data.license_type_ids, transaction);
     }
     if (renamed) {
       const licenseIds = (
@@ -218,7 +255,7 @@ async function deleteMineral(mineralId) {
     throw httpError(400, `"${mineral.name}" is used by ${used} license(s). Deactivate it instead.`);
   }
   await sequelize.transaction(async (transaction) => {
-    await ProductionItemMineral.destroy({ where: { mineral_id: mineralId }, transaction });
+    await MineralLicenseType.destroy({ where: { mineral_id: mineralId }, transaction });
     await mineral.destroy({ transaction });
   });
 }

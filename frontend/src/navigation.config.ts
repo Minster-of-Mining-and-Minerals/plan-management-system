@@ -138,12 +138,6 @@ export const PRIVATE_CATEGORIZED_NAVIGATION: NavCategory[] = [
             anyPermissions: ["COMPANY_PRODUCTION:READ", "COMPANY_PRODUCTION:ASSIGN", "COMPANY_PRODUCTION:MANAGE"],
           },
           {
-            title: "Production Items",
-            url: "/admin/production/items",
-            icon: Scale,
-            anyPermissions: ["PRODUCTION_ITEMS:READ", "PRODUCTION_ITEMS:MANAGE"],
-          },
-          {
             title: "Reporting Configuration",
             url: "/admin/production/configuration",
             icon: SlidersHorizontal,
@@ -201,12 +195,24 @@ export const PRIVATE_CATEGORIZED_NAVIGATION: NavCategory[] = [
             url: "/admin/minerals",
             icon: Gem,
             anyPermissions: [
+              "MINERALS:READ",
+              "MINERALS:MANAGE",
               "COMPANIES:READ",
               "COMPANIES:MANAGE",
               "COMPANY_LICENSES:READ",
               "COMPANY_LICENSES:MANAGE",
-              "PRODUCTION_ITEMS:READ",
-              "PRODUCTION_ITEMS:MANAGE",
+            ],
+          },
+          {
+            title: "Configuration",
+            url: "/admin/companies/configuration",
+            icon: SlidersHorizontal,
+            anyPermissions: [
+              "LICENSE_TYPES:READ",
+              "LICENSE_TYPES:MANAGE",
+              "MINERAL_CATEGORIES:READ",
+              "MINERAL_CATEGORIES:MANAGE",
+              "COMPANY_LICENSES:MANAGE",
             ],
           },
           {

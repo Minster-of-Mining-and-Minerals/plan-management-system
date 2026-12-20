@@ -1,11 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import { History, ChevronLeft, ChevronRight } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { ColumnDef } from "@tanstack/react-table";
+import { TableLayout } from "@/features/template/component/tableList/TableLayout";
+import { DataTable } from "@/features/template/component/tableList/DataTable";
 import { useGetCompanySupportActivityQuery } from "@/redux/api/companyManagerApi";
+
+type SupportActivityRow = {
+  id: string;
+  created_at: string;
+  company_name?: string | null;
+  summary: string;
+  details?: { fields?: string[] } | null;
+  user?: { full_name?: string | null; email?: string | null } | null;
+};
 
 function formatWhen(iso: string) {
   const d = new Date(iso);
@@ -23,82 +31,81 @@ export function CompanySupportActivity({
   companyId?: string;
   title?: string;
 }) {
-  const [page, setPage] = useState(1);
+  const [pageIndex, setPageIndex] = useState(0);
+  const [pageSize, setPageSize] = useState(15);
+
   const { data, isFetching, error } = useGetCompanySupportActivityQuery(
-    { company_id: companyId, page, limit: 15 },
+    { company_id: companyId, page: pageIndex + 1, limit: pageSize },
     { refetchOnMountOrArgChange: true }
   );
-  const rows = data?.data || [];
-  const totalPages = data?.pagination.totalPages || 1;
+
+  const rows = (data?.data || []) as SupportActivityRow[];
+  const totalRowCount = data?.pagination?.total ?? rows.length;
+
+  const columns: ColumnDef<SupportActivityRow>[] = [
+    {
+      accessorKey: "created_at",
+      header: "When",
+      cell: ({ row }) => (
+        <span className="whitespace-nowrap text-sm">{formatWhen(row.original.created_at)}</span>
+      ),
+    },
+    {
+      id: "who",
+      header: "Who",
+      cell: ({ row }) => (
+        <div>
+          <div className="font-medium text-sm">{row.original.user?.full_name || "Unknown user"}</div>
+          <div className="text-xs text-muted-foreground">{row.original.user?.email || "—"}</div>
+        </div>
+      ),
+    },
+    ...(!companyId
+      ? [
+          {
+            accessorKey: "company_name",
+            header: "Company",
+            cell: ({ row }: { row: { original: SupportActivityRow } }) => (
+              <span className="text-sm">{row.original.company_name || "—"}</span>
+            ),
+          } satisfies ColumnDef<SupportActivityRow>,
+        ]
+      : []),
+    {
+      accessorKey: "summary",
+      header: "What",
+      cell: ({ row }) => (
+        <div>
+          <div className="text-sm">{row.original.summary}</div>
+          {row.original.details?.fields && row.original.details.fields.length > 0 && (
+            <div className="text-xs text-muted-foreground">
+              Fields: {row.original.details.fields.join(", ")}
+            </div>
+          )}
+        </div>
+      ),
+    },
+  ];
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <History className="h-5 w-5 text-primary" /> {title}
-        </CardTitle>
-        <CardDescription>
-          Changes made by federal staff{companyId ? " to this company" : " to companies"}, newest first. Field values
-          are not stored, only which fields changed.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>When</TableHead>
-              <TableHead>Who</TableHead>
-              {!companyId && <TableHead>Company</TableHead>}
-              <TableHead>What</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {error ? (
-              <TableRow>
-                <TableCell colSpan={companyId ? 3 : 4} className="py-8 text-center text-muted-foreground">
-                  {(error as any)?.data?.message || "Could not load activity."}
-                </TableCell>
-              </TableRow>
-            ) : rows.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={companyId ? 3 : 4} className="py-8 text-center text-muted-foreground">
-                  {isFetching ? "Loading…" : "No activity yet."}
-                </TableCell>
-              </TableRow>
-            ) : (
-              rows.map((r) => (
-                <TableRow key={r.id}>
-                  <TableCell className="whitespace-nowrap text-sm">{formatWhen(r.created_at)}</TableCell>
-                  <TableCell>
-                    <div className="font-medium">{r.user?.full_name || "Unknown user"}</div>
-                    <div className="text-xs text-muted-foreground">{r.user?.email}</div>
-                  </TableCell>
-                  {!companyId && <TableCell>{r.company_name || "—"}</TableCell>}
-                  <TableCell>
-                    <div>{r.summary}</div>
-                    {r.details?.fields && r.details.fields.length > 0 && (
-                      <div className="text-xs text-muted-foreground">Fields: {r.details.fields.join(", ")}</div>
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-        {totalPages > 1 && (
-          <div className="flex items-center justify-end gap-2 text-sm">
-            <span className="text-muted-foreground">
-              Page {page} of {totalPages}
-            </span>
-            <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-              <ChevronLeft className="h-4 w-4" />
-            </Button>
-            <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>
-              <ChevronRight className="h-4 w-4" />
-            </Button>
-          </div>
-        )}
-      </CardContent>
-    </Card>
+    <TableLayout
+      title={title}
+      description={`Changes made by federal staff${companyId ? " to this company" : " to companies"}, newest first. Field values are not stored, only which fields changed.`}
+    >
+      <DataTable
+        columns={columns}
+        data={rows}
+        isLoading={isFetching}
+        errorMessage={(error as any)?.data?.message || (error ? "Could not load activity." : undefined)}
+        paginationMode="server"
+        totalRowCount={totalRowCount}
+        pageIndex={pageIndex}
+        pageSize={pageSize}
+        onPaginationChange={(idx, size) => {
+          setPageIndex(idx);
+          setPageSize(size);
+        }}
+      />
+    </TableLayout>
   );
 }

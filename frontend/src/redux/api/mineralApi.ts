@@ -1,13 +1,21 @@
 import { baseApi } from "../baseApi";
-import type { Mineral } from "../types/production";
+import type { Mineral, MineralCategory } from "../types/production";
 
 export interface MineralPayload {
   name?: string;
   code?: string;
+  mineral_category_id?: string | null;
   category?: string | null;
   description?: string | null;
   is_active?: boolean;
-  production_item_ids?: string[];
+  license_type_ids?: string[];
+}
+
+export interface MineralCategoryPayload {
+  name?: string;
+  code?: string;
+  description?: string | null;
+  is_active?: boolean;
 }
 
 const RELATED = [
@@ -37,6 +45,25 @@ export const mineralApi = baseApi.injectEndpoints({
       query: (id) => ({ url: `/minerals/${id}`, method: "DELETE" }),
       invalidatesTags: RELATED,
     }),
+    getMineralCategories: builder.query<MineralCategory[], { is_active?: boolean | string; search?: string } | void>({
+      query: (params) => ({ url: "/mineral-categories", method: "GET", params: params || {} }),
+      transformResponse: (res: { data: MineralCategory[] }) => res.data,
+      providesTags: [{ type: "Minerals", id: "CATEGORIES" }],
+    }),
+    createMineralCategory: builder.mutation<MineralCategory, MineralCategoryPayload>({
+      query: (body) => ({ url: "/mineral-categories", method: "POST", body }),
+      transformResponse: (res: { data: MineralCategory }) => res.data,
+      invalidatesTags: [...RELATED, { type: "Minerals", id: "CATEGORIES" }],
+    }),
+    updateMineralCategory: builder.mutation<MineralCategory, { id: string; data: MineralCategoryPayload }>({
+      query: ({ id, data }) => ({ url: `/mineral-categories/${id}`, method: "PUT", body: data }),
+      transformResponse: (res: { data: MineralCategory }) => res.data,
+      invalidatesTags: [...RELATED, { type: "Minerals", id: "CATEGORIES" }],
+    }),
+    deleteMineralCategory: builder.mutation<{ success: boolean; message: string }, string>({
+      query: (id) => ({ url: `/mineral-categories/${id}`, method: "DELETE" }),
+      invalidatesTags: [...RELATED, { type: "Minerals", id: "CATEGORIES" }],
+    }),
   }),
 });
 
@@ -45,4 +72,8 @@ export const {
   useCreateMineralMutation,
   useUpdateMineralMutation,
   useDeleteMineralMutation,
+  useGetMineralCategoriesQuery,
+  useCreateMineralCategoryMutation,
+  useUpdateMineralCategoryMutation,
+  useDeleteMineralCategoryMutation,
 } = mineralApi;

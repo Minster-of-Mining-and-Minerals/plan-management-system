@@ -9,6 +9,12 @@ module.exports = (sequelize, DataTypes) => {
         foreignKey: "license_type_id",
         as: "licenses",
       });
+      LicenseType.belongsToMany(models.Mineral, {
+        through: models.MineralLicenseType,
+        foreignKey: "license_type_id",
+        otherKey: "mineral_id",
+        as: "minerals",
+      });
     }
   }
 

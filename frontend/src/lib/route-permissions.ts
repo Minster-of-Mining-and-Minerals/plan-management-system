@@ -148,6 +148,7 @@ export const ROUTE_PERMISSION_RULES: RoutePermissionRule[] = [
   { pattern: "/admin/licenses/[id]", anyPermissions: ["COMPANIES:READ", "COMPANIES:MANAGE", "COMPANY_LICENSES:READ", "COMPANY_LICENSES:MANAGE"] },
   { pattern: "/admin/licenses", anyPermissions: ["COMPANIES:READ", "COMPANIES:MANAGE", "COMPANY_LICENSES:READ", "COMPANY_LICENSES:MANAGE"] },
   { pattern: "/admin/companies/[id]", anyPermissions: ["COMPANIES:READ", "COMPANIES:MANAGE", "COMPANIES:UPDATE"] },
+  { pattern: "/admin/companies/configuration", anyPermissions: ["LICENSE_TYPES:READ", "LICENSE_TYPES:MANAGE", "MINERAL_CATEGORIES:READ", "MINERAL_CATEGORIES:MANAGE", "COMPANY_LICENSES:MANAGE"] },
   { pattern: "/admin/companies", anyPermissions: ["COMPANIES:READ", "COMPANIES:MANAGE"] },
 
   // Purchasing Center Administration

@@ -6,18 +6,19 @@ const { authenticateToken, checkAnyPermission } = require("../../middlewares/aut
 const mineralService = require("../../services/production/mineralService");
 
 const readAccess = checkAnyPermission([
+  { resource: "minerals", action: "read" },
+  { resource: "minerals", action: "manage" },
   { resource: "company_licenses", action: "read" },
   { resource: "company_licenses", action: "manage" },
   { resource: "companies", action: "read" },
   { resource: "companies", action: "manage" },
-  { resource: "production_items", action: "read" },
-  { resource: "production_items", action: "manage" },
   { resource: "company_production", action: "read" },
 ]);
 const writeAccess = checkAnyPermission([
-  { resource: "production_items", action: "create" },
-  { resource: "production_items", action: "update" },
-  { resource: "production_items", action: "manage" },
+  { resource: "minerals", action: "create" },
+  { resource: "minerals", action: "update" },
+  { resource: "minerals", action: "delete" },
+  { resource: "minerals", action: "manage" },
   { resource: "company_licenses", action: "manage" },
   { resource: "license_types", action: "manage" },
 ]);

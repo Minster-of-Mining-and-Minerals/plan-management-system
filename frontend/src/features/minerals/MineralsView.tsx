@@ -28,17 +28,19 @@ import { actionFeedback } from "@/components/action-feedback";
 import { usePermissions } from "@/hooks/usePermissions";
 import {
   useGetMineralsQuery,
+  useGetMineralCategoriesQuery,
   useCreateMineralMutation,
   useUpdateMineralMutation,
   useDeleteMineralMutation,
 } from "@/redux/api/mineralApi";
-import { useGetProductionItemsQuery } from "@/redux/api/productionApi";
+import { useGetLicenseTypesQuery } from "@/redux/api/licenseApi";
 import type { Mineral } from "@/redux/types/production";
 
 const WRITE_PERMISSIONS = [
-  "PRODUCTION_ITEMS:CREATE",
-  "PRODUCTION_ITEMS:UPDATE",
-  "PRODUCTION_ITEMS:MANAGE",
+  "MINERALS:CREATE",
+  "MINERALS:UPDATE",
+  "MINERALS:DELETE",
+  "MINERALS:MANAGE",
   "COMPANY_LICENSES:MANAGE",
   "LICENSE_TYPES:MANAGE",
 ];
@@ -46,38 +48,51 @@ const WRITE_PERMISSIONS = [
 function MineralDialog({
   open,
   mineral,
-  categories,
   onClose,
 }: {
   open: boolean;
   mineral: Mineral | null;
-  categories: string[];
   onClose: () => void;
 }) {
   const [name, setName] = useState(mineral?.name || "");
   const [code, setCode] = useState(mineral?.code || "");
-  const [category, setCategory] = useState(mineral?.category || "");
+  const [mineralCategoryId, setMineralCategoryId] = useState<string>(
+    mineral?.mineral_category_id || mineral?.mineralCategory?.mineral_category_id || ""
+  );
   const [description, setDescription] = useState(mineral?.description || "");
   const [isActive, setIsActive] = useState(mineral ? mineral.is_active : true);
-  const [itemIds, setItemIds] = useState<string[]>(
-    (mineral?.productionItems || []).map((i) => i.production_item_id)
+  const [licenseTypeIds, setLicenseTypeIds] = useState<string[]>(
+    (mineral?.licenseTypes || []).map((lt) => lt.license_type_id)
   );
   const [error, setError] = useState("");
 
-  const { data: items = [] } = useGetProductionItemsQuery();
+  const { data: configuredCategories = [] } = useGetMineralCategoriesQuery();
+  const { data: configuredLicenseTypes = [] } = useGetLicenseTypesQuery();
   const [createMineral, { isLoading: creating }] = useCreateMineralMutation();
   const [updateMineral, { isLoading: updating }] = useUpdateMineralMutation();
 
-  const itemOptions: SelectOption[] = useMemo(
+  const categoryOptions: SelectOption[] = useMemo(
     () =>
-      items
-        .filter((i) => i.is_active || itemIds.includes(i.production_item_id))
-        .map((i) => ({
-          value: i.production_item_id,
-          label: i.is_active ? i.name : `${i.name} (inactive)`,
-          data: { description: i.category || undefined },
+      configuredCategories
+        .filter((c) => c.is_active || c.mineral_category_id === mineralCategoryId)
+        .map((c) => ({
+          value: c.mineral_category_id,
+          label: c.is_active ? c.name : `${c.name} (inactive)`,
+          data: { description: c.code },
         })),
-    [items, itemIds]
+    [configuredCategories, mineralCategoryId]
+  );
+
+  const licenseTypeOptions: SelectOption[] = useMemo(
+    () =>
+      configuredLicenseTypes
+        .filter((lt) => lt.is_active || licenseTypeIds.includes(lt.license_type_id))
+        .map((lt) => ({
+          value: lt.license_type_id,
+          label: lt.is_active ? lt.name : `${lt.name} (inactive)`,
+          data: { description: lt.code },
+        })),
+    [configuredLicenseTypes, licenseTypeIds]
   );
 
   const submit = async () => {
@@ -89,10 +104,10 @@ function MineralDialog({
     const data = {
       name: name.trim(),
       code: code.trim() || undefined,
-      category: category.trim() || null,
+      mineral_category_id: mineralCategoryId || null,
       description: description.trim() || null,
       is_active: isActive,
-      production_item_ids: itemIds,
+      license_type_ids: licenseTypeIds,
     };
     try {
       if (mineral) {
@@ -114,8 +129,7 @@ function MineralDialog({
         <DialogHeader>
           <DialogTitle>{mineral ? "Edit mineral" : "Add mineral"}</DialogTitle>
           <DialogDescription>
-            Licenses choose their minerals from this list. A license can be assigned only the production items
-            linked to its minerals.
+            Select a configured mineral category and one or more license categories for this mineral.
           </DialogDescription>
         </DialogHeader>
 
@@ -140,27 +154,23 @@ function MineralDialog({
             </div>
           </div>
           <div className="space-y-1.5">
-            <Label className="text-xs font-semibold">Category</Label>
-            <Input
-              list="mineral-categories"
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              placeholder="e.g. Industrial Minerals"
+            <Label className="text-xs font-semibold">Mineral Category</Label>
+            <SearchableSelect
+              options={categoryOptions}
+              value={categoryOptions.find((o) => o.value === mineralCategoryId) || null}
+              onChange={(v) => setMineralCategoryId((v as SelectOption | null)?.value || "")}
+              placeholder="Select a configured mineral category..."
+              isClearable
             />
-            <datalist id="mineral-categories">
-              {categories.map((c) => (
-                <option key={c} value={c} />
-              ))}
-            </datalist>
           </div>
           <div className="space-y-1.5">
-            <Label className="text-xs font-semibold">Production items</Label>
+            <Label className="text-xs font-semibold">License Types</Label>
             <SearchableSelect
               isMulti
-              options={itemOptions}
-              value={itemOptions.filter((o) => itemIds.includes(o.value))}
-              onChange={(v) => setItemIds(((v as SelectOption[]) || []).map((o) => o.value))}
-              placeholder="Items reported for this mineral..."
+              options={licenseTypeOptions}
+              value={licenseTypeOptions.filter((o) => licenseTypeIds.includes(o.value))}
+              onChange={(v) => setLicenseTypeIds(((v as SelectOption[]) || []).map((o) => o.value))}
+              placeholder="Select one or more license types..."
             />
           </div>
           <div className="space-y-1.5">
@@ -215,12 +225,13 @@ export function MineralsView() {
     () =>
       minerals.filter((m) => {
         if (!matchesActiveInactiveFilter(statusFilter, m.is_active)) return false;
-        if (categoryFilter !== "all" && m.category !== categoryFilter) return false;
+        const catName = m.mineralCategory?.name || m.category || "";
+        if (categoryFilter !== "all" && catName !== categoryFilter) return false;
         return matchesSearchQuery(searchQuery, [
           m.name,
           m.code,
-          m.category || "",
-          ...(m.productionItems || []).map((i) => i.name),
+          catName,
+          ...(m.licenseTypes || []).map((lt) => lt.name),
         ]);
       }),
     [minerals, statusFilter, categoryFilter, searchQuery]
@@ -275,24 +286,24 @@ export function MineralsView() {
         ),
     },
     {
-      id: "items",
-      header: "Production Items",
+      id: "licenseTypes",
+      header: "License Types",
       cell: ({ row }) => {
-        const items = row.original.productionItems || [];
-        return items.length ? (
+        const types = row.original.licenseTypes || [];
+        return types.length ? (
           <div className="flex flex-wrap gap-1 max-w-[320px]">
-            {items.map((i) => (
+            {types.map((lt) => (
               <Badge
-                key={i.production_item_id}
+                key={lt.license_type_id}
                 variant="secondary"
-                className={`text-[10px] font-medium ${i.is_active ? "" : "line-through opacity-60"}`}
+                className={`text-[10px] font-medium ${lt.is_active ? "" : "line-through opacity-60"}`}
               >
-                {i.name}
+                {lt.name}
               </Badge>
             ))}
           </div>
         ) : (
-          <span className="text-xs text-amber-600">No items linked</span>
+          <span className="text-xs text-amber-600">No license types linked</span>
         );
       },
     },
@@ -393,7 +404,6 @@ export function MineralsView() {
           key={dialog.key}
           open={dialog.open}
           mineral={dialog.mineral}
-          categories={categories}
           onClose={() => setDialog((d) => ({ ...d, open: false }))}
         />
       )}

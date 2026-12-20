@@ -33,7 +33,6 @@ import { useGetLicensesQuery, useGetLicenseTypesQuery } from "@/redux/api/licens
 import type { CompanyLicense } from "@/redux/types/license";
 import type { FilterField, ActionButton } from "@/types/tableLayout";
 import Loading01 from "@/features/template/component/Loading/Loading01";
-import { LicenseTypeManagementModal } from "./LicenseTypeManagementModal";
 import { EditLicenseModal } from "./EditLicenseModal";
 import { LicenseProductionAssignModal } from "@/features/production/LicenseProductionAssignModal";
 
@@ -75,7 +74,6 @@ export function LicenseDirectoryView() {
   const [regionFilter, setRegionFilter] = useState<string>("");
   const [viewMode, setViewMode] = useState<"table" | "map">("table");
 
-  const [isTypeModalOpen, setIsTypeModalOpen] = useState(false);
   const [editingLicense, setEditingLicense] = useState<CompanyLicense | null>(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [productionLicense, setProductionLicense] = useState<CompanyLicense | null>(null);
@@ -399,12 +397,6 @@ export function LicenseDirectoryView() {
         variant: "outline",
         onClick: () => setViewMode((prev) => (prev === "table" ? "map" : "table")),
       },
-      {
-        label: "License Types",
-        icon: <Settings className="h-4 w-4" />,
-        variant: "outline",
-        onClick: () => setIsTypeModalOpen(true),
-      },
     ];
   }, [viewMode]);
 
@@ -473,12 +465,6 @@ export function LicenseDirectoryView() {
           onSuccess={() => refetch()}
         />
       )}
-
-      {/* License Type Administration Modal */}
-      <LicenseTypeManagementModal
-        open={isTypeModalOpen}
-        onOpenChange={setIsTypeModalOpen}
-      />
     </div>
   );
 }

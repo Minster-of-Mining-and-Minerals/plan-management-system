@@ -6,6 +6,16 @@ const { Model } = require("sequelize");
 module.exports = (sequelize, DataTypes) => {
   class Mineral extends Model {
     static associate(models) {
+      Mineral.belongsTo(models.MineralCategory, {
+        foreignKey: "mineral_category_id",
+        as: "mineralCategory",
+      });
+      Mineral.belongsToMany(models.LicenseType, {
+        through: models.MineralLicenseType,
+        foreignKey: "mineral_id",
+        otherKey: "license_type_id",
+        as: "licenseTypes",
+      });
       Mineral.belongsToMany(models.CompanyLicense, {
         through: models.LicenseMineral,
         foreignKey: "mineral_id",
@@ -26,6 +36,7 @@ module.exports = (sequelize, DataTypes) => {
       mineral_id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
       name: { type: DataTypes.STRING(150), allowNull: false },
       code: { type: DataTypes.STRING(60), allowNull: false },
+      mineral_category_id: { type: DataTypes.UUID, allowNull: true },
       category: { type: DataTypes.STRING(100), allowNull: true },
       description: { type: DataTypes.TEXT, allowNull: true },
       is_active: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },

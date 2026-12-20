@@ -19,14 +19,35 @@ export interface ProductionItemUnit {
   measurementUnit?: GoldMeasurementUnit;
 }
 
+export interface MineralCategory {
+  mineral_category_id: string;
+  name: string;
+  code: string;
+  description?: string | null;
+  is_active: boolean;
+  mineral_count?: number;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface MineralLicenseTypeRef {
+  license_type_id: string;
+  name: string;
+  code: string;
+  is_active: boolean;
+}
+
 export interface Mineral {
   mineral_id: string;
   name: string;
   code: string;
+  mineral_category_id?: string | null;
   category?: string | null;
   description?: string | null;
   is_active: boolean;
   license_count?: number;
+  mineralCategory?: Pick<MineralCategory, "mineral_category_id" | "name" | "code" | "is_active"> | null;
+  licenseTypes?: MineralLicenseTypeRef[];
   productionItems?: Pick<ProductionItem, "production_item_id" | "name" | "code" | "is_active">[];
   created_at?: string;
   updated_at?: string;

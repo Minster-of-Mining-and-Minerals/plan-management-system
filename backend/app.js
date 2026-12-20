@@ -229,6 +229,7 @@ app.use("/api/company", companyOperationalRoutes);
 // Production Configuration & Company Production Routes
 app.use("/api/production/config", productionConfigRoutes);
 app.use("/api/minerals", require("./routers/production/mineralRoutes"));
+app.use("/api/mineral-categories", require("./routers/production/mineralCategoryRoutes"));
 app.use("/api/production/company", companyProductionRoutes);
 
 app.use("/api/purchasing-centers", purchasingCenterRoutes);

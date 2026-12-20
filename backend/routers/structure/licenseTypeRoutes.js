@@ -15,6 +15,9 @@ const licenseTypeRead = checkAnyPermission([
 ]);
 
 const licenseTypeManage = checkAnyPermission([
+  { resource: "license_types", action: "create" },
+  { resource: "license_types", action: "update" },
+  { resource: "license_types", action: "delete" },
   { resource: "license_types", action: "manage" },
   { resource: "company_licenses", action: "manage" },
   { resource: "companies", action: "manage" },
