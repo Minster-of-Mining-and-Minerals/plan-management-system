@@ -978,28 +978,48 @@ async function submitReport(data, userId, companyScope = null) {
       })
     : [];
 
-  const report = await CompanyProductionReport.create({
-    company_id: assignment.company_id,
-    assignment_id: assignment.assignment_id,
-    license_id: assignment.license_id || null,
-    approved_target_version: approvedTarget ? approvedTarget.version_number : null,
-    target_period_id: resolvedTargetPeriodId,
-    reporting_frequency: freqCode,
-    reporting_period_key: resolvedPeriodKey,
-    company_structure_id: data.company_structure_id || null,
-    production_item_id: assignment.production_item_id,
-    report_date,
-    period_label: resolvedPeriodLabel,
-    quantity_reported: numQty,
-    reported_unit_id: unitId,
-    normalized_quantity: normalizedQuantity,
-    version_number: versionNumber,
-    parent_report_id: parentReportId,
-    revision_reason: revisionReason,
-    status,
-    notes: notes ? notes.trim() : null,
-    evidence_attachments: sanitizedAttachments,
-    submitted_by: userId,
+  const report = await sequelize.transaction(async (t) => {
+    const created = await CompanyProductionReport.create(
+      {
+        company_id: assignment.company_id,
+        assignment_id: assignment.assignment_id,
+        license_id: assignment.license_id || null,
+        approved_target_version: approvedTarget ? approvedTarget.version_number : null,
+        target_period_id: resolvedTargetPeriodId,
+        reporting_frequency: freqCode,
+        reporting_period_key: resolvedPeriodKey,
+        company_structure_id: data.company_structure_id || null,
+        production_item_id: assignment.production_item_id,
+        report_date,
+        period_label: resolvedPeriodLabel,
+        quantity_reported: numQty,
+        reported_unit_id: unitId,
+        normalized_quantity: normalizedQuantity,
+        version_number: versionNumber,
+        parent_report_id: parentReportId,
+        revision_reason: revisionReason,
+        status,
+        notes: notes ? notes.trim() : null,
+        evidence_attachments: sanitizedAttachments,
+        submitted_by: userId,
+      },
+      { transaction: t }
+    );
+
+    if (parentReportId && status === "approved") {
+      await CompanyProductionReport.update(
+        { status: "superseded" },
+        {
+          where: {
+            report_id: parentReportId,
+            status: { [Op.ne]: "superseded" },
+          },
+          transaction: t,
+        }
+      );
+    }
+
+    return created;
   });
 
   return await getReportById(report.report_id);
@@ -1086,27 +1106,36 @@ async function reviewReport(reportId, { action, review_comments }, userId) {
     throw err;
   }
 
-  report.status = action;
-  report.reviewed_by = userId;
-  report.reviewed_at = new Date();
-  report.review_comments = review_comments ? review_comments.trim() : null;
+  await sequelize.transaction(async (t) => {
+    report.status = action;
+    report.reviewed_by = userId;
+    report.reviewed_at = new Date();
+    report.review_comments = review_comments ? review_comments.trim() : null;
 
-  await report.save();
+    await report.save({ transaction: t });
 
-  // If this report is an approved revision, mark older versions for this period as "superseded"
-  if (action === "approved" && report.parent_report_id) {
-    await CompanyProductionReport.update(
-      { status: "superseded" },
-      {
-        where: {
-          assignment_id: report.assignment_id,
-          reporting_period_key: report.reporting_period_key,
-          report_id: { [Op.ne]: report.report_id },
-          status: "approved",
-        },
-      }
-    );
-  }
+    // If this report is an approved revision, mark parent and older approved versions for this period as "superseded"
+    if (action === "approved" && report.parent_report_id) {
+      await CompanyProductionReport.update(
+        { status: "superseded" },
+        {
+          where: {
+            [Op.or]: [
+              { report_id: report.parent_report_id },
+              {
+                assignment_id: report.assignment_id,
+                reporting_period_key: report.reporting_period_key,
+                report_id: { [Op.ne]: report.report_id },
+                status: "approved",
+              },
+            ],
+            status: { [Op.ne]: "superseded" },
+          },
+          transaction: t,
+        }
+      );
+    }
+  });
   return await getReportById(reportId);
 }
 
@@ -2358,10 +2387,24 @@ async function submitTargetAmendment({
     throw err;
   }
 
-  // Generate unique sequential reference
-  const count = await CompanyProductionTargetAmendment.count({ where: { assignment_id: assignmentId } });
+  // Generate unique sequential reference across all amendments in the current year
   const year = new Date().getFullYear();
-  const amendmentReference = `AMD-${year}-${String(count + 1).padStart(4, "0")}`;
+  const refPrefix = `AMD-${year}-`;
+  const existingRefs = await CompanyProductionTargetAmendment.findAll({
+    where: {
+      amendment_reference: { [Op.like]: `${refPrefix}%` },
+    },
+    attributes: ["amendment_reference"],
+    paranoid: false,
+    raw: true,
+  });
+  let maxSeq = 0;
+  for (const row of existingRefs) {
+    const suffix = String(row.amendment_reference || "").slice(refPrefix.length);
+    const num = parseInt(suffix, 10);
+    if (Number.isFinite(num) && num > maxSeq) maxSeq = num;
+  }
+  let nextSeq = maxSeq + 1;
 
   // Find max version number
   const maxVersion =
@@ -2382,12 +2425,13 @@ async function submitTargetAmendment({
 
   let createdAmendment;
 
-  await sequelize.transaction(async (t) => {
-    // 1. Create amendment record
-    createdAmendment = await CompanyProductionTargetAmendment.create(
-      {
-        assignment_id: assignmentId,
-        amendment_reference: amendmentReference,
+  const createAmendmentWithRef = async (amendmentReference) => {
+    await sequelize.transaction(async (t) => {
+      // 1. Create amendment record
+      createdAmendment = await CompanyProductionTargetAmendment.create(
+        {
+          assignment_id: assignmentId,
+          amendment_reference: amendmentReference,
         current_approved_version: approvedTarget.version_number,
         proposed_version_number: proposedVersionNumber,
         current_annual_target: approvedTarget.target_quantity,
@@ -2501,7 +2545,18 @@ async function submitTargetAmendment({
       },
       { transaction: t }
     );
-  });
+    });
+  };
+
+  const makeRef = (seq) => `${refPrefix}${String(seq).padStart(4, "0")}`;
+  try {
+    await createAmendmentWithRef(makeRef(nextSeq));
+  } catch (err) {
+    const isUnique =
+      err?.name === "SequelizeUniqueConstraintError" || err?.parent?.code === "23505";
+    if (!isUnique) throw err;
+    await createAmendmentWithRef(makeRef(nextSeq + 1));
+  }
 
   return await getAmendmentComparison({ amendmentId: createdAmendment.amendment_id });
 }

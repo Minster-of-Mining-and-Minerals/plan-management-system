@@ -184,7 +184,7 @@ export default function DynamicRegionalLayout({
       <SecuritySettingsBridge />
       {!isFirstLogin && <RegionalAppSidebar regionId={requestedRegionId} />}
       <SocketNotificationProvider>
-        <SidebarInset>
+        <SidebarInset className="min-w-0">
           <Header
             title={`${
               region?.name

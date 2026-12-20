@@ -615,7 +615,7 @@ export function CompanyProductionDashboardView({
 
             {/* Dashboard View Mode Toggle Buttons */}
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/60">
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <Button
                   size="sm"
                   variant={activeDashboardTab === "analytics" ? "default" : "outline"}
@@ -1752,7 +1752,7 @@ function AssignmentCommitmentCard({
                     <span className="font-bold text-sm text-foreground">
                       {ct.period_label}
                     </span>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       {hasReport && (
                         <Badge className="bg-emerald-600 text-white text-[9px] px-1 py-0 h-4 gap-0.5">
                           <Lock className="h-2 w-2" /> Locked

@@ -48,13 +48,46 @@ async function getAssignmentByIdHandler(req, res, next) {
   }
 }
 
+const COMPANY_WINDOW_FIELDS = [
+  "is_custom_reporting_window",
+  "reporting_phase_open_days_before",
+  "reporting_phase_close_days_after",
+  "allow_grace_period",
+  "custom_window_notes",
+];
+
+async function ensureCompanyOwnsAssignment(req, res, assignmentId, message = "This assignment belongs to another company.") {
+  if (!req.user?.company_id) return true;
+  const existing = await companyProductionService.getAssignmentById(assignmentId);
+  if (!existing) {
+    res.status(404).json({ success: false, message: "Assignment not found." });
+    return false;
+  }
+  if (existing.company_id !== req.user.company_id) {
+    res.status(403).json({ success: false, message });
+    return false;
+  }
+  return true;
+}
+
 /**
  * Create a new company production assignment (Federal Admin only).
  */
 async function createAssignmentHandler(req, res, next) {
   try {
+    const payload = { ...req.body };
+    if (req.user?.company_id) {
+      if (payload.company_id && payload.company_id !== req.user.company_id) {
+        return res.status(403).json({
+          success: false,
+          message: "Forbidden: You cannot create assignments for another company.",
+        });
+      }
+      payload.company_id = req.user.company_id;
+    }
+
     const assignment = await companyProductionService.createAssignment(
-      req.body,
+      payload,
       req.user ? req.user.user_id : null
     );
     return res.status(201).json({
@@ -72,9 +105,21 @@ async function createAssignmentHandler(req, res, next) {
  */
 async function updateAssignmentHandler(req, res, next) {
   try {
+    if (!(await ensureCompanyOwnsAssignment(req, res, req.params.id))) return;
+
+    let payload = req.body;
+    if (req.user?.company_id) {
+      payload = {};
+      for (const field of COMPANY_WINDOW_FIELDS) {
+        if (Object.prototype.hasOwnProperty.call(req.body || {}, field)) {
+          payload[field] = req.body[field];
+        }
+      }
+    }
+
     const assignment = await companyProductionService.updateAssignment(
       req.params.id,
-      req.body
+      payload
     );
     return res.status(200).json({
       success: true,
@@ -91,6 +136,13 @@ async function updateAssignmentHandler(req, res, next) {
  */
 async function saveTargetHierarchyHandler(req, res, next) {
   try {
+    if (req.user?.company_id) {
+      return res.status(403).json({
+        success: false,
+        message: "Forbidden: Company accounts cannot save approved targets directly.",
+      });
+    }
+
     const { targets, revision_reason } = req.body;
     const assignmentId = req.params.id;
 
@@ -208,6 +260,7 @@ async function reviewTargetProposalHandler(req, res, next) {
  */
 async function getApprovalHistoryHandler(req, res, next) {
   try {
+    if (!(await ensureCompanyOwnsAssignment(req, res, req.params.id))) return;
     const version = req.query.version ? parseInt(req.query.version, 10) : null;
     const history = await companyProductionService.getApprovalHistory(req.params.id, version);
 
@@ -225,6 +278,7 @@ async function getApprovalHistoryHandler(req, res, next) {
  */
 async function manageResponsibilitiesHandler(req, res, next) {
   try {
+    if (!(await ensureCompanyOwnsAssignment(req, res, req.params.id))) return;
     const { responsibilities } = req.body;
     const assignmentId = req.params.id;
 
@@ -249,6 +303,7 @@ async function manageResponsibilitiesHandler(req, res, next) {
  */
 async function listResponsibilitiesHandler(req, res, next) {
   try {
+    if (!(await ensureCompanyOwnsAssignment(req, res, req.params.id))) return;
     const responsibilities = await companyProductionService.listReportingResponsibilities(req.params.id);
     return res.status(200).json({
       success: true,
@@ -396,6 +451,13 @@ async function updateReportHandler(req, res, next) {
  */
 async function reviewReportHandler(req, res, next) {
   try {
+    if (req.user?.company_id) {
+      return res.status(403).json({
+        success: false,
+        message: "Company accounts cannot review production reports.",
+      });
+    }
+
     const { action, review_comments } = req.body;
     const report = await companyProductionService.reviewReport(
       req.params.id,

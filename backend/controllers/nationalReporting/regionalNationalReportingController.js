@@ -4,7 +4,7 @@ const regionalNationalReportingService = require("../../services/regionalNationa
 const { AUDIT_MODULES, safeRecordAudit } = require("../../services/auditLogService");
 const { isRegionalActor, isSuperAdminActor, isFederalActor, canReadDescendantRegion } = require("../../utils/structureScopeUtils");
 
-function resolveAndVerifyRegionId(req) {
+function resolveAndVerifyRegionId(req, { readOnly = true } = {}) {
   const paramRegionId = req.params.regionId || req.params.id;
   const userRegionId = req.user?.region_id;
 
@@ -20,7 +20,7 @@ function resolveAndVerifyRegionId(req) {
         return paramRegionId;
       }
       // Read-only drill-down into zones / woredas below the user's unit
-      if (canReadDescendantRegion(req, paramRegionId)) {
+      if (readOnly && canReadDescendantRegion(req, paramRegionId)) {
         return paramRegionId;
       }
       const err = new Error("Cross-region access denied. You may only access your own regional domain.");
@@ -61,7 +61,7 @@ async function listAssignedRequirements(req, res) {
 
 async function createPotentialMapping(req, res) {
   try {
-    const regionId = resolveAndVerifyRegionId(req);
+    const regionId = resolveAndVerifyRegionId(req, { readOnly: false });
     const { assignmentId } = req.params;
     const mapping = await regionalNationalReportingService.createPotentialMapping(
       regionId,
@@ -85,7 +85,7 @@ async function createPotentialMapping(req, res) {
 
 async function confirmMapping(req, res) {
   try {
-    const regionId = resolveAndVerifyRegionId(req);
+    const regionId = resolveAndVerifyRegionId(req, { readOnly: false });
     const { mappingId } = req.params;
     const mapping = await regionalNationalReportingService.confirmMappingForPeriod(
       regionId,
@@ -109,7 +109,7 @@ async function confirmMapping(req, res) {
 
 async function deleteMapping(req, res) {
   try {
-    const regionId = resolveAndVerifyRegionId(req);
+    const regionId = resolveAndVerifyRegionId(req, { readOnly: false });
     const { mappingId } = req.params;
     const result = await regionalNationalReportingService.deleteMapping(regionId, mappingId);
     return res.status(200).json({
@@ -128,7 +128,7 @@ async function deleteMapping(req, res) {
 
 async function publishValidatedReport(req, res) {
   try {
-    const regionId = resolveAndVerifyRegionId(req);
+    const regionId = resolveAndVerifyRegionId(req, { readOnly: false });
     const { mappingId } = req.params;
     const result = await regionalNationalReportingService.publishValidatedReport(
       regionId,
@@ -196,10 +196,26 @@ async function getRegionReportingConfig(req, res) {
 
 async function updateRegionReportingConfig(req, res) {
   try {
-    const regionId = resolveAndVerifyRegionId(req);
+    const regionId = resolveAndVerifyRegionId(req, { readOnly: false });
+    const allowedConfigFields = [
+      "national_reporting_method",
+      "form_reporting_active",
+      "form_reporting_start_date",
+      "form_reporting_end_date",
+      "form_reporting_notes",
+    ];
+    let configPayload = req.body;
+    if (!isSuperAdminActor(req) && !isFederalActor(req)) {
+      configPayload = {};
+      for (const f of allowedConfigFields) {
+        if (Object.prototype.hasOwnProperty.call(req.body || {}, f)) {
+          configPayload[f] = req.body[f];
+        }
+      }
+    }
     const config = await regionalNationalReportingService.updateRegionReportingConfig(
       regionId,
-      req.body,
+      configPayload,
       req.user?.user_id
     );
     await safeRecordAudit(req, {
@@ -226,7 +242,7 @@ async function updateRegionReportingConfig(req, res) {
 
 async function submitDirectFormReport(req, res) {
   try {
-    const regionId = resolveAndVerifyRegionId(req);
+    const regionId = resolveAndVerifyRegionId(req, { readOnly: false });
     const isFederalOrSuperAdmin = isSuperAdminActor(req) || isFederalActor(req);
     const result = await regionalNationalReportingService.submitDirectFormReport(
       regionId,
@@ -303,7 +319,7 @@ async function getRegionalDashboardSummary(req, res) {
 
 async function delegateRegionalAssignment(req, res) {
   try {
-    const regionId = resolveAndVerifyRegionId(req);
+    const regionId = resolveAndVerifyRegionId(req, { readOnly: false });
     const { assignmentId } = req.params;
     const assignment = await regionalNationalReportingService.delegateRegionalAssignment(
       regionId,
@@ -327,7 +343,7 @@ async function delegateRegionalAssignment(req, res) {
 
 async function listNationalPlans(req, res) {
   try {
-    const regionId = req.params.regionId || req.query.regionId || req.user?.region_id || null;
+    const regionId = resolveAndVerifyRegionId(req);
     const plans = await regionalNationalReportingService.listActiveNationalPlansForRegion(regionId);
     return res.status(200).json({ success: true, data: plans });
   } catch (error) {

@@ -165,8 +165,8 @@ export function CompanyManagersView() {
   return (
     <div className="space-y-6">
       <Card>
-        <CardHeader className="flex flex-row items-start justify-between gap-4">
-          <div className="space-y-1">
+        <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-4">
+          <div className="space-y-1 min-w-0">
             <CardTitle className="flex items-center gap-2">
               <ShieldCheck className="h-5 w-5 text-primary" /> Company Managers
               <Badge variant="outline" className="ml-1 gap-1 font-normal">

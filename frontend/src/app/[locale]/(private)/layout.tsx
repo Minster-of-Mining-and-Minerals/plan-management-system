@@ -98,7 +98,7 @@ export default function PrivateLayout({
       <SecuritySettingsBridge />
       {!isFirstLogin && <AppSidebar />}
       <SocketNotificationProvider>
-      <SidebarInset>
+      <SidebarInset className="min-w-0">
         <Header title={title || "Dashboard"} />
         <div className="p-6">
           <RoutePermissionGuard>{children}</RoutePermissionGuard>

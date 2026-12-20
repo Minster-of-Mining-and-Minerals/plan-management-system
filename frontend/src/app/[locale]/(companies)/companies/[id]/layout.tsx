@@ -178,7 +178,7 @@ export default function DynamicCompanyLayout({
       <SecuritySettingsBridge />
       {!isFirstLogin && <CompanyAppSidebar companyId={requestedCompanyId} />}
       <SocketNotificationProvider>
-        <SidebarInset>
+        <SidebarInset className="min-w-0">
           <Header
             title={`${company?.name ? `${company.name} — ` : ""}${pageTitle}`}
           />

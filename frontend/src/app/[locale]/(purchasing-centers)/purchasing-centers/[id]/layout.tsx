@@ -154,7 +154,7 @@ export default function DynamicPurchasingCenterLayout({
       <SecuritySettingsBridge />
       {!isFirstLogin && <PurchasingCenterAppSidebar centerId={requestedCenterId} />}
       <SocketNotificationProvider>
-        <SidebarInset>
+        <SidebarInset className="min-w-0">
           <Header title={`${center?.name ? `${center.name} — ` : ""}${pageTitle}`} />
           <div className="p-6">
             <RoutePermissionGuard>{children}</RoutePermissionGuard>

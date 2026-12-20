@@ -274,8 +274,23 @@ async function registerMiner(data, actor) {
  * @param {Object} data
  * @param {Object} actor
  */
+function assertMinerAccessible(miner, actor) {
+  if (
+    actor?.is_purchasing_center &&
+    actor?.purchasing_center_id &&
+    miner.registered_center_id !== actor.purchasing_center_id
+  ) {
+    const error = new Error(
+      "Access denied: cannot modify an ASM seller registered by another purchasing center."
+    );
+    error.status = 403;
+    throw error;
+  }
+}
+
 async function updateMiner(asmId, data, actor) {
   const miner = await getMinerById(asmId);
+  assertMinerAccessible(miner, actor);
 
   const trimmedNationalId = data.national_id_number !== undefined
     ? (data.national_id_number && data.national_id_number.trim() ? data.national_id_number.trim() : null)
@@ -353,6 +368,7 @@ async function updateMiner(asmId, data, actor) {
  */
 async function toggleMinerStatus(asmId, isActive, actor) {
   const miner = await getMinerById(asmId);
+  assertMinerAccessible(miner, actor);
   const previousValues = miner.toJSON();
 
   miner.is_active = isActive;

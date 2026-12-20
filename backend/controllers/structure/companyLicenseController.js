@@ -515,6 +515,10 @@ async function deleteLicense(req, res) {
       return res.status(404).json({ success: false, message: "License not found." });
     }
 
+    if (req.user?.is_company && req.user.company_id && license.company_id !== req.user.company_id) {
+      return res.status(403).json({ success: false, message: "Cannot delete another company's license." });
+    }
+
     // Check if assignments exist
     const assignmentsCount = await CompanyProductionAssignment.count({
       where: { license_id: id, is_active: true },
