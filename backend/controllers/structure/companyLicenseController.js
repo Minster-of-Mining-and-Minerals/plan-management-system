@@ -360,7 +360,7 @@ async function createLicense(req, res) {
       description: description ? description.trim() : null,
       is_active: is_active !== undefined ? Boolean(is_active) : true,
     }, { transaction: t });
-      if (hasMineralIds) await setLicenseMinerals(license.license_id, req.body.mineral_ids, t);
+      if (hasMineralIds) await setLicenseMinerals(license.license_id, req.body.mineral_ids, t, license.license_type_id);
       await t.commit();
     } catch (e) {
       await t.rollback();
@@ -488,7 +488,7 @@ async function updateLicense(req, res) {
     try {
       await license.update(updates, { transaction: t });
       if (Array.isArray(req.body.mineral_ids)) {
-        await setLicenseMinerals(license.license_id, req.body.mineral_ids, t);
+        await setLicenseMinerals(license.license_id, req.body.mineral_ids, t, license.license_type_id);
       }
       await t.commit();
     } catch (e) {

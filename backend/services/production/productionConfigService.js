@@ -233,9 +233,7 @@ async function createProductionItem(data, userId) {
       await ProductionItemUnit.bulkCreate(unitsToInsert, { transaction: t });
     }
 
-    if (Array.isArray(data.mineral_ids)) {
-      await setItemMinerals(item.production_item_id, data.mineral_ids, t);
-    }
+    // Production items are no longer linked to minerals during creation/update
 
     return item.production_item_id;
   });
@@ -346,9 +344,7 @@ async function updateProductionItem(itemId, data, userId) {
       await ProductionItemUnit.bulkCreate(unitsToInsert, { transaction: t });
     }
 
-    if (Array.isArray(data.mineral_ids)) {
-      await setItemMinerals(itemId, data.mineral_ids, t);
-    }
+    // Production items are no longer linked to minerals during creation/update
   });
 
   return await getProductionItemById(itemId);

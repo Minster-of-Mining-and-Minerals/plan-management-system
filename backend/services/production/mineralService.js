@@ -43,18 +43,43 @@ async function syncLicenseMineralText(licenseIds, transaction) {
  * Validate mineral ids (must exist and be active, unless already on the license)
  * and set them on the license. Returns the mineral names.
  */
-async function setLicenseMinerals(licenseId, mineralIds, transaction) {
+async function setLicenseMinerals(licenseId, mineralIds, transaction, licenseTypeId = null) {
   const ids = [...new Set((Array.isArray(mineralIds) ? mineralIds : []).filter(Boolean))];
   const current = (
     await LicenseMineral.findAll({ where: { license_id: licenseId }, attributes: ["mineral_id"], transaction })
   ).map((r) => r.mineral_id);
 
   if (ids.length) {
-    const minerals = await Mineral.findAll({ where: { mineral_id: { [Op.in]: ids } }, transaction });
+    const minerals = await Mineral.findAll({
+      where: { mineral_id: { [Op.in]: ids } },
+      include: [
+        {
+          model: LicenseType,
+          as: "licenseTypes",
+          attributes: ["license_type_id"],
+          through: { attributes: [] },
+          required: false,
+        },
+      ],
+      transaction,
+    });
     if (minerals.length !== ids.length) throw httpError(400, "One or more selected minerals were not found.");
     const inactiveNew = minerals.filter((m) => !m.is_active && !current.includes(m.mineral_id));
     if (inactiveNew.length) {
       throw httpError(400, `Inactive minerals cannot be selected: ${inactiveNew.map((m) => m.name).join(", ")}.`);
+    }
+    if (licenseTypeId) {
+      const mismatched = minerals.filter((m) => {
+        if (current.includes(m.mineral_id)) return false;
+        const allowedTypes = (m.licenseTypes || []).map((lt) => lt.license_type_id);
+        return allowedTypes.length > 0 && !allowedTypes.includes(licenseTypeId);
+      });
+      if (mismatched.length) {
+        throw httpError(
+          400,
+          `Selected mineral(s) are not valid for this license type: ${mismatched.map((m) => m.name).join(", ")}.`
+        );
+      }
     }
   }
 
@@ -102,7 +127,9 @@ async function listMinerals(query = {}) {
         as: "licenseTypes",
         attributes: ["license_type_id", "name", "code", "is_active"],
         through: { attributes: [] },
-        required: false,
+        ...(query.license_type_id
+          ? { where: { license_type_id: query.license_type_id }, required: true }
+          : { required: false }),
       },
     ],
     order: [["category", "ASC"], ["name", "ASC"]],

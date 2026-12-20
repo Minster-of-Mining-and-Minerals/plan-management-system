@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useMemo } from "react";
-import { MineralMultiSelect } from "@/features/minerals/MineralMultiSelect";
 import {
   Scale,
   Plus,
@@ -44,7 +43,6 @@ export function ProductionItemsView() {
   const [code, setCode] = useState("");
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("");
-  const [mineralIds, setMineralIds] = useState<string[]>([]);
   const [baseUnitId, setBaseUnitId] = useState("");
   const [defaultUnitId, setDefaultUnitId] = useState("");
   const [selectedUnits, setSelectedUnits] = useState<Record<string, { factor: string; isDefault: boolean }>>({});
@@ -115,7 +113,6 @@ export function ProductionItemsView() {
     setCode("");
     setDescription("");
     setCategory("");
-    setMineralIds([]);
     const defaultBase = units[0]?.unit_id || "";
     setBaseUnitId(defaultBase);
     setDefaultUnitId(defaultBase);
@@ -130,7 +127,6 @@ export function ProductionItemsView() {
     setCode(item.code);
     setDescription(item.description || "");
     setCategory(item.category || "");
-    setMineralIds((item.minerals || []).map((m) => m.mineral_id));
     setBaseUnitId(item.base_unit_id);
     setDefaultUnitId(item.default_reporting_unit_id || item.base_unit_id);
 
@@ -214,7 +210,6 @@ export function ProductionItemsView() {
             base_unit_id: baseUnitId,
             default_reporting_unit_id: defaultUnitId || baseUnitId,
             supported_units: supportedUnitsPayload,
-            mineral_ids: mineralIds,
           },
         }).unwrap();
       } else {
@@ -226,7 +221,6 @@ export function ProductionItemsView() {
           base_unit_id: baseUnitId,
           default_reporting_unit_id: defaultUnitId || baseUnitId,
           supported_units: supportedUnitsPayload,
-          mineral_ids: mineralIds,
         }).unwrap();
       }
       setIsModalOpen(false);
@@ -268,22 +262,6 @@ export function ProductionItemsView() {
           )}
         </div>
       ),
-    },
-    {
-      id: "minerals",
-      header: "Minerals",
-      cell: ({ row }) =>
-        row.original.minerals?.length ? (
-          <div className="flex flex-wrap gap-1 max-w-[220px]">
-            {row.original.minerals.map((m) => (
-              <Badge key={m.mineral_id} variant="secondary" className="text-[10px] font-medium">
-                {m.name}
-              </Badge>
-            ))}
-          </div>
-        ) : (
-          <span className="text-xs text-amber-600">Not linked</span>
-        ),
     },
     {
       accessorKey: "category",
@@ -433,7 +411,7 @@ export function ProductionItemsView() {
     <>
       <TableLayout
         title="Production Item Registry"
-        description="Configure minerals, ores, and production commodities with compatible measurement units."
+        description="Configure production items and commodities with compatible measurement units."
         actions={actions}
         filters={filters}
         filterColumnsPerRow={categories.length > 0 ? 2 : 1}
@@ -486,14 +464,6 @@ export function ProductionItemsView() {
                     onChange={(e) => setCode(e.target.value)}
                   />
                 </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium mb-1">Minerals</label>
-                <MineralMultiSelect value={mineralIds} onChange={setMineralIds} placeholder="Minerals this item is produced from..." />
-                <p className="text-[11px] text-muted-foreground mt-1">
-                  Licenses with these minerals can be assigned this item.
-                </p>
               </div>
 
               <div className="grid grid-cols-2 gap-3">

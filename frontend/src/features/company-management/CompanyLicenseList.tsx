@@ -512,7 +512,13 @@ export function CompanyLicenseList({
 
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold">License Type *</Label>
-                <Select value={formTypeId} onValueChange={setFormTypeId}>
+                <Select
+                  value={formTypeId}
+                  onValueChange={(val) => {
+                    setFormTypeId(val);
+                    setFormMineralIds([]);
+                  }}
+                >
                   <SelectTrigger className="text-xs">
                     <SelectValue placeholder="Select License Type" />
                   </SelectTrigger>
@@ -546,7 +552,11 @@ export function CompanyLicenseList({
                   Minerals <span className="text-destructive">*</span>
                 </Label>
                 <div className="text-xs" id="lic-mineral">
-                  <MineralMultiSelect value={formMineralIds} onChange={setFormMineralIds} />
+                  <MineralMultiSelect
+                    value={formMineralIds}
+                    onChange={setFormMineralIds}
+                    licenseTypeId={formTypeId}
+                  />
                 </div>
               </div>
             </div>

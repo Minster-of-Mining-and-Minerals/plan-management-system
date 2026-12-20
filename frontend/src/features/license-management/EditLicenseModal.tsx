@@ -181,7 +181,13 @@ export function EditLicenseModal({
 
             <div className="space-y-1.5">
               <Label className="text-xs font-semibold">License Type *</Label>
-              <Select value={licenseTypeId} onValueChange={setLicenseTypeId}>
+              <Select
+                value={licenseTypeId}
+                onValueChange={(val) => {
+                  setLicenseTypeId(val);
+                  setMineralIds([]);
+                }}
+              >
                 <SelectTrigger className="text-xs">
                   <SelectValue placeholder="Select Type" />
                 </SelectTrigger>
@@ -232,7 +238,11 @@ export function EditLicenseModal({
                 Minerals <span className="text-destructive">*</span>
               </Label>
               <div className="text-xs" id="edit-mineral">
-                <MineralMultiSelect value={mineralIds} onChange={setMineralIds} />
+                <MineralMultiSelect
+                  value={mineralIds}
+                  onChange={setMineralIds}
+                  licenseTypeId={licenseTypeId}
+                />
               </div>
               {license?.mineral_type_original && license.mineral_type_original !== license.mineral_type && (
                 <p className="text-[11px] text-muted-foreground">Originally entered as: {license.mineral_type_original}</p>
