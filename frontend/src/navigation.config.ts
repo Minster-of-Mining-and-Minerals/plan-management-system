@@ -132,7 +132,7 @@ export const PRIVATE_CATEGORIZED_NAVIGATION: NavCategory[] = [
             anyPermissions: ["PRODUCTION_DASHBOARD:READ", "COMPANY_PRODUCTION:READ"],
           },
           {
-            title: "Company Assignments",
+            title: "Companies Report",
             url: "/admin/production/assignments",
             icon: Building2,
             anyPermissions: ["COMPANY_PRODUCTION:READ", "COMPANY_PRODUCTION:ASSIGN", "COMPANY_PRODUCTION:MANAGE"],

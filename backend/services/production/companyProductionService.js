@@ -12,6 +12,7 @@ const {
   LicenseMineral,
   ProductionReportingFrequency,
   CompanyProductionAssignment,
+  CompanyReportingPlan,
   CompanyProductionTarget,
   CompanyProductionTargetAmendment,
   CompanyProductionReport,
@@ -47,6 +48,7 @@ const {
 async function listAssignments(query = {}) {
   const where = {};
   if (query.company_id) where.company_id = query.company_id;
+  if (query.plan_id) where.plan_id = query.plan_id;
   if (query.license_id) where.license_id = query.license_id;
   if (query.mineral_id) where.mineral_id = query.mineral_id;
   if (query.production_item_id) where.production_item_id = query.production_item_id;
@@ -57,6 +59,12 @@ async function listAssignments(query = {}) {
   const rows = await CompanyProductionAssignment.findAll({
     where,
     include: [
+      {
+        model: CompanyReportingPlan,
+        as: "plan",
+        attributes: ["plan_id", "title", "calendar_system", "start_date", "end_date", "status"],
+        required: false,
+      },
       {
         model: Company,
         as: "company",
@@ -141,6 +149,12 @@ async function getAssignmentById(assignmentId) {
   const assignment = await CompanyProductionAssignment.findByPk(assignmentId, {
     include: [
       {
+        model: CompanyReportingPlan,
+        as: "plan",
+        attributes: ["plan_id", "title", "calendar_system", "start_date", "end_date", "status"],
+        required: false,
+      },
+      {
         model: Company,
         as: "company",
         attributes: ["company_id", "name", "code"],
@@ -218,7 +232,8 @@ async function getAssignmentById(assignmentId) {
  * Create a new company production assignment.
  */
 async function createAssignment(data, userId) {
-  const {
+  let {
+    plan_id,
     company_id,
     license_id,
     mineral_id,
@@ -242,7 +257,23 @@ async function createAssignment(data, userId) {
     notes,
   } = data;
 
-  if (!company_id || !license_id || !production_item_id || !reporting_frequency_id || !effective_from) {
+  if (plan_id) {
+    const plan = await CompanyReportingPlan.findByPk(plan_id);
+    if (!plan) {
+      const err = new Error("Company reporting plan not found.");
+      err.status = 404;
+      throw err;
+    }
+    if (!effective_from) effective_from = plan.start_date;
+    if (effective_to === undefined || effective_to === null || effective_to === "") {
+      effective_to = plan.end_date;
+    }
+    if (!calendar_system_override) {
+      calendar_system_override = plan.calendar_system || "EC";
+    }
+  }
+
+  if (!company_id || !license_id || (!production_item_id && !mineral_id) || !reporting_frequency_id || !effective_from) {
     const err = new Error("Company ID, License, production item, reporting frequency, and effective start date are required.");
     err.status = 400;
     throw err;
@@ -364,9 +395,10 @@ async function createAssignment(data, userId) {
     throw err;
   }
 
-  // Check duplicate active assignment
+  // Check duplicate active assignment (scoped to plan_id when provided)
   const duplicateWhere = {
     is_active: true,
+    ...(plan_id ? { plan_id } : {}),
     ...(resolvedMineralId ? { mineral_id: resolvedMineralId } : { production_item_id: resolvedItemId }),
   };
   if (license_id) {
@@ -390,6 +422,7 @@ async function createAssignment(data, userId) {
 
   const sourceEntity = mineral || item;
   const assignment = await CompanyProductionAssignment.create({
+    plan_id: plan_id || null,
     company_id,
     license_id: license_id || null,
     mineral_id: resolvedMineralId,
@@ -1625,6 +1658,7 @@ async function calculateProductionPerformance({
  */
 async function getFederalDashboard(query = {}) {
   const whereAssignment = { is_active: true };
+  if (query.plan_id) whereAssignment.plan_id = query.plan_id;
   if (query.company_id) whereAssignment.company_id = query.company_id;
   if (query.production_item_id) whereAssignment.production_item_id = query.production_item_id;
 
@@ -1789,8 +1823,11 @@ async function getFederalDashboard(query = {}) {
  * Company Production Dashboard overview.
  */
 async function getCompanyDashboard(companyId, query = {}) {
+  const whereAssignment = { company_id: companyId, is_active: true };
+  if (query.plan_id) whereAssignment.plan_id = query.plan_id;
+
   const assignments = await CompanyProductionAssignment.findAll({
-    where: { company_id: companyId, is_active: true },
+    where: whereAssignment,
     include: [
       {
         model: ProductionItem,
@@ -3330,6 +3367,12 @@ async function getProductionDetail(assignmentId, companyScope = null) {
   const assignment = await CompanyProductionAssignment.findByPk(assignmentId, {
     include: [
       {
+        model: CompanyReportingPlan,
+        as: "plan",
+        attributes: ["plan_id", "title", "calendar_system", "start_date", "end_date", "status"],
+        required: false,
+      },
+      {
         model: Company,
         as: "company",
         attributes: ["company_id", "name", "code"],
@@ -3649,7 +3692,221 @@ async function duplicateAssignmentToNextYear(assignmentId, data = {}, userId = n
   });
 }
 
+async function listCompanyPlans(query = {}) {
+  const where = {};
+  if (query.status) where.status = query.status;
+  if (query.is_active !== undefined && query.is_active !== "") {
+    where.is_active = query.is_active === "true" || query.is_active === true;
+  }
+
+  const plans = await CompanyReportingPlan.findAll({
+    where,
+    include: [
+      {
+        model: CompanyProductionAssignment,
+        as: "assignments",
+        attributes: ["assignment_id", "company_id", "is_active"],
+        required: false,
+      },
+    ],
+    order: [["start_date", "DESC"], ["created_at", "DESC"]],
+  });
+
+  return plans.map((p) => {
+    const plain = p.toJSON();
+    const list = Array.isArray(plain.assignments) ? plain.assignments : [];
+    plain.assignments_count = list.length;
+    plain.active_assignments_count = list.filter((a) => a.is_active !== false).length;
+    delete plain.assignments;
+    return plain;
+  });
+}
+
+async function createCompanyPlan(data, userId) {
+  const title = String(data.title || "").trim();
+  if (!title) {
+    const err = new Error("Plan title is required.");
+    err.status = 400;
+    throw err;
+  }
+  if (!data.start_date || !data.end_date) {
+    const err = new Error("Start date and end date are required.");
+    err.status = 400;
+    throw err;
+  }
+  if (new Date(data.end_date) < new Date(data.start_date)) {
+    const err = new Error("End date cannot be earlier than start date.");
+    err.status = 400;
+    throw err;
+  }
+  return await CompanyReportingPlan.create({
+    title,
+    description: data.description ? String(data.description).trim() : null,
+    duration_years: Number(data.duration_years) || 1,
+    calendar_system: data.calendar_system || "EC",
+    start_date: data.start_date,
+    end_date: data.end_date,
+    status: data.status || "active",
+    is_active: data.is_active === undefined ? true : Boolean(data.is_active),
+    created_by: userId || null,
+    updated_by: userId || null,
+  });
+}
+
+async function updateCompanyPlan(planId, data, userId) {
+  const plan = await CompanyReportingPlan.findByPk(planId);
+  if (!plan) {
+    const err = new Error("Company reporting plan not found.");
+    err.status = 404;
+    throw err;
+  }
+  if (data.title !== undefined) plan.title = String(data.title).trim();
+  if (data.description !== undefined) plan.description = data.description ? String(data.description).trim() : null;
+  if (data.duration_years !== undefined) plan.duration_years = Number(data.duration_years) || 1;
+  if (data.calendar_system !== undefined) plan.calendar_system = data.calendar_system;
+  if (data.start_date !== undefined) plan.start_date = data.start_date;
+  if (data.end_date !== undefined) plan.end_date = data.end_date;
+  if (data.status !== undefined) plan.status = data.status;
+  if (data.is_active !== undefined) plan.is_active = Boolean(data.is_active);
+  plan.updated_by = userId || null;
+  await plan.save();
+  return plan;
+}
+
+async function deleteCompanyPlan(planId) {
+  const plan = await CompanyReportingPlan.findByPk(planId);
+  if (!plan) {
+    const err = new Error("Company reporting plan not found.");
+    err.status = 404;
+    throw err;
+  }
+  const count = await CompanyProductionAssignment.count({ where: { plan_id: planId } });
+  if (count > 0) {
+    const err = new Error("Cannot delete a plan that still has company assignments.");
+    err.status = 400;
+    throw err;
+  }
+  await plan.destroy();
+  return { deleted: true };
+}
+
+async function duplicateCompanyPlan(planId, data = {}, userId = null) {
+  const source = await CompanyReportingPlan.findByPk(planId);
+  if (!source) {
+    const err = new Error("Company reporting plan not found.");
+    err.status = 404;
+    throw err;
+  }
+
+  const addYearsIso = (dateStr, years = 1) => {
+    const [y, m, d] = String(dateStr).slice(0, 10).split("-").map(Number);
+    const dt = new Date(Date.UTC(y + years, m - 1, d));
+    return dt.toISOString().slice(0, 10);
+  };
+
+  const durationYears = Number(data.duration_years || source.duration_years || 1);
+  const nextStart = data.start_date || addYearsIso(source.start_date, durationYears);
+  const nextEnd = data.end_date || addYearsIso(source.end_date, durationYears);
+  const nextTitle = data.title ? String(data.title).trim() : `${source.title} (Copy)`;
+
+  return await sequelize.transaction(async (transaction) => {
+    const newPlan = await CompanyReportingPlan.create(
+      {
+        title: nextTitle,
+        description: data.description !== undefined ? data.description : source.description,
+        duration_years: durationYears,
+        calendar_system: data.calendar_system || source.calendar_system || "EC",
+        start_date: nextStart,
+        end_date: nextEnd,
+        status: data.status || "active",
+        is_active: true,
+        created_by: userId,
+        updated_by: userId,
+      },
+      { transaction }
+    );
+
+    const sourceAssignments = await CompanyProductionAssignment.findAll({
+      where: { plan_id: planId, is_active: true },
+      include: [
+        { model: CompanyLicense, as: "license" },
+        { model: CompanyProductionReportingAssignment, as: "responsibilities" },
+      ],
+      transaction,
+    });
+
+    let clonedCount = 0;
+    for (const src of sourceAssignments) {
+      if (src.license?.effective_end_date && nextStart > src.license.effective_end_date) {
+        continue;
+      }
+      const effTo =
+        src.license?.effective_end_date && nextEnd > src.license.effective_end_date
+          ? src.license.effective_end_date
+          : nextEnd;
+
+      const created = await CompanyProductionAssignment.create(
+        {
+          plan_id: newPlan.plan_id,
+          company_id: src.company_id,
+          license_id: src.license_id,
+          mineral_id: src.mineral_id,
+          production_item_id: src.production_item_id,
+          reporting_frequency_id: src.reporting_frequency_id,
+          target_allocation_depth: src.target_allocation_depth,
+          default_reporting_unit_id: src.default_reporting_unit_id,
+          effective_from: nextStart,
+          effective_to: effTo,
+          calendar_system_override: newPlan.calendar_system,
+          requires_review: src.requires_review,
+          allow_past_reporting: src.allow_past_reporting,
+          past_reporting_duration: src.past_reporting_duration,
+          past_reporting_unit: src.past_reporting_unit,
+          allow_report_updates: src.allow_report_updates,
+          is_custom_reporting_window: src.is_custom_reporting_window,
+          reporting_phase_open_days_before: src.reporting_phase_open_days_before,
+          reporting_phase_close_days_after: src.reporting_phase_close_days_after,
+          allow_grace_period: src.allow_grace_period,
+          custom_window_notes: src.custom_window_notes,
+          notes: src.notes,
+          is_active: true,
+          created_by: userId,
+        },
+        { transaction }
+      );
+
+      if (Array.isArray(src.responsibilities) && src.responsibilities.length > 0) {
+        await CompanyProductionReportingAssignment.bulkCreate(
+          src.responsibilities
+            .filter((r) => r.is_active !== false)
+            .map((r) => ({
+              assignment_id: created.assignment_id,
+              user_id: r.user_id,
+              company_structure_id: r.company_structure_id,
+              role_id: r.role_id,
+              responsibility_type: r.responsibility_type,
+              notes: r.notes,
+              is_active: true,
+              assigned_by: userId,
+            })),
+          { transaction }
+        );
+      }
+      clonedCount++;
+    }
+
+    const result = newPlan.toJSON();
+    result.assignments_count = clonedCount;
+    return result;
+  });
+}
+
 module.exports = {
+  listCompanyPlans,
+  createCompanyPlan,
+  updateCompanyPlan,
+  deleteCompanyPlan,
+  duplicateCompanyPlan,
   listAssignments,
   getAssignmentById,
   createAssignment,

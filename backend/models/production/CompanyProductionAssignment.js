@@ -5,6 +5,11 @@ const { Model } = require("sequelize");
 module.exports = (sequelize, DataTypes) => {
   class CompanyProductionAssignment extends Model {
     static associate(models) {
+      CompanyProductionAssignment.belongsTo(models.CompanyReportingPlan, {
+        foreignKey: "plan_id",
+        as: "plan",
+      });
+
       CompanyProductionAssignment.belongsTo(models.Company, {
         foreignKey: "company_id",
         as: "company",
@@ -77,6 +82,10 @@ module.exports = (sequelize, DataTypes) => {
         type: DataTypes.UUID,
         defaultValue: DataTypes.UUIDV4,
         primaryKey: true,
+      },
+      plan_id: {
+        type: DataTypes.UUID,
+        allowNull: true,
       },
       company_id: {
         type: DataTypes.UUID,

@@ -201,8 +201,26 @@ export interface CompanyProductionReportingAssignment {
   created_at?: string;
 }
 
+export interface CompanyReportingPlan {
+  plan_id: string;
+  title: string;
+  description?: string | null;
+  duration_years: number;
+  calendar_system: "EC" | "GC" | string;
+  start_date: string;
+  end_date: string;
+  status: string;
+  is_active: boolean;
+  assignments_count?: number;
+  active_assignments_count?: number;
+  created_at?: string;
+  updated_at?: string;
+}
+
 export interface CompanyProductionAssignment {
   assignment_id: string;
+  plan_id?: string | null;
+  plan?: Pick<CompanyReportingPlan, "plan_id" | "title" | "calendar_system" | "start_date" | "end_date" | "status"> | null;
   company_id: string;
   license_id?: string | null;
   mineral_id?: string | null;

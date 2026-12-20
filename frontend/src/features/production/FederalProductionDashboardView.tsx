@@ -34,10 +34,12 @@ import Loading01 from "@/features/template/component/Loading/Loading01";
 import {
   useGetFederalProductionDashboardQuery,
   useGetProductionItemsQuery,
+  useGetCompanyPlansQuery,
 } from "@/redux/api/productionApi";
 import { useGetCompaniesQuery } from "@/redux/api/companyApi";
 
 export function FederalProductionDashboardView() {
+  const [selectedPlanId, setSelectedPlanId] = useState<string>("all");
   const [selectedCompanyId, setSelectedCompanyId] = useState<string>("all");
   const [selectedItemId, setSelectedItemId] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
@@ -45,14 +47,19 @@ export function FederalProductionDashboardView() {
   const [endDate, setEndDate] = useState<string>("");
   const [search, setSearch] = useState("");
 
+  const { data: plans = [] } = useGetCompanyPlansQuery();
+  const effectivePlanId =
+    selectedPlanId === "all" && plans.length > 0 ? plans[0].plan_id : selectedPlanId;
+
   const queryParams = useMemo(() => {
     const p: any = {};
+    if (effectivePlanId && effectivePlanId !== "all") p.plan_id = effectivePlanId;
     if (selectedCompanyId !== "all") p.company_id = selectedCompanyId;
     if (selectedItemId !== "all") p.production_item_id = selectedItemId;
     if (startDate) p.start_date = startDate;
     if (endDate) p.end_date = endDate;
     return p;
-  }, [selectedCompanyId, selectedItemId, startDate, endDate]);
+  }, [effectivePlanId, selectedCompanyId, selectedItemId, startDate, endDate]);
 
   const { data: dashboard, isLoading, refetch } = useGetFederalProductionDashboardQuery(queryParams);
   const { data: companies = [] } = useGetCompaniesQuery();
@@ -442,8 +449,21 @@ export function FederalProductionDashboardView() {
       </div>
 
       {/* Filters Bar */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 rounded-xl border bg-card p-4 shadow-sm">
-        <div className="lg:col-span-2 relative">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3 rounded-xl border bg-card p-4 shadow-sm">
+        <select
+          value={effectivePlanId}
+          onChange={(e) => setSelectedPlanId(e.target.value)}
+          className="h-9 rounded-md border border-input bg-background px-3 text-xs font-medium"
+          title="Filter by Annual Reporting Plan"
+        >
+          {plans.map((pl) => (
+            <option key={pl.plan_id} value={pl.plan_id}>
+              {pl.title}
+            </option>
+          ))}
+        </select>
+
+        <div className="lg:col-span-1 relative">
           <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
           <Input
             placeholder="Search company name or mineral item..."

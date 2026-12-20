@@ -92,6 +92,13 @@ router.get(
 router.get("/performance", dashboardReadAccess, companyProductionController.getPerformanceHandler);
 
 // -------------------------------------------------------------
+// 1b. Annual Company Reporting Plans
+router.get("/plans", assignmentReadAccess, companyProductionController.listCompanyPlansHandler);
+router.post("/plans", assignmentManageAccess, companyProductionController.createCompanyPlanHandler);
+router.put("/plans/:id", assignmentManageAccess, companyProductionController.updateCompanyPlanHandler);
+router.delete("/plans/:id", assignmentManageAccess, companyProductionController.deleteCompanyPlanHandler);
+router.post("/plans/:id/duplicate", assignmentManageAccess, companyProductionController.duplicateCompanyPlanHandler);
+
 // 2. Company Assignments & Target Hierarchies
 // -------------------------------------------------------------
 router.get("/assignments", assignmentReadAccess, companyProductionController.listAssignmentsHandler);

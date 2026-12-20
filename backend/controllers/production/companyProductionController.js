@@ -825,7 +825,69 @@ async function duplicateAssignmentNextYearHandler(req, res, next) {
   }
 }
 
+async function listCompanyPlansHandler(req, res, next) {
+  try {
+    const plans = await companyProductionService.listCompanyPlans(req.query);
+    return res.status(200).json({ success: true, data: plans });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function createCompanyPlanHandler(req, res, next) {
+  try {
+    if (req.user?.company_id) {
+      return res.status(403).json({ success: false, message: "Forbidden." });
+    }
+    const plan = await companyProductionService.createCompanyPlan(req.body, req.user?.user_id || null);
+    return res.status(201).json({ success: true, message: "Company reporting plan created.", data: plan });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function updateCompanyPlanHandler(req, res, next) {
+  try {
+    if (req.user?.company_id) {
+      return res.status(403).json({ success: false, message: "Forbidden." });
+    }
+    const plan = await companyProductionService.updateCompanyPlan(req.params.id, req.body, req.user?.user_id || null);
+    return res.status(200).json({ success: true, message: "Company reporting plan updated.", data: plan });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function deleteCompanyPlanHandler(req, res, next) {
+  try {
+    if (req.user?.company_id) {
+      return res.status(403).json({ success: false, message: "Forbidden." });
+    }
+    await companyProductionService.deleteCompanyPlan(req.params.id);
+    return res.status(200).json({ success: true, message: "Company reporting plan deleted." });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function duplicateCompanyPlanHandler(req, res, next) {
+  try {
+    if (req.user?.company_id) {
+      return res.status(403).json({ success: false, message: "Forbidden." });
+    }
+    const plan = await companyProductionService.duplicateCompanyPlan(req.params.id, req.body || {}, req.user?.user_id || null);
+    return res.status(201).json({ success: true, message: "Company reporting plan duplicated for next year.", data: plan });
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
+  listCompanyPlansHandler,
+  createCompanyPlanHandler,
+  updateCompanyPlanHandler,
+  deleteCompanyPlanHandler,
+  duplicateCompanyPlanHandler,
   listAssignmentsHandler,
   getAssignmentByIdHandler,
   createAssignmentHandler,

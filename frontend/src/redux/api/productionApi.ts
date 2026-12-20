@@ -5,6 +5,7 @@ import type {
   ProductionItem,
   ProductionReportingFrequency,
   TargetPeriodNode,
+  CompanyReportingPlan,
   CompanyProductionTarget,
   CompanyProductionAssignment,
   CompanyProductionReport,
@@ -172,9 +173,82 @@ export const productionApi = baseApi.injectEndpoints({
     // ------------------------------------------------------------------
     // Company Production Assignments & Targets
     // ------------------------------------------------------------------
+    // ----------------------------------------------------
+    // Annual Company Reporting Plans
+    // ----------------------------------------------------
+    getCompanyPlans: builder.query<
+      CompanyReportingPlan[],
+      { status?: string; is_active?: boolean | string } | void
+    >({
+      query: (params) => ({
+        url: "/production/company/plans",
+        method: "GET",
+        params: params || {},
+      }),
+      transformResponse: (response: { success: boolean; data: CompanyReportingPlan[] }) =>
+        response.data,
+      providesTags: [{ type: "CompanyProductionAssignments", id: "PLANS" }],
+    }),
+
+    createCompanyPlan: builder.mutation<
+      CompanyReportingPlan,
+      Partial<CompanyReportingPlan>
+    >({
+      query: (body) => ({
+        url: "/production/company/plans",
+        method: "POST",
+        body,
+      }),
+      transformResponse: (response: { success: boolean; data: CompanyReportingPlan }) =>
+        response.data,
+      invalidatesTags: [{ type: "CompanyProductionAssignments", id: "PLANS" }],
+    }),
+
+    updateCompanyPlan: builder.mutation<
+      CompanyReportingPlan,
+      { id: string; data: Partial<CompanyReportingPlan> }
+    >({
+      query: ({ id, data }) => ({
+        url: `/production/company/plans/${id}`,
+        method: "PUT",
+        body: data,
+      }),
+      transformResponse: (response: { success: boolean; data: CompanyReportingPlan }) =>
+        response.data,
+      invalidatesTags: [
+        { type: "CompanyProductionAssignments", id: "PLANS" },
+        { type: "CompanyProductionAssignments", id: "LIST" },
+      ],
+    }),
+
+    deleteCompanyPlan: builder.mutation<{ success: boolean }, string>({
+      query: (id) => ({
+        url: `/production/company/plans/${id}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: [{ type: "CompanyProductionAssignments", id: "PLANS" }],
+    }),
+
+    duplicateCompanyPlan: builder.mutation<
+      CompanyReportingPlan,
+      { id: string; title?: string; start_date?: string; end_date?: string; duration_years?: number; calendar_system?: string; description?: string }
+    >({
+      query: ({ id, ...body }) => ({
+        url: `/production/company/plans/${id}/duplicate`,
+        method: "POST",
+        body,
+      }),
+      transformResponse: (response: { success: boolean; data: CompanyReportingPlan }) =>
+        response.data,
+      invalidatesTags: [
+        { type: "CompanyProductionAssignments", id: "PLANS" },
+        { type: "CompanyProductionAssignments", id: "LIST" },
+      ],
+    }),
+
     getAssignments: builder.query<
       CompanyProductionAssignment[],
-      { company_id?: string; license_id?: string; production_item_id?: string; is_active?: boolean | string } | void
+      { plan_id?: string; company_id?: string; license_id?: string; production_item_id?: string; is_active?: boolean | string } | void
     >({
       query: (params) => ({
         url: "/production/company/assignments",
@@ -658,6 +732,7 @@ export const productionApi = baseApi.injectEndpoints({
     getFederalProductionDashboard: builder.query<
       FederalProductionDashboard,
       {
+        plan_id?: string;
         company_id?: string;
         production_item_id?: string;
         start_date?: string;
@@ -677,7 +752,7 @@ export const productionApi = baseApi.injectEndpoints({
 
     getCompanyProductionDashboard: builder.query<
       CompanyProductionDashboard,
-      { companyId: string; start_date?: string; end_date?: string; period_label?: string }
+      { companyId: string; plan_id?: string; start_date?: string; end_date?: string; period_label?: string }
     >({
       query: ({ companyId, ...params }) => ({
         url: `/production/company/dashboard/company/${companyId}`,
@@ -805,6 +880,11 @@ export const {
   useCreateFrequencyMutation,
   useUpdateFrequencyMutation,
   useGetTargetPeriodsQuery,
+  useGetCompanyPlansQuery,
+  useCreateCompanyPlanMutation,
+  useUpdateCompanyPlanMutation,
+  useDeleteCompanyPlanMutation,
+  useDuplicateCompanyPlanMutation,
   useGetAssignmentsQuery,
   useGetAssignmentByIdQuery,
   useCreateAssignmentMutation,

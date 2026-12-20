@@ -15,6 +15,8 @@ import {
   CheckCircle2,
   LockOpen,
   Calendar,
+  Lock,
+  ArrowLeft,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -42,7 +44,6 @@ import {
   useGetAssignmentsQuery,
   useCreateAssignmentMutation,
   useUpdateAssignmentMutation,
-  useDuplicateAssignmentNextYearMutation,
   useSaveTargetHierarchyMutation,
   useGetFrequenciesQuery,
   useGetTargetPeriodsQuery,
@@ -50,12 +51,34 @@ import {
 } from "@/redux/api/productionApi";
 import { useLicenseProductionItems, NO_LICENSE_ITEMS_MESSAGE } from "./useLicenseProductionItems";
 import { CompanyAssignmentLockModal } from "./CompanyAssignmentLockModal";
+import { CompanyReportingPlansTab } from "./CompanyReportingPlansTab";
 import { useGetCompaniesQuery } from "@/redux/api/companyApi";
 import { useGetCompanyLicensesQuery } from "@/redux/api/licenseApi";
-import type { CompanyProductionAssignment, TargetPeriodNode } from "@/redux/types/production";
+import type { CompanyProductionAssignment, CompanyReportingPlan, TargetPeriodNode } from "@/redux/types/production";
 import { FederalProductionTargetReviewModal } from "@/features/production/FederalProductionTargetReviewModal";
 
 export function CompanyProductionAssignmentsView() {
+  const [selectedPlan, setSelectedPlan] = useState<CompanyReportingPlan | null>(null);
+
+  if (!selectedPlan) {
+    return <CompanyReportingPlansTab onSelectPlan={(plan) => setSelectedPlan(plan)} />;
+  }
+
+  return (
+    <CompanyProductionAssignmentsInner
+      activePlan={selectedPlan}
+      onBackToPlans={() => setSelectedPlan(null)}
+    />
+  );
+}
+
+function CompanyProductionAssignmentsInner({
+  activePlan,
+  onBackToPlans,
+}: {
+  activePlan: CompanyReportingPlan;
+  onBackToPlans: () => void;
+}) {
   const searchParams = useSearchParams();
   const searchQuery = searchParams.get("search") || "";
   const [companyFilter, setCompanyFilter] = useState("all");
@@ -121,7 +144,9 @@ export function CompanyProductionAssignmentsView() {
     skip: !editingAssignment?.company_id,
   });
 
-  const { data: assignments = [], isLoading, isError, refetch } = useGetAssignmentsQuery();
+  const { data: assignments = [], isLoading, isError, refetch } = useGetAssignmentsQuery({
+    plan_id: activePlan.plan_id,
+  });
   const { data: companies = [] } = useGetCompaniesQuery();
   const { data: frequencies = [] } = useGetFrequenciesQuery();
   const { data: allAmendments = [] } = useListTargetAmendmentsQuery();
@@ -133,7 +158,6 @@ export function CompanyProductionAssignmentsView() {
 
   const [createAssignment, { isLoading: isCreatingAssignment }] = useCreateAssignmentMutation();
   const [updateAssignment, { isLoading: isUpdatingAssignment }] = useUpdateAssignmentMutation();
-  const [duplicateNextYear, { isLoading: isDuplicatingYear }] = useDuplicateAssignmentNextYearMutation();
   const [saveTargetHierarchy, { isLoading: isSavingTargets }] = useSaveTargetHierarchyMutation();
 
   // Dynamic target period generator query for target hierarchy modal
@@ -244,21 +268,19 @@ export function CompanyProductionAssignmentsView() {
       return;
     }
 
-    if (!selectedCompanyId || !selectedItemId || !selectedFrequencyId || !effectiveFrom) {
+    if (!selectedCompanyId || !selectedItemId || !selectedFrequencyId) {
       setAssignError("Please fill out all required fields.");
       return;
     }
 
     try {
       await createAssignment({
+        plan_id: activePlan.plan_id,
         company_id: selectedCompanyId,
         license_id: selectedLicenseId,
         production_item_id: selectedItemId,
         reporting_frequency_id: selectedFrequencyId,
         target_allocation_depth: allocationDepth as any,
-        effective_from: effectiveFrom,
-        effective_to: effectiveTo || null,
-        calendar_system_override: calendarSystemOverride ? (calendarSystemOverride as "EC" | "GC") : null,
         requires_review: requiresReview,
         notes: notes ? notes.trim() : null,
       }).unwrap();
@@ -649,35 +671,14 @@ export function CompanyProductionAssignmentsView() {
               )
             )}
             <Button
+              variant="outline"
               size="sm"
-              variant="ghost"
-              onClick={async () => {
-                const name = row.original.productionItem?.name || "this assignment";
-                if (!window.confirm(`Duplicate "${name}" for ${row.original.company?.name} into the next reporting year?`)) return;
-                try {
-                  await duplicateNextYear({ id: row.original.assignment_id }).unwrap();
-                  toast.success("Assignment rolled over to the next reporting year.");
-                  refetch();
-                } catch (err: any) {
-                  toast.error(err?.data?.message || err?.message || "Failed to roll over assignment.");
-                }
-              }}
-              disabled={isDuplicatingYear}
-              className="h-8 px-2 text-xs text-blue-700 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-950 flex items-center gap-1"
-              title="Duplicate assignment for next reporting year"
-            >
-              <Calendar className="h-3.5 w-3.5" />
-              <span>Next Year</span>
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
               onClick={() => setLockedWindowAssignment(row.original)}
-              className="h-8 px-2 text-xs text-amber-700 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950 flex items-center gap-1"
-              title="Admin period unlock/lock management"
+              className="h-8 text-xs flex items-center gap-1.5"
+              title="Manage Period Windows & Locks"
             >
-              <ShieldCheck className="h-3.5 w-3.5" />
-              <span>Lock Control</span>
+              <Lock className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+              Windows / Lock
             </Button>
             <Button
               variant="outline"
@@ -699,16 +700,6 @@ export function CompanyProductionAssignmentsView() {
                 {rootTarget ? "Reallocate / Revise" : "Configure Targets"}
               </Button>
             )}
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setLockedWindowAssignment(row.original)}
-              className="h-8 text-xs flex items-center gap-1.5"
-              title="Open past locked reporting window for this company"
-            >
-              <LockOpen className="h-3.5 w-3.5 text-amber-600" />
-              Open Window
-            </Button>
           </div>
         );
       },
@@ -739,6 +730,12 @@ export function CompanyProductionAssignmentsView() {
 
   const actions: ActionButton[] = [
     {
+      label: "Back to Plans",
+      icon: <ArrowLeft className="h-4 w-4" />,
+      variant: "outline",
+      onClick: onBackToPlans,
+    },
+    {
       label: "Assign Production Item",
       icon: <Plus className="h-4 w-4" />,
       variant: "default",
@@ -749,8 +746,8 @@ export function CompanyProductionAssignmentsView() {
   return (
     <>
       <TableLayout
-        title="Company Production Assignments & Targets"
-        description="Assign production items to registered companies and configure flexible target period hierarchies."
+        title={activePlan.title}
+        description={`Company product assignments & target hierarchies (${activePlan.calendar_system}: ${activePlan.start_date} → ${activePlan.end_date}).`}
         actions={actions}
         filters={filters}
         filterColumnsPerRow={1}
@@ -981,46 +978,8 @@ export function CompanyProductionAssignmentsView() {
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-medium mb-1">Calendar System</label>
-                <CalendarSystemSelector
-                  value={(calendarSystemOverride as CalendarSystem) || "EC"}
-                  onChange={(cal) => {
-                    setCalendarSystemOverride(cal);
-                    if (effectiveFrom) {
-                      setEffectiveTo(calculateCalendarAnnualEndDate(effectiveFrom, cal));
-                    }
-                  }}
-                  size="sm"
-                />
-                <p className="text-[11px] text-muted-foreground mt-1">
-                  Ethiopian (EC — 12 months, Nehase &amp; Pagume merged) or Gregorian (GC).
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium mb-1">Effective From *</label>
-                  <DualCalendarDatePicker
-                    value={effectiveFrom}
-                    onChange={(val) => {
-                      setEffectiveFrom(val);
-                      if (val) {
-                        const cal = ((calendarSystemOverride as CalendarSystem) || "EC");
-                        setEffectiveTo(calculateCalendarAnnualEndDate(val, cal));
-                      }
-                    }}
-                    calendarSystem={(calendarSystemOverride as CalendarSystem) || "EC"}
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium mb-1">Effective To</label>
-                  <DualCalendarDatePicker
-                    value={effectiveTo}
-                    onChange={setEffectiveTo}
-                    calendarSystem={(calendarSystemOverride as CalendarSystem) || "EC"}
-                  />
-                </div>
+              <div className="rounded-lg border bg-blue-50/50 dark:bg-blue-950/20 border-blue-200 dark:border-blue-900 p-2.5 text-xs text-blue-800 dark:text-blue-200">
+                <strong>Plan Schedule:</strong> {activePlan.title} ({activePlan.calendar_system}: {activePlan.start_date} &rarr; {activePlan.end_date}). Effective dates are inherited automatically.
               </div>
 
               <div className="flex items-center gap-2 pt-1">
@@ -1540,28 +1499,6 @@ export function CompanyProductionAssignmentsView() {
         onSuccess={() => refetch()}
       />
 
-      {/* Open Locked Past Window Modal */}
-      <Dialog
-        open={Boolean(lockedWindowAssignment)}
-        onOpenChange={(open) => !open && setLockedWindowAssignment(null)}
-      >
-        <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-base">
-              <LockOpen className="h-4 w-4 text-amber-600" />
-              Open Locked Window — {lockedWindowAssignment?.company?.name || "Company"} (
-              {lockedWindowAssignment?.productionItem?.name || "Item"})
-            </DialogTitle>
-          </DialogHeader>
-          {lockedWindowAssignment && (
-            <BackReportingTab
-              assignments={[lockedWindowAssignment]}
-              initialAssignmentId={lockedWindowAssignment.assignment_id}
-              hideSelector
-            />
-          )}
-        </DialogContent>
-      </Dialog>
       <CompanyAssignmentLockModal
         isOpen={Boolean(lockedWindowAssignment)}
         onClose={() => setLockedWindowAssignment(null)}

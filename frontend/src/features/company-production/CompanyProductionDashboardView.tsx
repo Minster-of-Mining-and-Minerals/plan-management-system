@@ -72,6 +72,7 @@ import {
   useGetAssignmentsQuery,
   useGetProductionPerformanceQuery,
   useGetReportingHierarchyQuery,
+  useGetCompanyPlansQuery,
 } from "@/redux/api/productionApi";
 import type {
   CompanyProductionAssignment,
@@ -91,6 +92,7 @@ export function CompanyProductionDashboardView({
 
   const currentYear = new Date().getFullYear();
   const [selectedYear, setSelectedYear] = useState<number>(currentYear);
+  const [selectedPlanId, setSelectedPlanId] = useState<string>("all");
   const [selectedItemId, setSelectedItemId] = useState<string>("all");
   const [selectedHealth, setSelectedHealth] = useState<string>("all");
   const [selectedCompliance, setSelectedCompliance] = useState<string>("all");
@@ -99,18 +101,31 @@ export function CompanyProductionDashboardView({
     "analytics" | "commitments" | "reports"
   >("analytics");
 
+  const { data: companyPlans = [] } = useGetCompanyPlansQuery();
+  const effectivePlanId =
+    selectedPlanId === "all" && companyPlans.length > 0
+      ? companyPlans[0].plan_id
+      : selectedPlanId;
+
   const {
     data: dashboardData,
     isLoading,
     isFetching,
     refetch,
   } = useGetCompanyProductionDashboardQuery(
-    { companyId: companyId as string },
+    {
+      companyId: companyId as string,
+      ...(effectivePlanId && effectivePlanId !== "all" ? { plan_id: effectivePlanId } : {}),
+    },
     { skip: !companyId }
   );
 
   const { data: assignments = [] } = useGetAssignmentsQuery(
-    { company_id: companyId as string, is_active: true },
+    {
+      company_id: companyId as string,
+      is_active: true,
+      ...(effectivePlanId && effectivePlanId !== "all" ? { plan_id: effectivePlanId } : {}),
+    },
     { skip: !companyId }
   );
 
@@ -604,14 +619,19 @@ export function CompanyProductionDashboardView({
                 </select>
               </div>
 
-              {/* Calendar Year Indicator */}
-              <div className="flex items-center justify-between px-3 h-9 rounded-lg border border-border/80 bg-muted/20 text-xs font-mono text-muted-foreground">
-                <span className="flex items-center gap-1.5">
-                  <Calendar className="h-3.5 w-3.5 text-amber-600" />
-                  Cycle Year
-                </span>
-                <span className="font-bold text-foreground">{selectedYear}</span>
-              </div>
+              {/* Reporting Plan Selector */}
+              <select
+                value={effectivePlanId}
+                onChange={(e) => setSelectedPlanId(e.target.value)}
+                className="h-9 px-3 rounded-lg border border-border/80 bg-background text-xs font-medium text-foreground"
+                title="Select Annual Reporting Plan"
+              >
+                {companyPlans.map((pl) => (
+                  <option key={pl.plan_id} value={pl.plan_id}>
+                    {pl.title}
+                  </option>
+                ))}
+              </select>
             </div>
 
             {/* Dashboard View Mode Toggle Buttons */}
