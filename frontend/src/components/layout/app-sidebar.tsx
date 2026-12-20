@@ -14,7 +14,7 @@ import {
   type NavCategory,
   type NavItem,
 } from "@/navigation.config";
-import { isNavChildActive } from "@/lib/navigationActive";
+import { isNavChildActive, isTopLevelNavItemActive } from "@/lib/navigationActive";
 
 import { useGetGovernmentStructuresQuery } from "@/redux/api/governmentStructureApi";
 import { useGetRegionsQuery } from "@/redux/api/regionApi";
@@ -150,16 +150,24 @@ export function AppSidebar() {
   // Active check helper
   const isDashboardUrl = (url: string) => url === "/dashboard" || url === "/";
 
+  const allTopLevelUrls = useMemo(
+    () =>
+      allVisibleItems
+        .filter((item) => item.url !== "/dashboard" && item.url !== "/")
+        .map((item) => item.url),
+    [allVisibleItems]
+  );
+
   const isItemActive = (itemUrl: string) => {
     if (isDashboardUrl(itemUrl)) {
       return pathname === "/dashboard" || pathname === "/";
     }
-    return pathname === itemUrl || pathname.startsWith(`${itemUrl}/`);
+    return isTopLevelNavItemActive(pathname, itemUrl, allTopLevelUrls);
   };
 
   const isAnyChildActive = (item: NavItem) => {
     if (item.children && item.children.length > 0) {
-      const childUrls = item.children.map((child) => child.url);
+      const childUrls = [...item.children.map((child) => child.url), ...allTopLevelUrls];
       if (
         item.children.some((child) =>
           isNavChildActive(pathname, child.url, childUrls)
@@ -266,7 +274,10 @@ export function AppSidebar() {
                     ? openSections[item.title]
                     : defaultOpen;
 
-                const childUrls = item.children?.map((c) => c.url) ?? [];
+                const childUrls = [
+                  ...(item.children?.map((c) => c.url) ?? []),
+                  ...allTopLevelUrls,
+                ];
 
                 return (
                   <div key={item.title} className="space-y-1">

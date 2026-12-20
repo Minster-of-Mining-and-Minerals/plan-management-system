@@ -68,3 +68,17 @@ export function isNavChildActive(
   if (!bestMatch) return false;
   return normalizeNavUrl(bestMatch) === normalizeNavUrl(childUrl);
 }
+
+/**
+ * Checks whether a top-level nav item is the single most specific match among all
+ * non-dashboard top-level nav items in the sidebar.
+ */
+export function isTopLevelNavItemActive(
+  pathname: string,
+  itemUrl: string,
+  allTopLevelUrls: string[]
+): boolean {
+  const bestMatch = getMostSpecificMatchingNavUrl(pathname, allTopLevelUrls);
+  if (!bestMatch) return false;
+  return normalizeNavUrl(bestMatch) === normalizeNavUrl(itemUrl);
+}

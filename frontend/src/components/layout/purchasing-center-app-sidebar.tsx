@@ -14,7 +14,7 @@ import {
   type NavCategory,
   type NavItem,
 } from "@/purchasingCenter.navigation.config";
-import { isNavChildActive } from "@/lib/navigationActive";
+import { isNavChildActive, isTopLevelNavItemActive } from "@/lib/navigationActive";
 
 import {
   Sidebar,
@@ -109,9 +109,18 @@ export function PurchasingCenterAppSidebar({ centerId }: { centerId?: string }) 
 
   // Active check helper:
   // Root Dashboard is ONLY active on exact match with basePath or basePath/dashboard.
-  // Other items are active on exact match or subpath.
+  // Other items match only the single most specific top-level route.
   const isDashboardUrl = (url: string) =>
     url === basePath || url === `${basePath}/dashboard`;
+
+  const allTopLevelUrls = useMemo(
+    () =>
+      visibleCategories
+        .flatMap((c) => c.items)
+        .filter((item) => item.url !== basePath && item.url !== `${basePath}/dashboard`)
+        .map((item) => item.url),
+    [visibleCategories, basePath]
+  );
 
   const isItemActive = (itemUrl: string) => {
     if (isDashboardUrl(itemUrl)) {
@@ -121,12 +130,12 @@ export function PurchasingCenterAppSidebar({ centerId }: { centerId?: string }) 
         pathname === `${basePath}/`
       );
     }
-    return pathname === itemUrl || pathname.startsWith(`${itemUrl}/`);
+    return isTopLevelNavItemActive(pathname, itemUrl, allTopLevelUrls);
   };
 
   const isAnyChildActive = (item: NavItem) => {
     if (!item.children || item.children.length === 0) return false;
-    const childUrls = item.children.map((child) => child.url);
+    const childUrls = [...item.children.map((child) => child.url), ...allTopLevelUrls];
     return item.children.some((child) =>
       isNavChildActive(pathname, child.url, childUrls)
     );
@@ -201,7 +210,10 @@ export function PurchasingCenterAppSidebar({ centerId }: { centerId?: string }) 
                     ? openSections[item.title]
                     : defaultOpen;
 
-                const childUrls = item.children?.map((c) => c.url) ?? [];
+                const childUrls = [
+                  ...(item.children?.map((c) => c.url) ?? []),
+                  ...allTopLevelUrls,
+                ];
 
                 return (
                   <div key={item.title} className="space-y-1">
