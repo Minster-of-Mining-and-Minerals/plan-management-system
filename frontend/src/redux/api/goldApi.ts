@@ -14,6 +14,8 @@ import type {
   CreateGoldPurchasePayload,
   RegisterAsmMinerPayload,
   CreateMeasurementUnitPayload,
+  UnitCategory,
+  CreateUnitCategoryPayload,
   GoldPriceConfiguration,
   CreateGoldPricePayload,
 } from "../types/gold";
@@ -116,9 +118,47 @@ export const goldApi = baseApi.injectEndpoints({
   overrideExisting: true,
   endpoints: (builder) => ({
     // ----------------------------------------------------
-    // Measurement Units
+    // Unit Categories & Measurement Units
     // ----------------------------------------------------
-    getGoldUnits: builder.query<GoldMeasurementUnit[], { is_active?: boolean; search?: string } | void>({
+    getUnitCategories: builder.query<UnitCategory[], { is_active?: boolean } | void>({
+      query: (params) => ({
+        url: "/gold/units/categories",
+        params: params || undefined,
+      }),
+      transformResponse: (res: { data: UnitCategory[] }) => res.data,
+      providesTags: [{ type: "GoldUnits", id: "CATEGORIES" }],
+    }),
+
+    createUnitCategory: builder.mutation<UnitCategory, CreateUnitCategoryPayload>({
+      query: (body) => ({
+        url: "/gold/units/categories",
+        method: "POST",
+        body,
+      }),
+      transformResponse: (res: { data: UnitCategory }) => res.data,
+      invalidatesTags: [
+        { type: "GoldUnits", id: "CATEGORIES" },
+        { type: "GoldUnits", id: "LIST" },
+      ],
+    }),
+
+    updateUnitCategory: builder.mutation<UnitCategory, { id: string; data: Partial<{ name: string; description: string; is_active: boolean }> }>({
+      query: ({ id, data }) => ({
+        url: `/gold/units/categories/${id}`,
+        method: "PUT",
+        body: data,
+      }),
+      transformResponse: (res: { data: UnitCategory }) => res.data,
+      invalidatesTags: [
+        { type: "GoldUnits", id: "CATEGORIES" },
+        { type: "GoldUnits", id: "LIST" },
+      ],
+    }),
+
+    getGoldUnits: builder.query<
+      GoldMeasurementUnit[],
+      { is_active?: boolean; search?: string; unit_category_id?: string; category_code?: string } | void
+    >({
       query: (params) => ({
         url: "/gold/units",
         params: params || undefined,
@@ -585,6 +625,9 @@ export const goldApi = baseApi.injectEndpoints({
 });
 
 export const {
+  useGetUnitCategoriesQuery,
+  useCreateUnitCategoryMutation,
+  useUpdateUnitCategoryMutation,
   useGetGoldUnitsQuery,
   useGetGoldUnitByIdQuery,
   useCreateGoldUnitMutation,

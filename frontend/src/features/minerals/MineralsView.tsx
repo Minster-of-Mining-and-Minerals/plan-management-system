@@ -35,6 +35,7 @@ import {
 } from "@/redux/api/mineralApi";
 import { useGetLicenseTypesQuery } from "@/redux/api/licenseApi";
 import { useGetMeasurementUnitsQuery } from "@/redux/api/productionApi";
+import { useGetUnitCategoriesQuery } from "@/redux/api/goldApi";
 import type { Mineral } from "@/redux/types/production";
 
 const WRITE_PERMISSIONS = [
@@ -65,26 +66,61 @@ function MineralDialog({
   const [licenseTypeIds, setLicenseTypeIds] = useState<string[]>(
     (mineral?.licenseTypes || []).map((lt) => lt.license_type_id)
   );
-  const [baseUnitId, setBaseUnitId] = useState<string>(mineral?.base_unit_id || "");
+  const [unitCategoryId, setUnitCategoryId] = useState<string>(
+    mineral?.unit_category_id ||
+      mineral?.unitCategory?.unit_category_id ||
+      ""
+  );
   const [defaultUnitId, setDefaultUnitId] = useState<string>(
     mineral?.default_reporting_unit_id || mineral?.base_unit_id || ""
   );
-  const [supportedUnits, setSupportedUnits] = useState<
-    Array<{ unit_id: string; conversion_factor_to_base: string; is_active: boolean }>
-  >(
-    (mineral?.supportedUnits || []).map((su) => ({
-      unit_id: su.unit_id,
-      conversion_factor_to_base: String(su.conversion_factor_to_base ?? 1),
-      is_active: su.is_active !== false,
-    }))
+  const [supportedUnitIds, setSupportedUnitIds] = useState<string[]>(
+    (mineral?.supportedUnits || []).map((su) => su.unit_id)
   );
   const [error, setError] = useState("");
 
   const { data: configuredCategories = [] } = useGetMineralCategoriesQuery();
   const { data: configuredLicenseTypes = [] } = useGetLicenseTypesQuery();
+  const { data: unitCategories = [] } = useGetUnitCategoriesQuery({ is_active: true });
   const { data: units = [] } = useGetMeasurementUnitsQuery();
   const [createMineral, { isLoading: creating }] = useCreateMineralMutation();
   const [updateMineral, { isLoading: updating }] = useUpdateMineralMutation();
+
+  const effectiveUnitCategoryId = useMemo(() => {
+    if (unitCategoryId) return unitCategoryId;
+    if (mineral?.base_unit_id) {
+      const matched = units.find((u) => u.unit_id === mineral.base_unit_id);
+      if (matched?.unit_category_id) return matched.unit_category_id;
+    }
+    return unitCategories[0]?.unit_category_id || "";
+  }, [unitCategoryId, mineral?.base_unit_id, units, unitCategories]);
+
+  const categoryUnits = useMemo(
+    () =>
+      units.filter(
+        (u) => !effectiveUnitCategoryId || u.unit_category_id === effectiveUnitCategoryId
+      ),
+    [units, effectiveUnitCategoryId]
+  );
+
+  const categoryBaseUnit = useMemo(
+    () => categoryUnits.find((u) => u.is_canonical_base) || categoryUnits[0] || null,
+    [categoryUnits]
+  );
+
+  const supportedUnitOptions: SelectOption[] = useMemo(
+    () =>
+      categoryUnits.map((u) => ({
+        value: u.unit_id,
+        label: `${u.name} (${u.symbol || u.code})`,
+        data: {
+          description: u.is_canonical_base
+            ? "Base unit (1)"
+            : `1 ${u.symbol} = ${u.conversion_factor} ${categoryBaseUnit?.symbol || ""}`,
+        },
+      })),
+    [categoryUnits, categoryBaseUnit]
+  );
 
   const categoryOptions: SelectOption[] = useMemo(
     () =>
@@ -116,20 +152,16 @@ function MineralDialog({
       setError("Mineral name is required.");
       return;
     }
+    const resolvedBaseId = categoryBaseUnit?.unit_id || null;
+    const resolvedDefaultId = defaultUnitId || resolvedBaseId || null;
     const data = {
       name: name.trim(),
       code: code.trim() || undefined,
       mineral_category_id: mineralCategoryId || null,
-      base_unit_id: baseUnitId || null,
-      default_reporting_unit_id: defaultUnitId || baseUnitId || null,
-      supported_units: supportedUnits
-        .filter((su) => su.unit_id)
-        .map((su) => ({
-          unit_id: su.unit_id,
-          conversion_factor_to_base: Number(su.conversion_factor_to_base) || 1,
-          is_default_reporting_unit: su.unit_id === (defaultUnitId || baseUnitId),
-          is_active: su.is_active,
-        })),
+      unit_category_id: effectiveUnitCategoryId || null,
+      base_unit_id: resolvedBaseId,
+      default_reporting_unit_id: resolvedDefaultId,
+      supported_unit_ids: supportedUnitIds,
       description: description.trim() || null,
       is_active: isActive,
       license_type_ids: licenseTypeIds,
@@ -199,28 +231,37 @@ function MineralDialog({
             />
           </div>
 
-          {/* Unit Configuration (merged from Production Items) */}
+          {/* Unit Configuration (linked to global Unit Configuration) */}
           <div className="rounded-lg border p-3 space-y-3 bg-muted/20">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-              <Scale className="h-3.5 w-3.5 text-primary" />
-              <span>Unit Configuration</span>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                <Scale className="h-3.5 w-3.5 text-primary" />
+                <span>Unit Configuration</span>
+              </div>
+              {categoryBaseUnit && (
+                <span className="text-[11px] text-muted-foreground">
+                  Base Unit: <strong className="text-foreground">{categoryBaseUnit.name} ({categoryBaseUnit.symbol})</strong>
+                </span>
+              )}
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
-                <Label className="text-xs">Base Unit (Canonical)</Label>
+                <Label className="text-xs">Unit Category</Label>
                 <select
                   className="w-full h-9 rounded-md border border-input bg-background px-2.5 text-xs"
-                  value={baseUnitId}
+                  value={effectiveUnitCategoryId}
                   onChange={(e) => {
-                    const nextBase = e.target.value;
-                    setBaseUnitId(nextBase);
-                    if (!defaultUnitId) setDefaultUnitId(nextBase);
+                    const nextCatId = e.target.value;
+                    setUnitCategoryId(nextCatId);
+                    const nextCatUnits = units.filter((u) => u.unit_category_id === nextCatId);
+                    const nextBase = nextCatUnits.find((u) => u.is_canonical_base) || nextCatUnits[0];
+                    setDefaultUnitId(nextBase?.unit_id || "");
+                    setSupportedUnitIds(nextBase ? [nextBase.unit_id] : []);
                   }}
                 >
-                  <option value="">Select base unit...</option>
-                  {units.map((u) => (
-                    <option key={u.unit_id} value={u.unit_id}>
-                      {u.name} ({u.symbol || u.code})
+                  {unitCategories.map((cat) => (
+                    <option key={cat.unit_category_id} value={cat.unit_category_id}>
+                      {cat.name}
                     </option>
                   ))}
                 </select>
@@ -232,8 +273,10 @@ function MineralDialog({
                   value={defaultUnitId}
                   onChange={(e) => setDefaultUnitId(e.target.value)}
                 >
-                  <option value="">Same as base unit</option>
-                  {units.map((u) => (
+                  <option value="">
+                    {categoryBaseUnit ? `Base (${categoryBaseUnit.name})` : "Select default unit..."}
+                  </option>
+                  {categoryUnits.map((u) => (
                     <option key={u.unit_id} value={u.unit_id}>
                       {u.name} ({u.symbol || u.code})
                     </option>
@@ -241,67 +284,18 @@ function MineralDialog({
                 </select>
               </div>
             </div>
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <Label className="text-xs text-muted-foreground">Supported Reporting Units</Label>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-7 text-xs px-2"
-                  onClick={() =>
-                    setSupportedUnits((prev) => [
-                      ...prev,
-                      { unit_id: units[0]?.unit_id || "", conversion_factor_to_base: "1", is_active: true },
-                    ])
-                  }
-                >
-                  + Add Unit
-                </Button>
-              </div>
-              {supportedUnits.map((su, idx) => (
-                <div key={idx} className="grid grid-cols-12 gap-2 items-center">
-                  <select
-                    className="col-span-6 h-8 rounded-md border border-input bg-background px-2 text-xs"
-                    value={su.unit_id}
-                    onChange={(e) =>
-                      setSupportedUnits((prev) =>
-                        prev.map((row, i) => (i === idx ? { ...row, unit_id: e.target.value } : row))
-                      )
-                    }
-                  >
-                    <option value="">Select unit...</option>
-                    {units.map((u) => (
-                      <option key={u.unit_id} value={u.unit_id}>
-                        {u.name} ({u.symbol || u.code})
-                      </option>
-                    ))}
-                  </select>
-                  <Input
-                    type="number"
-                    step="any"
-                    className="col-span-4 h-8 text-xs"
-                    placeholder="Factor to base"
-                    value={su.conversion_factor_to_base}
-                    onChange={(e) =>
-                      setSupportedUnits((prev) =>
-                        prev.map((row, i) =>
-                          i === idx ? { ...row, conversion_factor_to_base: e.target.value } : row
-                        )
-                      )
-                    }
-                  />
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="col-span-2 h-8 text-xs text-destructive"
-                    onClick={() => setSupportedUnits((prev) => prev.filter((_, i) => i !== idx))}
-                  >
-                    Remove
-                  </Button>
-                </div>
-              ))}
+            <div className="space-y-1.5">
+              <Label className="text-xs">Supported Reporting Units</Label>
+              <SearchableSelect
+                isMulti
+                options={supportedUnitOptions}
+                value={supportedUnitOptions.filter((o) => supportedUnitIds.includes(o.value))}
+                onChange={(v) => setSupportedUnitIds(((v as SelectOption[]) || []).map((o) => o.value))}
+                placeholder="Select allowed reporting units from this category..."
+              />
+              <p className="text-[11px] text-muted-foreground">
+                Conversions are managed globally in Gold Operations &rarr; Unit Configuration.
+              </p>
             </div>
           </div>
           <div className="space-y-1.5">

@@ -99,10 +99,10 @@ export const PRIVATE_CATEGORIZED_NAVIGATION: NavCategory[] = [
             anyPermissions: ["ASM:READ", "ASM:MANAGE"],
           },
           {
-            title: "Measurement Units",
+            title: "Unit Configuration",
             url: "/admin/gold-operations/units",
             icon: Scale,
-            anyPermissions: ["GOLD_UNITS:READ", "GOLD_UNITS:MANAGE"],
+            anyPermissions: ["GOLD_UNITS:READ", "GOLD_UNITS:MANAGE", "UNIT_CATEGORIES:READ", "UNIT_CATEGORIES:MANAGE"],
           },
           {
             title: "Parameters & Standards",

@@ -6,6 +6,8 @@ export interface GoldMeasurementUnit {
   description?: string | null;
   conversion_factor: number | string;
   is_canonical_base?: boolean;
+  unit_category_id?: string | null;
+  unitCategory?: { unit_category_id: string; name: string; code: string; is_system_default?: boolean } | null;
   is_active?: boolean;
 }
 
@@ -53,12 +55,14 @@ export interface Mineral {
   code: string;
   mineral_category_id?: string | null;
   category?: string | null;
+  unit_category_id?: string | null;
   base_unit_id?: string | null;
   default_reporting_unit_id?: string | null;
   legacy_production_item_id?: string | null;
   description?: string | null;
   is_active: boolean;
   license_count?: number;
+  unitCategory?: { unit_category_id: string; name: string; code: string; is_system_default?: boolean } | null;
   baseUnit?: { unit_id: string; name: string; code: string; symbol?: string | null } | null;
   defaultReportingUnit?: { unit_id: string; name: string; code: string; symbol?: string | null } | null;
   supportedUnits?: MineralUnit[];

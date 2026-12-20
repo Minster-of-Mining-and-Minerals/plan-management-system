@@ -27,6 +27,8 @@ import { toast } from "sonner";
 import { usePermissions } from "@/hooks/usePermissions";
 import {
   useGetGoldUnitsQuery,
+  useGetUnitCategoriesQuery,
+  useCreateUnitCategoryMutation,
   useCreateGoldUnitMutation,
   useUpdateGoldUnitMutation,
   useToggleGoldUnitStatusMutation,
@@ -36,18 +38,34 @@ import { TableLayout } from "@/features/template/component/tableList/TableLayout
 import type { GoldMeasurementUnit } from "@/redux/types/gold";
 
 export function MeasurementUnitsView() {
-  const { can } = usePermissions();
+  const { canAny } = usePermissions();
+  const canCreate = canAny(["GOLD_UNITS:CREATE", "GOLD_UNITS:MANAGE", "UNIT_CATEGORIES:CREATE", "UNIT_CATEGORIES:MANAGE"]);
+  const canUpdate = canAny(["GOLD_UNITS:UPDATE", "GOLD_UNITS:MANAGE", "UNIT_CATEGORIES:UPDATE", "UNIT_CATEGORIES:MANAGE"]);
+  const canDeactivate = canAny(["GOLD_UNITS:DEACTIVATE", "GOLD_UNITS:MANAGE"]);
 
+  const { data: categories = [] } = useGetUnitCategoriesQuery();
   const { data: units = [], isLoading, isError, refetch } = useGetGoldUnitsQuery();
+  const [createCategory, { isLoading: isCreatingCategory }] = useCreateUnitCategoryMutation();
   const [createUnit, { isLoading: isCreating }] = useCreateGoldUnitMutation();
   const [updateUnit, { isLoading: isUpdating }] = useUpdateGoldUnitMutation();
   const [toggleStatus] = useToggleGoldUnitStatusMutation();
 
-  // Search filter
+  // Filters
   const [search, setSearch] = useState("");
+  const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string>("all");
 
-  // Create Modal State
+  // Create Category Modal State
+  const [isCategoryOpen, setIsCategoryOpen] = useState(false);
+  const [catName, setCatName] = useState("");
+  const [catCode, setCatCode] = useState("");
+  const [catDescription, setCatDescription] = useState("");
+  const [catBaseName, setCatBaseName] = useState("");
+  const [catBaseCode, setCatBaseCode] = useState("");
+  const [catBaseSymbol, setCatBaseSymbol] = useState("");
+
+  // Create Unit Modal State
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [unitCategoryId, setUnitCategoryId] = useState("");
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
   const [symbol, setSymbol] = useState("");
@@ -56,6 +74,54 @@ export function MeasurementUnitsView() {
 
   // Edit Modal State
   const [editingUnit, setEditingUnit] = useState<GoldMeasurementUnit | null>(null);
+
+  const baseUnitByCategoryId = useMemo(() => {
+    const map = new Map<string, GoldMeasurementUnit>();
+    for (const u of units) {
+      if (u.unit_category_id && u.is_canonical_base) {
+        map.set(u.unit_category_id, u);
+      }
+    }
+    return map;
+  }, [units]);
+
+  const activeCreateCategoryId =
+    unitCategoryId ||
+    (selectedCategoryFilter !== "all" ? selectedCategoryFilter : categories[0]?.unit_category_id || "");
+  const activeCreateBaseUnit = activeCreateCategoryId
+    ? baseUnitByCategoryId.get(activeCreateCategoryId)
+    : undefined;
+
+  const handleCreateCategory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!catName.trim() || !catBaseName.trim() || !catBaseSymbol.trim()) {
+      toast.error("Category name and base unit name/symbol are required.");
+      return;
+    }
+    try {
+      const created = await createCategory({
+        name: catName.trim(),
+        code: catCode.trim() || undefined,
+        description: catDescription.trim() || undefined,
+        base_unit_name: catBaseName.trim(),
+        base_unit_code: catBaseCode.trim() || undefined,
+        base_unit_symbol: catBaseSymbol.trim(),
+      }).unwrap();
+      toast.success(`Unit category '${created.name}' created with base unit '${catBaseName.trim()}'.`);
+      setIsCategoryOpen(false);
+      setCatName("");
+      setCatCode("");
+      setCatDescription("");
+      setCatBaseName("");
+      setCatBaseCode("");
+      setCatBaseSymbol("");
+      setSelectedCategoryFilter(created.unit_category_id);
+      refetch();
+    } catch (err: unknown) {
+      const errorObj = err as { data?: { message?: string }; message?: string };
+      toast.error(errorObj?.data?.message || errorObj?.message || "Failed to create unit category.");
+    }
+  };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -77,6 +143,7 @@ export function MeasurementUnitsView() {
         symbol: symbol.trim(),
         description: description.trim() || undefined,
         conversion_factor: factor,
+        unit_category_id: activeCreateCategoryId || undefined,
       }).unwrap();
 
       toast.success("Measurement unit created successfully!");
@@ -132,16 +199,21 @@ export function MeasurementUnitsView() {
   };
 
   const filteredData = useMemo(() => {
-    if (!search.trim()) return units;
-    const term = search.toLowerCase();
-    return units.filter(
-      (u) =>
+    return units.filter((u) => {
+      if (selectedCategoryFilter !== "all" && u.unit_category_id !== selectedCategoryFilter) {
+        return false;
+      }
+      if (!search.trim()) return true;
+      const term = search.toLowerCase();
+      return (
         u.name.toLowerCase().includes(term) ||
         u.code.toLowerCase().includes(term) ||
         u.symbol.toLowerCase().includes(term) ||
+        (u.unitCategory?.name && u.unitCategory.name.toLowerCase().includes(term)) ||
         (u.description && u.description.toLowerCase().includes(term))
-    );
-  }, [units, search]);
+      );
+    });
+  }, [units, search, selectedCategoryFilter]);
 
   const columns: ColumnDef<GoldMeasurementUnit>[] = useMemo(
     () => [
@@ -177,6 +249,15 @@ export function MeasurementUnitsView() {
         },
       },
       {
+        id: "category",
+        header: "Category",
+        cell: ({ row }) => (
+          <Badge variant="secondary" className="text-xs font-medium">
+            {row.original.unitCategory?.name || "Mass"}
+          </Badge>
+        ),
+      },
+      {
         accessorKey: "symbol",
         header: "Symbol",
         cell: ({ row }) => (
@@ -187,16 +268,20 @@ export function MeasurementUnitsView() {
       },
       {
         accessorKey: "conversion_factor",
-        header: "Canonical Conversion Factor",
+        header: "Base Conversion Factor",
         cell: ({ row }) => {
           const u = row.original;
           const factor = parseFloat(String(u.conversion_factor));
+          const baseUnit = u.unit_category_id ? baseUnitByCategoryId.get(u.unit_category_id) : undefined;
+          const baseSymbol = baseUnit?.symbol || "g";
           return (
             <div>
               <div className="font-mono font-bold text-foreground text-sm">
-                1 {u.symbol} = {factor.toLocaleString(undefined, { maximumFractionDigits: 6 })} g
+                1 {u.symbol} = {factor.toLocaleString(undefined, { maximumFractionDigits: 6 })} {baseSymbol}
               </div>
-              <div className="text-[11px] text-muted-foreground">Standardized metric weight</div>
+              <div className="text-[11px] text-muted-foreground">
+                Relative to {baseUnit?.name || "Gram"} ({u.unitCategory?.name || "Mass"})
+              </div>
             </div>
           );
         },
@@ -239,7 +324,7 @@ export function MeasurementUnitsView() {
           const u = row.original;
           return (
             <div className="flex items-center justify-end gap-1">
-              {can("GOLD_UNITS:UPDATE") && (
+              {canUpdate && (
                 <Button
                   variant="ghost"
                   size="sm"
@@ -250,7 +335,7 @@ export function MeasurementUnitsView() {
                   <Edit className="h-3.5 w-3.5" />
                 </Button>
               )}
-              {can("GOLD_UNITS:DEACTIVATE") && !u.is_canonical_base && (
+              {canDeactivate && !u.is_canonical_base && (
                 <Button
                   variant="ghost"
                   size="sm"
@@ -265,40 +350,83 @@ export function MeasurementUnitsView() {
         },
       },
     ],
-    [can]
+    [canUpdate, canDeactivate, baseUnitByCategoryId]
   );
 
   return (
     <div className="space-y-6">
       <TableLayout
-        title="Configurable Gold Measurement Units"
-        description="Dynamic weight registry with standardized canonical conversions to grams. Historical transactions preserve their recorded units non-lossily."
+        title="Unit Configuration"
+        description="Global unit categories and measurement units for Gold Operations and Mineral Production. Configure Mass, Volume, or custom unit categories with canonical base conversions."
         actions={
-          can("GOLD_UNITS:CREATE")
+          canCreate
             ? [
+                {
+                  label: "New Unit Category",
+                  icon: <Sparkles className="h-4 w-4" />,
+                  variant: "outline",
+                  onClick: () => setIsCategoryOpen(true),
+                },
                 {
                   label: "Add Measurement Unit",
                   icon: <PlusCircle className="h-4 w-4" />,
-                  onClick: () => setIsCreateOpen(true),
+                  onClick: () => {
+                    setUnitCategoryId(
+                      selectedCategoryFilter !== "all"
+                        ? selectedCategoryFilter
+                        : categories[0]?.unit_category_id || ""
+                    );
+                    setIsCreateOpen(true);
+                  },
                 },
               ]
             : []
         }
       >
-        <div className="p-4 border-b border-border bg-card/50 flex items-center justify-between gap-3">
-          <div className="max-w-sm w-full">
-            <Input
-              placeholder="Search units by name, symbol, or code..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="h-9 text-xs"
-            />
-          </div>
-          {search && (
-            <Button variant="ghost" size="sm" onClick={() => setSearch("")} className="h-9 px-2 text-xs">
-              Clear
+        <div className="p-4 border-b border-border bg-card/50 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Button
+              type="button"
+              size="sm"
+              variant={selectedCategoryFilter === "all" ? "default" : "outline"}
+              className="h-8 text-xs"
+              onClick={() => setSelectedCategoryFilter("all")}
+            >
+              All ({units.length})
             </Button>
-          )}
+            {categories.map((cat) => {
+              const count = units.filter((u) => u.unit_category_id === cat.unit_category_id).length;
+              const base = baseUnitByCategoryId.get(cat.unit_category_id);
+              return (
+                <Button
+                  key={cat.unit_category_id}
+                  type="button"
+                  size="sm"
+                  variant={selectedCategoryFilter === cat.unit_category_id ? "default" : "outline"}
+                  className="h-8 text-xs"
+                  onClick={() => setSelectedCategoryFilter(cat.unit_category_id)}
+                >
+                  {cat.name}
+                  {base ? ` (${base.symbol})` : ""} · {count}
+                </Button>
+              );
+            })}
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="max-w-xs w-full">
+              <Input
+                placeholder="Search units by name, symbol, or code..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="h-8 text-xs"
+              />
+            </div>
+            {search && (
+              <Button variant="ghost" size="sm" onClick={() => setSearch("")} className="h-8 px-2 text-xs">
+                Clear
+              </Button>
+            )}
+          </div>
         </div>
 
         <DataTable
@@ -310,7 +438,103 @@ export function MeasurementUnitsView() {
         />
       </TableLayout>
 
-      {/* ----------------- CREATE MODAL ----------------- */}
+      {/* ----------------- CREATE CATEGORY MODAL ----------------- */}
+      <Dialog open={isCategoryOpen} onOpenChange={setIsCategoryOpen}>
+        <DialogContent className="max-w-md">
+          <form onSubmit={handleCreateCategory}>
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <Sparkles className="h-5 w-5 text-primary" />
+                New Unit Category
+              </DialogTitle>
+              <DialogDescription>
+                Define a custom unit category (alongside Mass and Volume) and its canonical base unit.
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="space-y-4 py-4">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-semibold">Category Name *</Label>
+                  <Input
+                    required
+                    placeholder="e.g. Count, Area, Energy"
+                    value={catName}
+                    onChange={(e) => setCatName(e.target.value)}
+                    className="h-9 text-sm"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-semibold">Category Code</Label>
+                  <Input
+                    placeholder="Auto-generated if empty"
+                    value={catCode}
+                    onChange={(e) => setCatCode(e.target.value)}
+                    className="h-9 text-sm font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="rounded-lg border p-3 space-y-3 bg-muted/20">
+                <div className="text-xs font-semibold text-foreground">Canonical Base Unit (Factor = 1)</div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-semibold">Base Unit Name *</Label>
+                  <Input
+                    required
+                    placeholder="e.g. Piece, Square Meter, Megawatt-hour"
+                    value={catBaseName}
+                    onChange={(e) => setCatBaseName(e.target.value)}
+                    className="h-9 text-sm"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold">Base Unit Code</Label>
+                    <Input
+                      placeholder="Auto-generated"
+                      value={catBaseCode}
+                      onChange={(e) => setCatBaseCode(e.target.value)}
+                      className="h-9 text-sm font-mono"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold">Base Symbol *</Label>
+                    <Input
+                      required
+                      placeholder="e.g. pcs, m², MWh"
+                      value={catBaseSymbol}
+                      onChange={(e) => setCatBaseSymbol(e.target.value)}
+                      className="h-9 text-sm font-mono"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold">Description</Label>
+                <Textarea
+                  placeholder="Optional category description..."
+                  value={catDescription}
+                  onChange={(e) => setCatDescription(e.target.value)}
+                  rows={2}
+                  className="text-sm resize-none"
+                />
+              </div>
+            </div>
+
+            <DialogFooter className="gap-2">
+              <Button type="button" variant="outline" onClick={() => setIsCategoryOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={isCreatingCategory}>
+                {isCreatingCategory ? "Creating..." : "Create Category"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* ----------------- CREATE UNIT MODAL ----------------- */}
       <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
         <DialogContent className="max-w-md">
           <form onSubmit={handleCreate}>
@@ -320,16 +544,34 @@ export function MeasurementUnitsView() {
                 Add Measurement Unit
               </DialogTitle>
               <DialogDescription>
-                Define a new weight unit and its exact conversion multiplier to standard grams (1 unit = X grams).
+                Define a new unit under a category and its exact conversion multiplier to that category&apos;s base unit.
               </DialogDescription>
             </DialogHeader>
 
             <div className="space-y-4 py-4">
               <div className="space-y-1.5">
+                <Label className="text-xs font-semibold">Unit Category *</Label>
+                <select
+                  className="w-full h-9 rounded-md border border-input bg-background px-2.5 text-sm"
+                  value={activeCreateCategoryId}
+                  onChange={(e) => setUnitCategoryId(e.target.value)}
+                >
+                  {categories.map((cat) => {
+                    const base = baseUnitByCategoryId.get(cat.unit_category_id);
+                    return (
+                      <option key={cat.unit_category_id} value={cat.unit_category_id}>
+                        {cat.name} {base ? `(Base: ${base.name} - ${base.symbol})` : ""}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+
+              <div className="space-y-1.5">
                 <Label className="text-xs font-semibold">Unit Name *</Label>
                 <Input
                   required
-                  placeholder="e.g. Shekel, Tola, Ounce, Waqet"
+                  placeholder="e.g. Shekel, Tola, Gallon, Barrel"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   className="h-9 text-sm"
@@ -341,7 +583,7 @@ export function MeasurementUnitsView() {
                   <Label className="text-xs font-semibold">Unique Code *</Label>
                   <Input
                     required
-                    placeholder="e.g. shekel"
+                    placeholder="e.g. barrel"
                     value={code}
                     onChange={(e) => setCode(e.target.value)}
                     className="h-9 text-sm font-mono"
@@ -351,7 +593,7 @@ export function MeasurementUnitsView() {
                   <Label className="text-xs font-semibold">Symbol *</Label>
                   <Input
                     required
-                    placeholder="e.g. sh, oz, tl"
+                    placeholder="e.g. bbl, oz, tl"
                     value={symbol}
                     onChange={(e) => setSymbol(e.target.value)}
                     className="h-9 text-sm font-mono"
@@ -360,19 +602,21 @@ export function MeasurementUnitsView() {
               </div>
 
               <div className="space-y-1.5">
-                <Label className="text-xs font-semibold">Conversion Factor (Grams) *</Label>
+                <Label className="text-xs font-semibold">
+                  Conversion Factor ({activeCreateBaseUnit?.name || "Base Unit"}) *
+                </Label>
                 <Input
                   required
                   type="number"
                   step="0.000001"
                   min="0.000001"
-                  placeholder="e.g. 11.4 for Shekel, 31.1035 for Troy Oz"
+                  placeholder="e.g. 1000"
                   value={conversionFactor}
                   onChange={(e) => setConversionFactor(e.target.value)}
                   className="h-9 text-sm font-mono"
                 />
                 <p className="text-[11px] text-muted-foreground">
-                  Specifies how many grams are in 1 unit of this measurement.
+                  1 {symbol || "unit"} = {conversionFactor || "X"} {activeCreateBaseUnit?.symbol || "base unit"}
                 </p>
               </div>
 

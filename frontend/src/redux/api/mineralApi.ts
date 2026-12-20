@@ -6,8 +6,10 @@ export interface MineralPayload {
   code?: string;
   mineral_category_id?: string | null;
   category?: string | null;
+  unit_category_id?: string | null;
   base_unit_id?: string | null;
   default_reporting_unit_id?: string | null;
+  supported_unit_ids?: string[];
   supported_units?: Array<{
     unit_id: string;
     conversion_factor_to_base: number;

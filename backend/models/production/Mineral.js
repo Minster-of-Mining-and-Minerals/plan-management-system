@@ -6,6 +6,10 @@ const { Model } = require("sequelize");
 module.exports = (sequelize, DataTypes) => {
   class Mineral extends Model {
     static associate(models) {
+      Mineral.belongsTo(models.UnitCategory, {
+        foreignKey: "unit_category_id",
+        as: "unitCategory",
+      });
       Mineral.belongsTo(models.GoldMeasurementUnit, {
         foreignKey: "base_unit_id",
         as: "baseUnit",
@@ -51,6 +55,7 @@ module.exports = (sequelize, DataTypes) => {
       code: { type: DataTypes.STRING(60), allowNull: false },
       mineral_category_id: { type: DataTypes.UUID, allowNull: true },
       category: { type: DataTypes.STRING(100), allowNull: true },
+      unit_category_id: { type: DataTypes.UUID, allowNull: true },
       base_unit_id: { type: DataTypes.UUID, allowNull: true },
       default_reporting_unit_id: { type: DataTypes.UUID, allowNull: true },
       legacy_production_item_id: { type: DataTypes.UUID, allowNull: true },

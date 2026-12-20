@@ -1,3 +1,25 @@
+export interface UnitCategory {
+  unit_category_id: string;
+  name: string;
+  code: string;
+  description?: string | null;
+  is_system_default: boolean;
+  is_active: boolean;
+  units?: GoldMeasurementUnit[];
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface CreateUnitCategoryPayload {
+  name: string;
+  code?: string;
+  description?: string;
+  base_unit_name: string;
+  base_unit_code?: string;
+  base_unit_symbol: string;
+  base_unit_description?: string;
+}
+
 export interface GoldMeasurementUnit {
   unit_id: string;
   name: string;
@@ -6,6 +28,8 @@ export interface GoldMeasurementUnit {
   description?: string | null;
   conversion_factor: number | string;
   is_canonical_base: boolean;
+  unit_category_id?: string | null;
+  unitCategory?: Pick<UnitCategory, "unit_category_id" | "name" | "code" | "is_system_default" | "is_active"> | null;
   is_active: boolean;
   created_at?: string;
   updated_at?: string;
@@ -443,6 +467,7 @@ export interface CreateMeasurementUnitPayload {
   description?: string;
   conversion_factor: number | string;
   is_canonical_base?: boolean;
+  unit_category_id?: string;
 }
 
 export interface GoldMarketBenchmarksData {

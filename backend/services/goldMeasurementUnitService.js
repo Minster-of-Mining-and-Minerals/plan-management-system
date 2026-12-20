@@ -1,16 +1,191 @@
 "use strict";
 
 const { Op } = require("sequelize");
-const { GoldMeasurementUnit, GoldPurchase, SystemAuditLog } = require("../models");
+const { GoldMeasurementUnit, UnitCategory, GoldPurchase, SystemAuditLog, sequelize } = require("../models");
+
+const toSlug = (str) =>
+  String(str || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_|_$/g, "");
 
 /**
- * List all gold measurement units.
- * @param {Object} query - Filter options (is_active, search)
+ * List all unit categories along with their units.
+ */
+async function listCategories(query = {}) {
+  const where = {};
+  if (query.is_active !== undefined && query.is_active !== "") {
+    where.is_active = query.is_active === "true" || query.is_active === true;
+  }
+  return await UnitCategory.findAll({
+    where,
+    include: [
+      {
+        model: GoldMeasurementUnit,
+        as: "units",
+        required: false,
+      },
+    ],
+    order: [
+      ["is_system_default", "DESC"],
+      ["name", "ASC"],
+    ],
+  });
+}
+
+/**
+ * Create a new custom unit category along with its canonical base unit.
+ */
+async function createCategory(data, userId) {
+  const name = String(data.name || "").trim();
+  if (!name) {
+    const error = new Error("Category name is required.");
+    error.status = 400;
+    throw error;
+  }
+  const code = toSlug(data.code || name);
+  if (!code) {
+    const error = new Error("Category code is required.");
+    error.status = 400;
+    throw error;
+  }
+  const baseUnitName = String(data.base_unit_name || "").trim();
+  const baseUnitSymbol = String(data.base_unit_symbol || "").trim();
+  const baseUnitCode = toSlug(data.base_unit_code || baseUnitName);
+  if (!baseUnitName || !baseUnitSymbol || !baseUnitCode) {
+    const error = new Error("Base unit name, code, and symbol are required for a new unit category.");
+    error.status = 400;
+    throw error;
+  }
+
+  const dupCat = await UnitCategory.findOne({
+    where: {
+      [Op.or]: [
+        sequelize.where(sequelize.fn("LOWER", sequelize.col("name")), name.toLowerCase()),
+        sequelize.where(sequelize.fn("LOWER", sequelize.col("code")), code),
+      ],
+    },
+  });
+  if (dupCat) {
+    const error = new Error(
+      dupCat.code.toLowerCase() === code
+        ? `Unit category code '${code}' already exists.`
+        : `Unit category '${name}' already exists.`
+    );
+    error.status = 409;
+    throw error;
+  }
+
+  const dupUnit = await GoldMeasurementUnit.findOne({
+    where: {
+      [Op.or]: [
+        { code: baseUnitCode },
+        sequelize.where(sequelize.fn("LOWER", sequelize.col("name")), baseUnitName.toLowerCase()),
+      ],
+    },
+  });
+  if (dupUnit) {
+    const error = new Error(`Base unit '${dupUnit.name}' (${dupUnit.code}) already exists.`);
+    error.status = 409;
+    throw error;
+  }
+
+  return await sequelize.transaction(async (transaction) => {
+    const category = await UnitCategory.create(
+      {
+        name,
+        code,
+        description: data.description ? String(data.description).trim() : null,
+        is_system_default: false,
+        is_active: true,
+      },
+      { transaction }
+    );
+
+    const baseUnit = await GoldMeasurementUnit.create(
+      {
+        name: baseUnitName,
+        code: baseUnitCode,
+        symbol: baseUnitSymbol,
+        description: data.base_unit_description
+          ? String(data.base_unit_description).trim()
+          : `Canonical base unit for ${name}`,
+        conversion_factor: 1.0,
+        is_canonical_base: true,
+        unit_category_id: category.unit_category_id,
+        is_active: true,
+      },
+      { transaction }
+    );
+
+    if (userId) {
+      await SystemAuditLog.create({
+        module: "GOLD_UNITS",
+        action: "CREATE",
+        entity_id: category.unit_category_id,
+        entity_label: `${category.name} (${category.code})`,
+        summary: `Created unit category ${category.name} with base unit ${baseUnit.name} (${baseUnit.symbol})`,
+        new_values: { category: category.toJSON(), baseUnit: baseUnit.toJSON() },
+        changed_by: userId,
+      }).catch((err) => console.error("Audit log error:", err.message));
+    }
+
+    return await UnitCategory.findByPk(category.unit_category_id, {
+      include: [{ model: GoldMeasurementUnit, as: "units" }],
+      transaction,
+    });
+  });
+}
+
+async function updateCategory(categoryId, data) {
+  const category = await UnitCategory.findByPk(categoryId);
+  if (!category) {
+    const error = new Error("Unit category not found.");
+    error.status = 404;
+    throw error;
+  }
+  if (data.name !== undefined) {
+    const name = String(data.name).trim();
+    if (!name) {
+      const error = new Error("Category name cannot be empty.");
+      error.status = 400;
+      throw error;
+    }
+    const dup = await UnitCategory.findOne({
+      where: {
+        unit_category_id: { [Op.ne]: categoryId },
+        [Op.or]: [sequelize.where(sequelize.fn("LOWER", sequelize.col("name")), name.toLowerCase())],
+      },
+    });
+    if (dup) {
+      const error = new Error(`Unit category '${name}' already exists.`);
+      error.status = 409;
+      throw error;
+    }
+    category.name = name;
+  }
+  if (data.description !== undefined) {
+    category.description = data.description ? String(data.description).trim() : null;
+  }
+  if (data.is_active !== undefined) {
+    category.is_active = Boolean(data.is_active);
+  }
+  await category.save();
+  return category;
+}
+
+/**
+ * List all measurement units.
+ * @param {Object} query - Filter options (is_active, search, unit_category_id, category_code)
  */
 async function listUnits(query = {}) {
   const where = {};
   if (query.is_active !== undefined) {
     where.is_active = query.is_active === "true" || query.is_active === true;
+  }
+  if (query.unit_category_id) {
+    where.unit_category_id = query.unit_category_id;
   }
   if (query.search) {
     const s = `%${query.search.trim()}%`;
@@ -23,6 +198,16 @@ async function listUnits(query = {}) {
 
   return await GoldMeasurementUnit.findAll({
     where,
+    include: [
+      {
+        model: UnitCategory,
+        as: "unitCategory",
+        attributes: ["unit_category_id", "name", "code", "is_system_default", "is_active"],
+        ...(query.category_code
+          ? { where: { code: String(query.category_code).trim().toLowerCase() }, required: true }
+          : { required: false }),
+      },
+    ],
     order: [
       ["is_canonical_base", "DESC"],
       ["name", "ASC"],
@@ -41,7 +226,7 @@ async function getUnitById(unitId) {
     error.status = 404;
     throw error;
   }
-  return unit;
+  return createdWithCategory || unit;
 }
 
 /**
@@ -50,7 +235,7 @@ async function getUnitById(unitId) {
  * @param {string} userId - Actor user ID for audit
  */
 async function createUnit(data, userId) {
-  const { name, code, symbol, description, conversion_factor, is_canonical_base } = data;
+  const { name, code, symbol, description, conversion_factor, is_canonical_base, unit_category_id } = data;
 
   if (!name || !name.trim()) {
     const error = new Error("Unit name is required.");
@@ -94,11 +279,30 @@ async function createUnit(data, userId) {
     throw error;
   }
 
-  // If is_canonical_base is requested, check if one already exists
+  // Resolve category (defaults to Mass if omitted)
+  let resolvedCategoryId = unit_category_id || null;
+  if (resolvedCategoryId) {
+    const cat = await UnitCategory.findByPk(resolvedCategoryId);
+    if (!cat) {
+      const error = new Error("Selected unit category was not found.");
+      error.status = 404;
+      throw error;
+    }
+  } else {
+    const massCat = await UnitCategory.findOne({ where: { code: "mass" } });
+    resolvedCategoryId = massCat ? massCat.unit_category_id : null;
+  }
+
+  // If is_canonical_base is requested, check if one already exists in this category
   if (is_canonical_base) {
-    const currentBase = await GoldMeasurementUnit.findOne({ where: { is_canonical_base: true } });
+    const currentBase = await GoldMeasurementUnit.findOne({
+      where: {
+        is_canonical_base: true,
+        ...(resolvedCategoryId ? { unit_category_id: resolvedCategoryId } : {}),
+      },
+    });
     if (currentBase) {
-      const error = new Error(`Unit '${currentBase.name}' (${currentBase.code}) is already designated as the canonical base unit.`);
+      const error = new Error(`Unit '${currentBase.name}' (${currentBase.code}) is already designated as the canonical base unit for this category.`);
       error.status = 400;
       throw error;
     }
@@ -111,7 +315,12 @@ async function createUnit(data, userId) {
     description: description ? description.trim() : null,
     conversion_factor: factor,
     is_canonical_base: Boolean(is_canonical_base),
+    unit_category_id: resolvedCategoryId,
     is_active: true,
+  });
+
+  const createdWithCategory = await GoldMeasurementUnit.findByPk(unit.unit_id, {
+    include: [{ model: UnitCategory, as: "unitCategory", attributes: ["unit_category_id", "name", "code", "is_system_default"] }],
   });
 
   if (userId) {
@@ -126,7 +335,7 @@ async function createUnit(data, userId) {
     }).catch((err) => console.error("Audit log error:", err.message));
   }
 
-  return unit;
+  return createdWithCategory || unit;
 }
 
 /**
@@ -213,7 +422,7 @@ async function updateUnit(unitId, data, userId) {
     }).catch((err) => console.error("Audit log error:", err.message));
   }
 
-  return unit;
+  return createdWithCategory || unit;
 }
 
 /**
@@ -248,10 +457,13 @@ async function toggleUnitStatus(unitId, isActive, userId) {
     }).catch((err) => console.error("Audit log error:", err.message));
   }
 
-  return unit;
+  return createdWithCategory || unit;
 }
 
 module.exports = {
+  listCategories,
+  createCategory,
+  updateCategory,
   listUnits,
   getUnitById,
   createUnit,
