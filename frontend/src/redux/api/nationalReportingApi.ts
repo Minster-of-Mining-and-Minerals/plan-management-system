@@ -97,6 +97,34 @@ export const nationalReportingApi = baseApi.injectEndpoints({
       ],
     }),
 
+    closeNationalPlan: builder.mutation<NationalReportingPlan, string>({
+      query: (planId) => ({
+        url: `/national-reporting/plans/${planId}/close`,
+        method: "POST",
+      }),
+      transformResponse: (res: any) => res.data,
+      invalidatesTags: (_res, _err, planId) => [
+        { type: "NationalPlan", id: planId },
+        { type: "NationalPlan", id: "LIST" },
+      ],
+    }),
+
+    extendNationalPlan: builder.mutation<
+      NationalReportingPlan,
+      { planId: string; extend_days?: number; extended_until?: string }
+    >({
+      query: ({ planId, ...body }) => ({
+        url: `/national-reporting/plans/${planId}/extend`,
+        method: "POST",
+        body,
+      }),
+      transformResponse: (res: any) => res.data,
+      invalidatesTags: (_res, _err, { planId }) => [
+        { type: "NationalPlan", id: planId },
+        { type: "NationalPlan", id: "LIST" },
+      ],
+    }),
+
     duplicateNationalPlan: builder.mutation<
       NationalReportingPlan,
       { planId: string; data?: { title?: string; start_date?: string; end_date?: string } }
@@ -707,6 +735,8 @@ export const {
   useUpdateNationalPlanMutation,
   useDeleteNationalPlanMutation,
   useInitiateNationalPlanMutation,
+  useCloseNationalPlanMutation,
+  useExtendNationalPlanMutation,
   useDuplicateNationalPlanMutation,
   useGetRegionalNationalPlansQuery,
   useGetNationalRequirementsQuery,

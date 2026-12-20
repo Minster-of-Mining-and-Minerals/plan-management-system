@@ -151,14 +151,15 @@ export function CompanyDailyReportSubmitView({ companyId: propCompanyId }: { com
     const walk = (node: any) => {
       if (!node) return;
       if (node.startDate && node.endDate && (!Array.isArray(node.children) || node.children.length === 0)) {
+        const cls = node.classification || node;
         list.push({
           label: node.label || `${node.startDate} → ${node.endDate}`,
           startDate: node.startDate,
           endDate: node.endDate,
-          accessStatus: node.accessStatus,
-          isAccessible: node.isAccessible,
-          reason: node.reason,
-          windowDetails: node.windowDetails,
+          accessStatus: cls.status || node.accessStatus,
+          isAccessible: cls.isAccessible ?? node.isAccessible,
+          reason: cls.reason || node.reason,
+          windowDetails: cls.windowDetails || node.windowDetails,
         });
       }
       if (Array.isArray(node.children)) {

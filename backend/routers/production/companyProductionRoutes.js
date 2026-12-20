@@ -93,11 +93,27 @@ router.get("/performance", dashboardReadAccess, companyProductionController.getP
 
 // -------------------------------------------------------------
 // 1b. Annual Company Reporting Plans
+const planInitiateAccess = checkAnyPermission([
+  { resource: "company_reporting_plans", action: "initiate" },
+  { resource: "company_production", action: "manage" },
+]);
+const planCloseAccess = checkAnyPermission([
+  { resource: "company_reporting_plans", action: "close" },
+  { resource: "company_production", action: "manage" },
+]);
+const planExtendAccess = checkAnyPermission([
+  { resource: "company_reporting_plans", action: "close" },
+  { resource: "company_reporting_plans", action: "initiate" },
+  { resource: "company_production", action: "manage" },
+]);
 router.get("/plans", assignmentReadAccess, companyProductionController.listCompanyPlansHandler);
 router.post("/plans", assignmentManageAccess, companyProductionController.createCompanyPlanHandler);
 router.put("/plans/:id", assignmentManageAccess, companyProductionController.updateCompanyPlanHandler);
 router.delete("/plans/:id", assignmentManageAccess, companyProductionController.deleteCompanyPlanHandler);
 router.post("/plans/:id/duplicate", assignmentManageAccess, companyProductionController.duplicateCompanyPlanHandler);
+router.post("/plans/:id/initiate", planInitiateAccess, companyProductionController.initiateCompanyPlanHandler);
+router.post("/plans/:id/close", planCloseAccess, companyProductionController.closeCompanyPlanHandler);
+router.post("/plans/:id/extend", planExtendAccess, companyProductionController.extendCompanyPlanHandler);
 
 // 2. Company Assignments & Target Hierarchies
 // -------------------------------------------------------------

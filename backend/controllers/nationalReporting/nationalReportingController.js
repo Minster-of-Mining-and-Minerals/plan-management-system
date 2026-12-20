@@ -562,6 +562,26 @@ async function initiatePlan(req, res) {
   }
 }
 
+async function closePlan(req, res) {
+  try {
+    const plan = await nationalReportingService.closePlan(req.params.planId, req.user?.user_id);
+    return res.status(200).json({ success: true, message: "Plan closed successfully", data: plan });
+  } catch (error) {
+    console.error("Error closing national plan:", error);
+    return res.status(error.status || 400).json({ success: false, message: error.message });
+  }
+}
+
+async function extendPlan(req, res) {
+  try {
+    const plan = await nationalReportingService.extendPlan(req.params.planId, req.body || {}, req.user?.user_id);
+    return res.status(200).json({ success: true, message: "Plan extended successfully", data: plan });
+  } catch (error) {
+    console.error("Error extending national plan:", error);
+    return res.status(error.status || 400).json({ success: false, message: error.message });
+  }
+}
+
 async function duplicatePlan(req, res) {
   try {
     const plan = await nationalReportingService.duplicatePlan(req.params.planId, req.body, req.user?.user_id);
@@ -591,6 +611,8 @@ module.exports = {
   updatePlan,
   deletePlan,
   initiatePlan,
+  closePlan,
+  extendPlan,
   duplicatePlan,
   createRequirement,
   updateRequirement,

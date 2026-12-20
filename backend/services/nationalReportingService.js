@@ -255,8 +255,26 @@ class NationalReportingService {
       order: [["created_at", "DESC"]],
     });
 
-    return plans.map((p) => {
+    const todayStr = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Africa/Addis_Ababa",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+
+    const results = [];
+    for (const p of plans) {
+      const effectiveEnd = p.extended_until || p.end_date;
+      if (p.status === "active" && effectiveEnd && todayStr > effectiveEnd) {
+        p.status = "closed";
+        if (!p.closed_at) p.closed_at = new Date();
+        await p.save();
+      }
       const plan = p.toJSON();
+      const [y1, m1, d1] = String(effectiveEnd).slice(0, 10).split("-").map(Number);
+      const [y2, m2, d2] = todayStr.split("-").map(Number);
+      const daysLeft = Math.round((Date.UTC(y1, m1 - 1, d1) - Date.UTC(y2, m2 - 1, d2)) / 86400000);
+
       const reqs = plan.requirements || [];
       const totalKpis = reqs.length;
       let assignedKpis = 0;
@@ -276,8 +294,10 @@ class NationalReportingService {
       const assignmentCompletionRate =
         totalKpis > 0 ? Math.round((assignedKpis / totalKpis) * 1000) / 10 : 0;
 
-      return {
+      results.push({
         ...plan,
+        effective_end_date: effectiveEnd,
+        days_left: daysLeft,
         total_kpis: totalKpis,
         assigned_kpis: assignedKpis,
         unassigned_kpis: unassignedKpis,
@@ -285,8 +305,9 @@ class NationalReportingService {
         total_regions_covered: assignedRegionsSet.size,
         assignment_completion_rate: assignmentCompletionRate,
         is_fully_assigned: totalKpis > 0 && unassignedKpis === 0,
-      };
-    });
+      });
+    }
+    return results;
   }
 
   /**
@@ -517,9 +538,68 @@ class NationalReportingService {
     }
 
     plan.status = "active";
+    plan.initiated_at = new Date();
+    plan.initiated_by = userId || null;
     if (userId) plan.updated_by = userId;
     await plan.save();
 
+    return this.getPlanDetail(plan.plan_id);
+  }
+
+  async closePlan(planId, userId) {
+    const plan = await NationalReportingPlan.findByPk(planId);
+    if (!plan) {
+      const err = new Error("National reporting plan not found");
+      err.status = 404;
+      throw err;
+    }
+    plan.status = "closed";
+    plan.closed_at = new Date();
+    plan.closed_by = userId || null;
+    if (userId) plan.updated_by = userId;
+    await plan.save();
+    return this.getPlanDetail(plan.plan_id);
+  }
+
+  async extendPlan(planId, { extend_days, extended_until } = {}, userId) {
+    const plan = await NationalReportingPlan.findByPk(planId);
+    if (!plan) {
+      const err = new Error("National reporting plan not found");
+      err.status = 404;
+      throw err;
+    }
+    const baseEnd = plan.extended_until || plan.end_date;
+    let nextEnd = extended_until ? String(extended_until).slice(0, 10) : null;
+    if (!nextEnd && extend_days !== undefined && extend_days !== null) {
+      const days = parseInt(extend_days, 10);
+      if (isNaN(days) || days <= 0) {
+        const err = new Error("Extension days must be a positive integer.");
+        err.status = 400;
+        throw err;
+      }
+      const [y, m, d] = String(baseEnd).slice(0, 10).split("-").map(Number);
+      nextEnd = new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+    }
+    if (!nextEnd) {
+      const err = new Error("Please specify extension days or a custom end date.");
+      err.status = 400;
+      throw err;
+    }
+    const todayStr = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Africa/Addis_Ababa",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+
+    plan.extended_until = nextEnd;
+    if (plan.status === "closed" && nextEnd >= todayStr) {
+      plan.status = "active";
+      plan.closed_at = null;
+      plan.closed_by = null;
+    }
+    if (userId) plan.updated_by = userId;
+    await plan.save();
     return this.getPlanDetail(plan.plan_id);
   }
 

@@ -882,9 +882,9 @@ export function CompanyProductionDetailView({
             asChild
             className="h-8 gap-1 text-xs"
           >
-            <Link href={`/companies/${companyId}/productions`}>
+            <Link href={`/companies/${companyId}/productions${searchParams.get("planId") ? `?planId=${searchParams.get("planId")}` : ""}`}>
               <ArrowLeft className="h-3.5 w-3.5" />
-              Back to Productions
+              Back to Productions List
             </Link>
           </Button>
           <div className="h-4 w-px bg-border" />

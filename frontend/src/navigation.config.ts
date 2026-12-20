@@ -107,12 +107,6 @@ export const PRIVATE_CATEGORIZED_NAVIGATION: NavCategory[] = [
         ],
       },
       {
-        title: "Unit Configuration",
-        url: "/admin/gold-operations/units",
-        icon: Scale,
-        anyPermissions: ["GOLD_UNITS:READ", "GOLD_UNITS:MANAGE", "UNIT_CATEGORIES:READ", "UNIT_CATEGORIES:MANAGE"],
-      },
-      {
         title: "Production",
         url: "/admin/production",
         icon: Factory,
@@ -241,6 +235,12 @@ export const PRIVATE_CATEGORIZED_NAVIGATION: NavCategory[] = [
           "GOLD_PURCHASES:READ",
           "GOLD_PURCHASES:MANAGE",
         ],
+      },
+      {
+        title: "Unit Configuration",
+        url: "/admin/gold-operations/units",
+        icon: Scale,
+        anyPermissions: ["GOLD_UNITS:READ", "GOLD_UNITS:MANAGE", "UNIT_CATEGORIES:READ", "UNIT_CATEGORIES:MANAGE"],
       },
     ],
   },

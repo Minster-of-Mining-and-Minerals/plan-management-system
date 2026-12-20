@@ -9,7 +9,10 @@ import {
   useDeleteNationalPlanMutation,
   useDuplicateNationalPlanMutation,
   useInitiateNationalPlanMutation,
+  useCloseNationalPlanMutation,
+  useExtendNationalPlanMutation,
 } from "@/redux/api/nationalReportingApi";
+import { usePermissions } from "@/hooks/usePermissions";
 import type { NationalReportingPlan } from "@/redux/types/nationalReporting";
 import { TableLayout } from "@/features/template/component/tableList/TableLayout";
 import { DataTable } from "@/features/template/component/tableList/DataTable";
@@ -52,6 +55,8 @@ import {
   CheckCircle2,
   Clock,
   Sparkles,
+  Lock,
+  CalendarPlus,
 } from "lucide-react";
 import { toast } from "sonner";
 import { actionFeedback } from "@/components/action-feedback";
@@ -70,14 +75,24 @@ export function NationalPlansTab({ onSelectPlan }: NationalPlansTabProps) {
   const [createPlan, { isLoading: isCreating }] = useCreateNationalPlanMutation();
   const [updatePlan, { isLoading: isUpdating }] = useUpdateNationalPlanMutation();
   const [deletePlan] = useDeleteNationalPlanMutation();
+  const { canAny } = usePermissions();
+  const canInitiate = canAny(["NATIONAL_REPORTING:INITIATE", "NATIONAL_REPORTING:MANAGE"]);
+  const canClose = canAny(["NATIONAL_REPORTING:CLOSE", "NATIONAL_REPORTING:MANAGE"]);
+
   const [duplicatePlan, { isLoading: isDuplicating }] = useDuplicateNationalPlanMutation();
   const [initiatePlan, { isLoading: isInitiating }] = useInitiateNationalPlanMutation();
+  const [closePlan, { isLoading: isClosing }] = useCloseNationalPlanMutation();
+  const [extendPlan, { isLoading: isExtending }] = useExtendNationalPlanMutation();
 
   // Dialog states
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editingPlan, setEditingPlan] = useState<NationalReportingPlan | null>(null);
   const [duplicatingPlan, setDuplicatingPlan] = useState<NationalReportingPlan | null>(null);
   const [initiatingPlan, setInitiatingPlan] = useState<NationalReportingPlan | null>(null);
+  const [extendingPlan, setExtendingPlan] = useState<NationalReportingPlan | null>(null);
+  const [extendMode, setExtendMode] = useState<"days" | "date">("days");
+  const [extendDays, setExtendDays] = useState<string>("30");
+  const [extendCustomDate, setExtendCustomDate] = useState<string>("");
 
   // Form state
   const [createForm, setCreateForm] = useState({
@@ -229,6 +244,39 @@ export function NationalPlansTab({ onSelectPlan }: NationalPlansTabProps) {
     }
   };
 
+  const handleClose = async (plan: NationalReportingPlan) => {
+    const confirmed = await actionFeedback.confirm(
+      `Finish and close "${plan.title}"? All reported data will be saved as past reference and no further updates will be allowed.`,
+      { title: "Close National Reporting Plan" }
+    );
+    if (!confirmed) return;
+    try {
+      await closePlan(plan.plan_id).unwrap();
+      toast.success("Plan closed successfully");
+      refetch();
+    } catch (err: any) {
+      toast.error(err?.data?.message || err?.message || "Failed to close plan");
+    }
+  };
+
+  const handleExtendSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!extendingPlan) return;
+    try {
+      await extendPlan({
+        planId: extendingPlan.plan_id,
+        ...(extendMode === "days"
+          ? { extend_days: parseInt(extendDays, 10) || 0 }
+          : { extended_until: extendCustomDate }),
+      }).unwrap();
+      toast.success("Plan deadline extended successfully");
+      setExtendingPlan(null);
+      refetch();
+    } catch (err: any) {
+      toast.error(err?.data?.message || err?.message || "Failed to extend plan");
+    }
+  };
+
   const handleDelete = async (plan: NationalReportingPlan) => {
     const confirmed = await actionFeedback.confirm(
       `Permanently delete "${plan.title}" and all its KPIs & assignments? This cannot be undone.`,
@@ -342,12 +390,34 @@ export function NationalPlansTab({ onSelectPlan }: NationalPlansTabProps) {
       accessorKey: "status",
       header: "Status",
       cell: ({ row }) => {
-        const status = row.original.status;
+        const p = row.original;
+        const status = p.status;
+        const daysLeft = p.days_left;
+        const effEnd = p.extended_until || p.effective_end_date || p.end_date;
+
+        if (status === "closed") {
+          return (
+            <div className="space-y-0.5">
+              <Badge variant="outline" className="border-slate-400 text-slate-600 dark:text-slate-300 font-medium gap-1">
+                <Lock className="h-3 w-3" />
+                Closed (Reference)
+              </Badge>
+              <div className="text-[10px] text-muted-foreground">Ended {effEnd}</div>
+            </div>
+          );
+        }
         if (status === "active") {
           return (
-            <Badge className="bg-emerald-600 hover:bg-emerald-700 text-white font-medium">
-              Active (Reporting)
-            </Badge>
+            <div className="space-y-0.5">
+              <Badge className="bg-emerald-600 hover:bg-emerald-700 text-white font-medium">
+                Active (Reporting)
+              </Badge>
+              {daysLeft !== undefined && daysLeft !== null && (
+                <div className={`text-[10px] font-medium ${daysLeft <= 14 ? "text-amber-600" : "text-muted-foreground"}`}>
+                  {daysLeft >= 0 ? `${daysLeft}d left to close` : "Closing overdue"}
+                </div>
+              )}
+            </div>
           );
         }
         if (status === "under_review") {
@@ -358,9 +428,16 @@ export function NationalPlansTab({ onSelectPlan }: NationalPlansTabProps) {
           );
         }
         return (
-          <Badge variant="secondary" className="font-medium text-slate-600 dark:text-slate-300">
-            Draft
-          </Badge>
+          <div className="space-y-0.5">
+            <Badge variant="secondary" className="font-medium text-slate-600 dark:text-slate-300">
+              Draft
+            </Badge>
+            {daysLeft !== undefined && daysLeft !== null && (
+              <div className="text-[10px] text-muted-foreground">
+                {daysLeft >= 0 ? `${daysLeft}d in window` : "Past end date"}
+              </div>
+            )}
+          </div>
         );
       },
     },
@@ -402,16 +479,50 @@ export function NationalPlansTab({ onSelectPlan }: NationalPlansTabProps) {
               <Edit className="h-3.5 w-3.5" />
             </Button>
 
-            {p.status === "draft" && (
+            {p.status === "draft" && canInitiate && (
               <Button
                 variant="ghost"
                 size="sm"
                 onClick={() => handleInitiate(p)}
+                disabled={isInitiating}
                 className="h-8 text-xs px-2 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 gap-1 font-medium"
                 title="Initiate for Review & Reporting Phase"
               >
                 <Send className="h-3.5 w-3.5" />
                 <span>Initiate</span>
+              </Button>
+            )}
+
+            {(p.status === "active" || p.status === "closed") && canClose && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setExtendingPlan(p);
+                  setExtendMode("days");
+                  setExtendDays("30");
+                  setExtendCustomDate(p.extended_until || p.end_date);
+                }}
+                disabled={isExtending}
+                className="h-8 text-xs px-2 text-blue-600 hover:text-blue-700 hover:bg-blue-50 dark:hover:bg-blue-950/40 gap-1 font-medium"
+                title="Extend reporting deadline"
+              >
+                <CalendarPlus className="h-3.5 w-3.5" />
+                <span>Extend</span>
+              </Button>
+            )}
+
+            {p.status === "active" && canClose && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => handleClose(p)}
+                disabled={isClosing}
+                className="h-8 text-xs px-2 text-amber-700 hover:text-amber-800 hover:bg-amber-50 dark:hover:bg-amber-950/40 gap-1 font-medium"
+                title="Finish & close plan (read-only archive)"
+              >
+                <Lock className="h-3.5 w-3.5" />
+                <span>Close</span>
               </Button>
             )}
 
@@ -442,6 +553,7 @@ export function NationalPlansTab({ onSelectPlan }: NationalPlansTabProps) {
       options: [
         { label: "All Statuses", value: "all" },
         { label: "Active (Reporting)", value: "active" },
+        { label: "Closed (Reference)", value: "closed" },
         { label: "Under Review", value: "under_review" },
         { label: "Draft", value: "draft" },
       ],
@@ -746,6 +858,72 @@ export function NationalPlansTab({ onSelectPlan }: NationalPlansTabProps) {
               Go to KPIs & Assignments
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Extend Plan Deadline Dialog */}
+      <Dialog open={Boolean(extendingPlan)} onOpenChange={(o) => !o && setExtendingPlan(null)}>
+        <DialogContent className="sm:max-w-[440px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <CalendarPlus className="h-5 w-5 text-blue-600" />
+              Extend Reporting Plan
+            </DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleExtendSubmit} className="space-y-4 text-xs">
+            <p className="text-muted-foreground">
+              Extend closing date for <strong>{extendingPlan?.title}</strong> (current close:{" "}
+              <span className="font-mono">{extendingPlan?.extended_until || extendingPlan?.end_date}</span>).
+            </p>
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant={extendMode === "days" ? "default" : "outline"}
+                onClick={() => setExtendMode("days")}
+              >
+                Extend by Days
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={extendMode === "date" ? "default" : "outline"}
+                onClick={() => setExtendMode("date")}
+              >
+                Custom Close Date
+              </Button>
+            </div>
+            {extendMode === "days" ? (
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold">Additional Days *</Label>
+                <Input
+                  type="number"
+                  min={1}
+                  required
+                  value={extendDays}
+                  onChange={(e) => setExtendDays(e.target.value)}
+                />
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold">New Close Date *</Label>
+                <Input
+                  type="date"
+                  required
+                  value={extendCustomDate}
+                  onChange={(e) => setExtendCustomDate(e.target.value)}
+                />
+              </div>
+            )}
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setExtendingPlan(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={isExtending}>
+                {isExtending ? "Extending..." : "Apply Extension"}
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
     </div>

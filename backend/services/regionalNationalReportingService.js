@@ -325,7 +325,7 @@ class RegionalNationalReportingService {
 
     // Plans come from the level directly above: federal for regions,
     // the region for its zones, the zone for its woredas.
-    const planWhere = { is_active: true };
+    const planWhere = { is_active: true, status: { [Op.in]: ["active", "closed"] } };
     if (regionId) {
       const unit = await db.Region.findByPk(regionId, { attributes: ["parent_region_id"] });
       planWhere.owner_region_id = unit?.parent_region_id || null;
@@ -337,19 +337,39 @@ class RegionalNationalReportingService {
       order: [["created_at", "DESC"]],
     });
 
-    return plans.map((p) => {
+    const todayStr = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Africa/Addis_Ababa",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+
+    const results = [];
+    for (const p of plans) {
+      const effectiveEnd = p.extended_until || p.end_date;
+      if (p.status === "active" && effectiveEnd && todayStr > effectiveEnd) {
+        p.status = "closed";
+        if (!p.closed_at) p.closed_at = new Date();
+        await p.save();
+      }
       const plan = p.toJSON();
+      const [y1, m1, d1] = String(effectiveEnd).slice(0, 10).split("-").map(Number);
+      const [y2, m2, d2] = todayStr.split("-").map(Number);
+      const daysLeft = Math.round((Date.UTC(y1, m1 - 1, d1) - Date.UTC(y2, m2 - 1, d2)) / 86400000);
       const reqs = plan.requirements || [];
       const assignedCount = regionId
         ? reqs.filter((r) => r.assignments && r.assignments.length > 0).length
         : reqs.length;
 
-      return {
+      results.push({
         ...plan,
+        effective_end_date: effectiveEnd,
+        days_left: daysLeft,
         total_kpis: reqs.length,
         total_assigned_kpis: assignedCount,
-      };
-    });
+      });
+    }
+    return results;
   }
 
   /**
@@ -1394,6 +1414,35 @@ class RegionalNationalReportingService {
 
     const requirement = assignment.requirement;
     const expectedUnit = requirement.expected_unit;
+
+    // 2a. Verify Parent Plan Lifecycle (must be initiated/active and not closed/expired)
+    if (requirement.plan_id && db.NationalReportingPlan) {
+      const parentPlan = await db.NationalReportingPlan.findByPk(requirement.plan_id);
+      if (parentPlan) {
+        const todayStr = new Intl.DateTimeFormat("en-CA", {
+          timeZone: "Africa/Addis_Ababa",
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+        }).format(new Date());
+        const effectiveEnd = parentPlan.extended_until || parentPlan.end_date;
+        if (parentPlan.status === "active" && effectiveEnd && todayStr > effectiveEnd) {
+          parentPlan.status = "closed";
+          if (!parentPlan.closed_at) parentPlan.closed_at = new Date();
+          await parentPlan.save();
+        }
+        if (parentPlan.status === "draft") {
+          const err = new Error("This National Reporting Plan has not been initiated yet.");
+          err.status = 403;
+          throw err;
+        }
+        if (parentPlan.status === "closed") {
+          const err = new Error("This National Reporting Plan is closed. No further report updates are permitted.");
+          err.status = 403;
+          throw err;
+        }
+      }
+    }
 
     // 2b. Verify Period Lock & Window Status (Lock Enforcement)
     const frequency = assignment.frequency_override || requirement.frequency || "quarterly";

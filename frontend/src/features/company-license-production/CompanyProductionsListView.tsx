@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { ColumnDef } from "@tanstack/react-table";
 import {
   Factory,
@@ -32,11 +32,22 @@ import { formatDateByCalendar, type CalendarSystem } from "@/utils/calendarUtils
 
 export function CompanyProductionsListView({ overrideCompanyId }: { overrideCompanyId?: string }) {
   const params = useParams<{ id: string }>();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const urlPlanId = searchParams.get("planId");
   const companyId = overrideCompanyId || params?.id;
 
-  const [selectedPlan, setSelectedPlan] = useState<CompanyReportingPlan | null>(null);
+  const [selectedPlanState, setSelectedPlan] = useState<CompanyReportingPlan | null>(null);
 
   const { data: plans = [], isLoading: isPlansLoading, isError: isPlansError, refetch: refetchPlans } = useGetCompanyPlansQuery();
+
+  const selectedPlan = useMemo(() => {
+    if (selectedPlanState) return selectedPlanState;
+    if (urlPlanId && plans.length > 0) {
+      return plans.find((p) => p.plan_id === urlPlanId) || null;
+    }
+    return null;
+  }, [selectedPlanState, urlPlanId, plans]);
 
   const { data: assignments = [], isLoading: isAssignmentsLoading } = useGetAssignmentsQuery(
     companyId && selectedPlan ? { company_id: companyId, plan_id: selectedPlan.plan_id } : undefined,
@@ -77,7 +88,7 @@ export function CompanyProductionsListView({ overrideCompanyId }: { overrideComp
           return (
             <div className="space-y-0.5">
               <Link
-                href={`/companies/${companyId}/productions/${assign.assignment_id}`}
+                href={`/companies/${companyId}/productions/${assign.assignment_id}${selectedPlan ? `?planId=${selectedPlan.plan_id}` : ""}`}
                 className="font-semibold text-primary hover:underline flex items-center gap-1.5"
               >
                 <Factory className="h-4 w-4 text-primary shrink-0" />
@@ -257,7 +268,7 @@ export function CompanyProductionsListView({ overrideCompanyId }: { overrideComp
             className="h-8 text-xs gap-1"
             asChild
           >
-            <Link href={`/companies/${companyId}/productions/${row.original.assignment_id}`}>
+            <Link href={`/companies/${companyId}/productions/${row.original.assignment_id}${selectedPlan ? `?planId=${selectedPlan.plan_id}` : ""}`}>
               <Eye className="h-3.5 w-3.5" />
               Detail
             </Link>
@@ -384,11 +395,33 @@ export function CompanyProductionsListView({ overrideCompanyId }: { overrideComp
       {
         accessorKey: "status",
         header: "Status",
-        cell: ({ row }) => (
-          <Badge className="capitalize text-[10px] bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30">
-            {row.original.status || "active"}
-          </Badge>
-        ),
+        cell: ({ row }) => {
+          const p = row.original;
+          const daysLeft = p.days_left;
+          const effEnd = p.extended_until || p.effective_end_date || p.end_date;
+          if (p.status === "closed") {
+            return (
+              <div className="space-y-0.5">
+                <Badge variant="outline" className="text-[10px] border-slate-400 text-slate-600 dark:text-slate-300">
+                  Closed (Reference)
+                </Badge>
+                <div className="text-[10px] text-muted-foreground">Ended {effEnd}</div>
+              </div>
+            );
+          }
+          return (
+            <div className="space-y-0.5">
+              <Badge className="capitalize text-[10px] bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30">
+                {p.status || "active"}
+              </Badge>
+              {daysLeft !== undefined && daysLeft !== null && (
+                <div className={`text-[10px] font-medium ${daysLeft <= 14 ? "text-amber-600" : "text-muted-foreground"}`}>
+                  {daysLeft >= 0 ? `${daysLeft}d left to close` : "Closing overdue"}
+                </div>
+              )}
+            </div>
+          );
+        },
       },
       {
         id: "actions",
@@ -465,7 +498,14 @@ export function CompanyProductionsListView({ overrideCompanyId }: { overrideComp
           </div>
 
           <div className="flex items-center gap-2">
-            <Button type="button" variant="outline" onClick={() => setSelectedPlan(null)}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setSelectedPlan(null);
+                if (urlPlanId) router.replace(`/companies/${companyId}/productions`);
+              }}
+            >
               <ArrowLeft className="h-4 w-4 mr-1.5" />
               Back to Plans
             </Button>

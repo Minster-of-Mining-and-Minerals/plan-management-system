@@ -1793,8 +1793,8 @@ function AssignmentCommitmentCard({
                   (n.label && ct.period_label && n.label === ct.period_label) ||
                   (n.startDate === ct.period_start_date && n.endDate === ct.period_end_date)
               );
-              const winStatus = periodNode?.accessStatus;
-              const winDetails = periodNode?.windowDetails;
+              const winStatus = periodNode?.classification?.status || periodNode?.accessStatus;
+              const winDetails = periodNode?.classification?.windowDetails || periodNode?.windowDetails;
 
               return (
                 <button

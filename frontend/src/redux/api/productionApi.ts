@@ -246,6 +246,49 @@ export const productionApi = baseApi.injectEndpoints({
       ],
     }),
 
+    initiateCompanyPlan: builder.mutation<CompanyReportingPlan, string>({
+      query: (id) => ({
+        url: `/production/company/plans/${id}/initiate`,
+        method: "POST",
+      }),
+      transformResponse: (response: { success: boolean; data: CompanyReportingPlan }) =>
+        response.data,
+      invalidatesTags: [
+        { type: "CompanyProductionAssignments", id: "PLANS" },
+        { type: "CompanyProductionAssignments", id: "LIST" },
+      ],
+    }),
+
+    closeCompanyPlan: builder.mutation<CompanyReportingPlan, string>({
+      query: (id) => ({
+        url: `/production/company/plans/${id}/close`,
+        method: "POST",
+      }),
+      transformResponse: (response: { success: boolean; data: CompanyReportingPlan }) =>
+        response.data,
+      invalidatesTags: [
+        { type: "CompanyProductionAssignments", id: "PLANS" },
+        { type: "CompanyProductionAssignments", id: "LIST" },
+      ],
+    }),
+
+    extendCompanyPlan: builder.mutation<
+      CompanyReportingPlan,
+      { id: string; extend_days?: number; extended_until?: string }
+    >({
+      query: ({ id, ...body }) => ({
+        url: `/production/company/plans/${id}/extend`,
+        method: "POST",
+        body,
+      }),
+      transformResponse: (response: { success: boolean; data: CompanyReportingPlan }) =>
+        response.data,
+      invalidatesTags: [
+        { type: "CompanyProductionAssignments", id: "PLANS" },
+        { type: "CompanyProductionAssignments", id: "LIST" },
+      ],
+    }),
+
     getAssignments: builder.query<
       CompanyProductionAssignment[],
       { plan_id?: string; company_id?: string; license_id?: string; production_item_id?: string; is_active?: boolean | string } | void
@@ -885,6 +928,9 @@ export const {
   useUpdateCompanyPlanMutation,
   useDeleteCompanyPlanMutation,
   useDuplicateCompanyPlanMutation,
+  useInitiateCompanyPlanMutation,
+  useCloseCompanyPlanMutation,
+  useExtendCompanyPlanMutation,
   useGetAssignmentsQuery,
   useGetAssignmentByIdQuery,
   useCreateAssignmentMutation,

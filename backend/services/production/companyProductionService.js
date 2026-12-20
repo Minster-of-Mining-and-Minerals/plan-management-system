@@ -887,6 +887,35 @@ async function submitReport(data, userId, companyScope = null) {
     throw err;
   }
 
+  // 0. Parent Annual Plan Lifecycle Enforcement (must be initiated/active and not closed/expired)
+  if (assignment.plan_id) {
+    const parentPlan = await CompanyReportingPlan.findByPk(assignment.plan_id);
+    if (parentPlan) {
+      const ethTodayStr = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Africa/Addis_Ababa",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(new Date());
+      const effectiveEnd = parentPlan.extended_until || parentPlan.end_date;
+      if (parentPlan.status === "active" && effectiveEnd && ethTodayStr > effectiveEnd) {
+        parentPlan.status = "closed";
+        if (!parentPlan.closed_at) parentPlan.closed_at = new Date();
+        await parentPlan.save();
+      }
+      if (parentPlan.status === "draft") {
+        const err = new Error("This Annual Companies Reporting Plan has not been initiated yet.");
+        err.status = 403;
+        throw err;
+      }
+      if (parentPlan.status === "closed") {
+        const err = new Error("This Annual Companies Reporting Plan is closed. No further report updates are permitted.");
+        err.status = 403;
+        throw err;
+      }
+    }
+  }
+
   // 1. Target Approval Enforcement (Reporting is locked until target proposal is approved)
   const approvedTarget = await CompanyProductionTarget.findOne({
     where: {
@@ -3692,9 +3721,14 @@ async function duplicateAssignmentToNextYear(assignmentId, data = {}, userId = n
   });
 }
 
-async function listCompanyPlans(query = {}) {
+async function listCompanyPlans(query = {}, companyScope = null) {
   const where = {};
-  if (query.status) where.status = query.status;
+  if (query.status) {
+    where.status = query.status;
+  } else if (companyScope) {
+    // Companies only see initiated (active) and closed plans, never draft plans
+    where.status = { [Op.in]: ["active", "closed"] };
+  }
   if (query.is_active !== undefined && query.is_active !== "") {
     where.is_active = query.is_active === "true" || query.is_active === true;
   }
@@ -3712,14 +3746,116 @@ async function listCompanyPlans(query = {}) {
     order: [["start_date", "DESC"], ["created_at", "DESC"]],
   });
 
-  return plans.map((p) => {
+  const todayStr = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Addis_Ababa",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+
+  const results = [];
+  for (const p of plans) {
+    const effectiveEnd = p.extended_until || p.end_date;
+    if (p.status === "active" && effectiveEnd && todayStr > effectiveEnd) {
+      p.status = "closed";
+      if (!p.closed_at) p.closed_at = new Date();
+      await p.save();
+    }
     const plain = p.toJSON();
+    const [y1, m1, d1] = String(effectiveEnd).slice(0, 10).split("-").map(Number);
+    const [y2, m2, d2] = todayStr.split("-").map(Number);
+    const daysLeft = Math.round((Date.UTC(y1, m1 - 1, d1) - Date.UTC(y2, m2 - 1, d2)) / 86400000);
+
     const list = Array.isArray(plain.assignments) ? plain.assignments : [];
-    plain.assignments_count = list.length;
-    plain.active_assignments_count = list.filter((a) => a.is_active !== false).length;
+    const scopedList = companyScope ? list.filter((a) => a.company_id === companyScope) : list;
+    plain.effective_end_date = effectiveEnd;
+    plain.days_left = daysLeft;
+    plain.assignments_count = scopedList.length;
+    plain.active_assignments_count = scopedList.filter((a) => a.is_active !== false).length;
     delete plain.assignments;
-    return plain;
+    results.push(plain);
+  }
+  return results;
+}
+
+async function initiateCompanyPlan(planId, userId) {
+  const plan = await CompanyReportingPlan.findByPk(planId);
+  if (!plan) {
+    const err = new Error("Company reporting plan not found.");
+    err.status = 404;
+    throw err;
+  }
+  const assignmentCount = await CompanyProductionAssignment.count({
+    where: { plan_id: planId, is_active: true },
   });
+  if (assignmentCount === 0) {
+    const err = new Error("Cannot initiate plan: Plan has no active company production assignments.");
+    err.status = 400;
+    throw err;
+  }
+  plan.status = "active";
+  plan.initiated_at = new Date();
+  plan.initiated_by = userId || null;
+  plan.updated_by = userId || null;
+  await plan.save();
+  return plan;
+}
+
+async function closeCompanyPlan(planId, userId) {
+  const plan = await CompanyReportingPlan.findByPk(planId);
+  if (!plan) {
+    const err = new Error("Company reporting plan not found.");
+    err.status = 404;
+    throw err;
+  }
+  plan.status = "closed";
+  plan.closed_at = new Date();
+  plan.closed_by = userId || null;
+  plan.updated_by = userId || null;
+  await plan.save();
+  return plan;
+}
+
+async function extendCompanyPlan(planId, { extend_days, extended_until } = {}, userId = null) {
+  const plan = await CompanyReportingPlan.findByPk(planId);
+  if (!plan) {
+    const err = new Error("Company reporting plan not found.");
+    err.status = 404;
+    throw err;
+  }
+  const baseEnd = plan.extended_until || plan.end_date;
+  let nextEnd = extended_until ? String(extended_until).slice(0, 10) : null;
+  if (!nextEnd && extend_days !== undefined && extend_days !== null) {
+    const days = parseInt(extend_days, 10);
+    if (isNaN(days) || days <= 0) {
+      const err = new Error("Extension days must be a positive integer.");
+      err.status = 400;
+      throw err;
+    }
+    const [y, m, d] = String(baseEnd).slice(0, 10).split("-").map(Number);
+    nextEnd = new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+  }
+  if (!nextEnd) {
+    const err = new Error("Please specify extension days or a custom end date.");
+    err.status = 400;
+    throw err;
+  }
+  const todayStr = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Addis_Ababa",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+
+  plan.extended_until = nextEnd;
+  if (plan.status === "closed" && nextEnd >= todayStr) {
+    plan.status = "active";
+    plan.closed_at = null;
+    plan.closed_by = null;
+  }
+  plan.updated_by = userId || null;
+  await plan.save();
+  return plan;
 }
 
 async function createCompanyPlan(data, userId) {
@@ -3746,7 +3882,7 @@ async function createCompanyPlan(data, userId) {
     calendar_system: data.calendar_system || "EC",
     start_date: data.start_date,
     end_date: data.end_date,
-    status: data.status || "active",
+    status: data.status || "draft",
     is_active: data.is_active === undefined ? true : Boolean(data.is_active),
     created_by: userId || null,
     updated_by: userId || null,
@@ -3818,7 +3954,7 @@ async function duplicateCompanyPlan(planId, data = {}, userId = null) {
         calendar_system: data.calendar_system || source.calendar_system || "EC",
         start_date: nextStart,
         end_date: nextEnd,
-        status: data.status || "active",
+        status: data.status || "draft",
         is_active: true,
         created_by: userId,
         updated_by: userId,
@@ -3907,6 +4043,9 @@ module.exports = {
   updateCompanyPlan,
   deleteCompanyPlan,
   duplicateCompanyPlan,
+  initiateCompanyPlan,
+  closeCompanyPlan,
+  extendCompanyPlan,
   listAssignments,
   getAssignmentById,
   createAssignment,

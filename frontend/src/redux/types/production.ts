@@ -209,6 +209,11 @@ export interface CompanyReportingPlan {
   calendar_system: "EC" | "GC" | string;
   start_date: string;
   end_date: string;
+  extended_until?: string | null;
+  effective_end_date?: string | null;
+  days_left?: number | null;
+  initiated_at?: string | null;
+  closed_at?: string | null;
   status: string;
   is_active: boolean;
   assignments_count?: number;

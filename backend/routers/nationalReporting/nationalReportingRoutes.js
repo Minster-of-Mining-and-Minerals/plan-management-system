@@ -34,7 +34,9 @@ function buildNationalReportingRouter({
   router.put("/plans/:planId", checkPermission("national_reporting", "update_requirement"), nationalReportingController.updatePlan);
   router.delete("/plans/:planId", checkPermission("national_reporting", "delete_requirement"), nationalReportingController.deletePlan);
   router.post("/plans/:planId/duplicate", checkPermission("national_reporting", "create_requirement"), nationalReportingController.duplicatePlan);
-  router.post("/plans/:planId/initiate", checkPermission("national_reporting", "create_requirement"), nationalReportingController.initiatePlan);
+  router.post("/plans/:planId/initiate", checkAnyPermission([{ resource: "national_reporting", action: "initiate" }, { resource: "national_reporting", action: "manage" }, { resource: "national_reporting", action: "create_requirement" }]), nationalReportingController.initiatePlan);
+  router.post("/plans/:planId/close", checkAnyPermission([{ resource: "national_reporting", action: "close" }, { resource: "national_reporting", action: "manage" }]), nationalReportingController.closePlan);
+  router.post("/plans/:planId/extend", checkAnyPermission([{ resource: "national_reporting", action: "close" }, { resource: "national_reporting", action: "initiate" }, { resource: "national_reporting", action: "manage" }]), nationalReportingController.extendPlan);
 
   // Units Catalog & Custom Measurements
   router.get("/units-catalog", nationalReportingController.getUnitsCatalog);

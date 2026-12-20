@@ -6,7 +6,12 @@ export interface NationalReportingPlan {
   calendar_system: "GC" | "EC";
   start_date: string;
   end_date: string;
-  status: "draft" | "under_review" | "active" | "completed" | "archived" | string;
+  extended_until?: string | null;
+  effective_end_date?: string | null;
+  days_left?: number | null;
+  initiated_at?: string | null;
+  closed_at?: string | null;
+  status: "draft" | "under_review" | "active" | "closed" | "completed" | "archived" | string;
   is_active: boolean;
   total_kpis?: number;
   assigned_kpis?: number;

@@ -93,7 +93,6 @@ export function ProductionReportingConfigView() {
   const [freqCloseDays, setFreqCloseDays] = useState<number>(5);
   const [freqAllowGrace, setFreqAllowGrace] = useState<boolean>(true);
   const [freqDescription, setFreqDescription] = useState<string>("");
-  const [freqCalendarBasis, setFreqCalendarBasis] = useState<string>("ethiopian");
 
   // Editing Assignment Custom Window State
   const [editingAssignment, setEditingAssignment] = useState<CompanyProductionAssignment | null>(null);
@@ -115,7 +114,6 @@ export function ProductionReportingConfigView() {
     setFreqCloseDays(freq.reporting_phase_close_days_after ?? 5);
     setFreqAllowGrace(freq.allow_grace_period !== false);
     setFreqDescription(freq.phase_description ?? "");
-    setFreqCalendarBasis(freq.calendar_basis || "ethiopian");
   };
 
   // Save Frequency
@@ -129,7 +127,6 @@ export function ProductionReportingConfigView() {
           reporting_phase_close_days_after: Number(freqCloseDays) || 0,
           allow_grace_period: Boolean(freqAllowGrace),
           phase_description: freqDescription.trim(),
-          calendar_basis: freqCalendarBasis,
         },
       }).unwrap();
 
@@ -318,9 +315,9 @@ export function ProductionReportingConfigView() {
                     {/* Period Split Metadata */}
                     <div className="grid grid-cols-2 gap-2 text-xs bg-muted/30 p-2.5 rounded-lg border">
                       <div>
-                        <span className="text-muted-foreground block">Calendar Basis</span>
-                        <span className="font-semibold text-foreground font-mono uppercase">
-                          {freq.calendar_basis || "Monthly"}
+                        <span className="text-muted-foreground block">Scope</span>
+                        <span className="font-semibold text-foreground">
+                          Global (All Calendars)
                         </span>
                       </div>
                       <div>
@@ -551,17 +548,8 @@ export function ProductionReportingConfigView() {
           </DialogHeader>
 
           <div className="space-y-4 py-3">
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Calendar System</Label>
-              <select
-                value={freqCalendarBasis}
-                onChange={(e) => setFreqCalendarBasis(e.target.value)}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
-              >
-                <option value="ethiopian">Ethiopian Calendar (EC — Pagume merged to Nehase)</option>
-                <option value="gregorian">Gregorian Calendar (GC)</option>
-                <option value="fiscal">Fiscal</option>
-              </select>
+            <div className="rounded-md border border-blue-200 bg-blue-50/50 dark:border-blue-900 dark:bg-blue-950/30 p-2.5 text-[11px] text-blue-800 dark:text-blue-200">
+              Global window rule — applies to all reporting plans regardless of whether the plan uses Ethiopian (EC) or Gregorian (GC) calendar.
             </div>
 
             <div className="space-y-1.5">

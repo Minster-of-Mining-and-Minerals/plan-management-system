@@ -827,8 +827,45 @@ async function duplicateAssignmentNextYearHandler(req, res, next) {
 
 async function listCompanyPlansHandler(req, res, next) {
   try {
-    const plans = await companyProductionService.listCompanyPlans(req.query);
+    const companyScope = req.user?.company_id || null;
+    const plans = await companyProductionService.listCompanyPlans(req.query, companyScope);
     return res.status(200).json({ success: true, data: plans });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function initiateCompanyPlanHandler(req, res, next) {
+  try {
+    if (req.user?.company_id) {
+      return res.status(403).json({ success: false, message: "Forbidden." });
+    }
+    const plan = await companyProductionService.initiateCompanyPlan(req.params.id, req.user?.user_id || null);
+    return res.status(200).json({ success: true, message: "Company reporting plan initiated.", data: plan });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function closeCompanyPlanHandler(req, res, next) {
+  try {
+    if (req.user?.company_id) {
+      return res.status(403).json({ success: false, message: "Forbidden." });
+    }
+    const plan = await companyProductionService.closeCompanyPlan(req.params.id, req.user?.user_id || null);
+    return res.status(200).json({ success: true, message: "Company reporting plan closed.", data: plan });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function extendCompanyPlanHandler(req, res, next) {
+  try {
+    if (req.user?.company_id) {
+      return res.status(403).json({ success: false, message: "Forbidden." });
+    }
+    const plan = await companyProductionService.extendCompanyPlan(req.params.id, req.body || {}, req.user?.user_id || null);
+    return res.status(200).json({ success: true, message: "Company reporting plan extended.", data: plan });
   } catch (err) {
     next(err);
   }
@@ -888,6 +925,9 @@ module.exports = {
   updateCompanyPlanHandler,
   deleteCompanyPlanHandler,
   duplicateCompanyPlanHandler,
+  initiateCompanyPlanHandler,
+  closeCompanyPlanHandler,
+  extendCompanyPlanHandler,
   listAssignmentsHandler,
   getAssignmentByIdHandler,
   createAssignmentHandler,
