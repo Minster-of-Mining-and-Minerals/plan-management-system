@@ -16,24 +16,31 @@ import {
   ShieldCheck,
   ShieldAlert,
   Users,
+  ArrowLeft,
+  ArrowRight,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
-import { useGetAssignmentsQuery, useGetReportsQuery } from "@/redux/api/productionApi";
-import type { CompanyProductionAssignment } from "@/redux/types/production";
+import { useGetAssignmentsQuery, useGetReportsQuery, useGetCompanyPlansQuery } from "@/redux/api/productionApi";
+import type { CompanyProductionAssignment, CompanyReportingPlan } from "@/redux/types/production";
 import Loading01 from "@/features/template/component/Loading/Loading01";
 import { DataTable } from "@/features/template/component/tableList/DataTable";
 import { TableLayout } from "@/features/template/component/tableList/TableLayout";
-import type { FilterField } from "@/types/tableLayout";
+import type { ActionButton, FilterField } from "@/types/tableLayout";
+import { formatDateByCalendar, type CalendarSystem } from "@/utils/calendarUtils";
 
 export function CompanyProductionsListView({ overrideCompanyId }: { overrideCompanyId?: string }) {
   const params = useParams<{ id: string }>();
   const companyId = overrideCompanyId || params?.id;
 
+  const [selectedPlan, setSelectedPlan] = useState<CompanyReportingPlan | null>(null);
+
+  const { data: plans = [], isLoading: isPlansLoading, isError: isPlansError, refetch: refetchPlans } = useGetCompanyPlansQuery();
+
   const { data: assignments = [], isLoading: isAssignmentsLoading } = useGetAssignmentsQuery(
-    companyId ? { company_id: companyId } : undefined,
-    { skip: !companyId }
+    companyId && selectedPlan ? { company_id: companyId, plan_id: selectedPlan.plan_id } : undefined,
+    { skip: !companyId || !selectedPlan }
   );
 
   const { data: reportsData } = useGetReportsQuery(
@@ -321,9 +328,118 @@ export function CompanyProductionsListView({ overrideCompanyId }: { overrideComp
     ];
   }, [assignments, licenseFilter, itemFilter, frequencyFilter]);
 
+  if (!selectedPlan) {
+    const planColumns: ColumnDef<CompanyReportingPlan>[] = [
+      {
+        accessorKey: "title",
+        header: "Annual Reporting Plan",
+        cell: ({ row }) => {
+          const p = row.original;
+          return (
+            <button
+              type="button"
+              onClick={() => setSelectedPlan(p)}
+              className="text-left group"
+            >
+              <div className="font-semibold text-foreground group-hover:text-primary flex items-center gap-2">
+                <Factory className="h-4 w-4 text-teal-600 shrink-0" />
+                <span>{p.title}</span>
+              </div>
+              {p.description && (
+                <div className="text-[11px] text-muted-foreground mt-0.5 line-clamp-1">
+                  {p.description}
+                </div>
+              )}
+            </button>
+          );
+        },
+      },
+      {
+        id: "calendar",
+        header: "Calendar & Period",
+        cell: ({ row }) => {
+          const p = row.original;
+          const cal = (p.calendar_system as CalendarSystem) || "EC";
+          return (
+            <div className="space-y-0.5">
+              <div className="flex items-center gap-1.5">
+                <Badge variant="outline" className="text-[10px] font-mono">
+                  {cal}
+                </Badge>
+                <span className="text-xs font-medium">
+                  {p.duration_years || 1} Year{(p.duration_years || 1) > 1 ? "s" : ""}
+                </span>
+              </div>
+              <div className="text-[11px] text-muted-foreground flex items-center gap-1">
+                <Calendar className="h-3 w-3 shrink-0" />
+                <span>
+                  {formatDateByCalendar(p.start_date, cal, { showSuffix: true })} &rarr;{" "}
+                  {formatDateByCalendar(p.end_date, cal, { showSuffix: true })}
+                </span>
+              </div>
+            </div>
+          );
+        },
+      },
+      {
+        accessorKey: "status",
+        header: "Status",
+        cell: ({ row }) => (
+          <Badge className="capitalize text-[10px] bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30">
+            {row.original.status || "active"}
+          </Badge>
+        ),
+      },
+      {
+        id: "actions",
+        header: () => <div className="text-right">Action</div>,
+        cell: ({ row }) => (
+          <div className="text-right">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-8 text-xs gap-1"
+              onClick={() => setSelectedPlan(row.original)}
+            >
+              <span>Open Productions</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+        ),
+      },
+    ];
+
+    return (
+      <TableLayout
+        title="National Reporting Plans"
+        description="Select an annual reporting plan to view and submit your assigned production reports."
+      >
+        <DataTable
+          columns={planColumns}
+          data={plans}
+          isLoading={isPlansLoading}
+          isError={isPlansError}
+          errorMessage="Failed to load reporting plans."
+          onRetry={refetchPlans}
+          defaultPageSize={10}
+        />
+      </TableLayout>
+    );
+  }
+
   if (isAssignmentsLoading) {
     return <Loading01 />;
   }
+
+  const backActions: ActionButton[] = [
+    {
+      label: "Back to Reporting Plans",
+      icon: <ArrowLeft className="h-4 w-4" />,
+      variant: "outline",
+      onClick: () => setSelectedPlan(null),
+    },
+  ];
 
   const activeReportsCount = assignments.filter((a) => {
     const targets = a.targets || [];
@@ -341,14 +457,18 @@ export function CompanyProductionsListView({ overrideCompanyId }: { overrideComp
               Production Configuration & Reporting
             </div>
             <h1 className="text-2xl font-bold tracking-tight text-foreground">
-              License Production Assignments
+              {selectedPlan.title}
             </h1>
             <p className="text-sm text-muted-foreground">
-              Production obligations centrally assigned by the Federal Ministry across your mining and exploration licenses.
+              Production obligations assigned under this reporting plan ({selectedPlan.calendar_system}: {selectedPlan.start_date} &rarr; {selectedPlan.end_date}).
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
+            <Button type="button" variant="outline" onClick={() => setSelectedPlan(null)}>
+              <ArrowLeft className="h-4 w-4 mr-1.5" />
+              Back to Plans
+            </Button>
             <Button asChild variant="outline">
               <Link href={`/companies/${companyId}/licenses`}>
                 <FileBadge className="h-4 w-4 mr-1.5" />

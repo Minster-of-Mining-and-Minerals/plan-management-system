@@ -15,6 +15,7 @@ import {
   Info,
   Clock,
   Sparkles,
+  Lock,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -25,6 +26,8 @@ import { CompanyProductionTabsHeader } from "./CompanyProductionTabsHeader";
 import {
   useGetAssignmentsQuery,
   useSubmitReportMutation,
+  useGetReportingHierarchyQuery,
+  useGetDailyReportingMatrixQuery,
 } from "@/redux/api/productionApi";
 import type { CompanyProductionAssignment, ProductionItemUnit } from "@/redux/types/production";
 import {
@@ -122,6 +125,93 @@ export function CompanyDailyReportSubmitView({ companyId: propCompanyId }: { com
   }, [assignments, selectedAssignmentId]);
 
   const frequencyCode = selectedAssignment?.reportingFrequency?.code || "daily";
+  const isDailyFrequency = frequencyCode === "daily";
+
+  const { data: reportingHierarchy } = useGetReportingHierarchyQuery(
+    { assignmentId: selectedAssignment?.assignment_id || "" },
+    { skip: !selectedAssignment?.assignment_id || isDailyFrequency }
+  );
+
+  const dailyMonth = reportDate ? reportDate.slice(0, 7) : currentMonthStr;
+  const { data: dailyMatrix } = useGetDailyReportingMatrixQuery(
+    { assignmentId: selectedAssignment?.assignment_id || "", month: dailyMonth },
+    { skip: !selectedAssignment?.assignment_id || !isDailyFrequency }
+  );
+
+  const hierarchyPeriods = useMemo(() => {
+    const list: Array<{
+      label: string;
+      startDate: string;
+      endDate: string;
+      accessStatus?: string;
+      isAccessible?: boolean;
+      reason?: string;
+      windowDetails?: any;
+    }> = [];
+    const walk = (node: any) => {
+      if (!node) return;
+      if (node.startDate && node.endDate && (!Array.isArray(node.children) || node.children.length === 0)) {
+        list.push({
+          label: node.label || `${node.startDate} → ${node.endDate}`,
+          startDate: node.startDate,
+          endDate: node.endDate,
+          accessStatus: node.accessStatus,
+          isAccessible: node.isAccessible,
+          reason: node.reason,
+          windowDetails: node.windowDetails,
+        });
+      }
+      if (Array.isArray(node.children)) {
+        node.children.forEach(walk);
+      }
+    };
+    walk(reportingHierarchy?.hierarchy);
+    return list;
+  }, [reportingHierarchy]);
+
+  const [selectedPeriodStart, setSelectedPeriodStart] = useState<string>("");
+
+  useEffect(() => {
+    if (!isDailyFrequency && hierarchyPeriods.length > 0) {
+      const stillValid = hierarchyPeriods.some((p) => p.startDate === selectedPeriodStart);
+      if (!stillValid) {
+        const firstOpen = hierarchyPeriods.find((p) => p.isAccessible);
+        setSelectedPeriodStart((firstOpen || hierarchyPeriods[0]).startDate);
+      }
+    }
+  }, [isDailyFrequency, hierarchyPeriods, selectedPeriodStart]);
+
+  const selectedHierarchyPeriod = useMemo(
+    () => hierarchyPeriods.find((p) => p.startDate === selectedPeriodStart) || null,
+    [hierarchyPeriods, selectedPeriodStart]
+  );
+
+  const activeWindowCheck = useMemo(() => {
+    if (!selectedAssignment) return null;
+    if (isDailyFrequency) {
+      const dayEntry = (dailyMatrix as any)?.days?.find((d: any) => d.date === reportDate);
+      if (dayEntry) {
+        return {
+          isAccessible: Boolean(dayEntry.isAccessible),
+          accessStatus: dayEntry.accessStatus || dayEntry.status,
+          reason: dayEntry.reason,
+          windowDetails: dayEntry.windowDetails,
+        };
+      }
+      return null;
+    }
+    if (selectedHierarchyPeriod) {
+      return {
+        isAccessible: Boolean(selectedHierarchyPeriod.isAccessible),
+        accessStatus: selectedHierarchyPeriod.accessStatus,
+        reason: selectedHierarchyPeriod.reason,
+        windowDetails: selectedHierarchyPeriod.windowDetails,
+      };
+    }
+    return null;
+  }, [selectedAssignment, isDailyFrequency, dailyMatrix, reportDate, selectedHierarchyPeriod]);
+
+  const isPeriodLocked = Boolean(activeWindowCheck && !activeWindowCheck.isAccessible);
 
   // Permitted units for this assignment's production item
   const supportedUnits: ProductionItemUnit[] = useMemo(() => {
@@ -192,7 +282,14 @@ export function CompanyDailyReportSubmitView({ companyId: propCompanyId }: { com
     let finalReportDate = reportDate;
     let finalPeriodLabel = reportDate;
 
-    if (frequencyCode === "monthly") {
+    if (!isDailyFrequency && selectedHierarchyPeriod) {
+      if (!selectedHierarchyPeriod.isAccessible) {
+        setFormError(selectedHierarchyPeriod.reason || "This reporting period is currently locked.");
+        return;
+      }
+      finalReportDate = selectedHierarchyPeriod.startDate;
+      finalPeriodLabel = selectedHierarchyPeriod.label;
+    } else if (frequencyCode === "monthly") {
       const bounds = getMonthBounds(selectedMonth);
       if (!bounds) {
         setFormError("Please select a valid production month.");
@@ -398,7 +495,42 @@ export function CompanyDailyReportSubmitView({ companyId: propCompanyId }: { com
 
               {/* Date / Period and Quantity Grid */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {frequencyCode === "monthly" ? (
+                {!isDailyFrequency && hierarchyPeriods.length > 0 ? (
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      Reporting Period <span className="text-destructive">*</span>
+                    </label>
+                    <select
+                      value={selectedPeriodStart}
+                      onChange={(e) => setSelectedPeriodStart(e.target.value)}
+                      required
+                      className="w-full h-11 px-3 rounded-xl border border-input bg-background text-sm font-medium focus:outline-none focus:ring-2 focus:ring-primary"
+                    >
+                      {hierarchyPeriods.map((p) => {
+                        const statusTag =
+                          p.accessStatus === "GRACE_PERIOD"
+                            ? `Grace (${p.windowDetails?.graceDaysLeft ?? 0}d left)`
+                            : p.accessStatus === "AVAILABLE_PAST"
+                            ? "Opened on Demand"
+                            : p.isAccessible
+                            ? "Open"
+                            : p.accessStatus === "LOCKED_FUTURE"
+                            ? `Opens in ${p.windowDetails?.daysUntilOpen ?? "?"}d`
+                            : "Locked";
+                        return (
+                          <option key={p.startDate} value={p.startDate}>
+                            {p.label} ({p.startDate} → {p.endDate}) — {statusTag}
+                          </option>
+                        );
+                      })}
+                    </select>
+                    <span className="text-[11px] text-muted-foreground">
+                      {selectedHierarchyPeriod
+                        ? `${selectedHierarchyPeriod.startDate} to ${selectedHierarchyPeriod.endDate}`
+                        : "Select a reporting period"}
+                    </span>
+                  </div>
+                ) : frequencyCode === "monthly" ? (
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                       Production Month <span className="text-destructive">*</span>
@@ -517,14 +649,50 @@ export function CompanyDailyReportSubmitView({ companyId: propCompanyId }: { com
                 title="Supporting Documents & Evidence (Optional)"
               />
 
+              {/* Live Window Lock / Grace Banner */}
+              {activeWindowCheck && (
+                <div
+                  className={`rounded-xl border p-3 text-xs flex items-start gap-2.5 ${
+                    !activeWindowCheck.isAccessible
+                      ? "border-rose-300 bg-rose-500/10 text-rose-700 dark:text-rose-300"
+                      : activeWindowCheck.accessStatus === "GRACE_PERIOD"
+                      ? "border-amber-300 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+                      : "border-emerald-300 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300"
+                  }`}
+                >
+                  {!activeWindowCheck.isAccessible ? (
+                    <Lock className="h-4 w-4 shrink-0 mt-0.5" />
+                  ) : (
+                    <Clock className="h-4 w-4 shrink-0 mt-0.5" />
+                  )}
+                  <div className="space-y-0.5">
+                    <div className="font-semibold">
+                      {!activeWindowCheck.isAccessible
+                        ? "Reporting Window Locked"
+                        : activeWindowCheck.accessStatus === "GRACE_PERIOD"
+                        ? "Grace Period Active"
+                        : activeWindowCheck.accessStatus === "AVAILABLE_PAST"
+                        ? "Window Opened on Demand"
+                        : "Reporting Window Open"}
+                    </div>
+                    {activeWindowCheck.reason && <div>{activeWindowCheck.reason}</div>}
+                  </div>
+                </div>
+              )}
+
               {/* Submit Button */}
               <div className="pt-2">
                 <Button
                   type="submit"
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || isPeriodLocked}
                   className="w-full h-11 rounded-xl text-base font-semibold bg-primary hover:bg-primary/90 text-primary-foreground gap-2"
                 >
-                  {isSubmitting ? (
+                  {isPeriodLocked ? (
+                    <>
+                      <Lock className="h-5 w-5" />
+                      Reporting Window Locked
+                    </>
+                  ) : isSubmitting ? (
                     <>Submitting Production Report...</>
                   ) : (
                     <>

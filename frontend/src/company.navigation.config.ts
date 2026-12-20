@@ -53,7 +53,7 @@ export const COMPANY_CATEGORIZED_NAVIGATION: NavCategory[] = [
         ],
       },
       {
-        title: "Productions",
+        title: "National Reporting",
         url: "/company/productions",
         icon: Factory,
         anyPermissions: [
