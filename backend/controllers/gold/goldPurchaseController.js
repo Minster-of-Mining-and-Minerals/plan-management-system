@@ -1,10 +1,19 @@
 "use strict";
 
 const goldPurchaseService = require("../../services/goldPurchaseService");
+const { AUDIT_MODULES, safeRecordAudit } = require("../../services/auditLogService");
 
 async function recordPurchase(req, res) {
   try {
     const purchase = await goldPurchaseService.recordPurchase(req.body, req.user);
+    await safeRecordAudit(req, {
+      module: AUDIT_MODULES.GOLD_PURCHASES,
+      action: "create",
+      entityId: purchase?.gold_purchase_id || purchase?.id || null,
+      entityLabel: purchase?.receipt_number || purchase?.seller_name || "Gold Purchase",
+      summary: `Recorded gold purchase (${purchase?.weight_grams ?? req.body?.weight_grams ?? ""} g)`,
+      newValues: { receipt_number: purchase?.receipt_number, weight_grams: purchase?.weight_grams },
+    });
     return res.status(201).json({
       success: true,
       message: "Gold purchase recorded successfully.",
@@ -63,6 +72,14 @@ async function cancelPurchase(req, res) {
     const { id } = req.params;
     const { reason } = req.body;
     const purchase = await goldPurchaseService.cancelPurchase(id, reason, req.user);
+    await safeRecordAudit(req, {
+      module: AUDIT_MODULES.GOLD_PURCHASES,
+      action: "update",
+      entityId: id,
+      entityLabel: purchase?.receipt_number || id,
+      summary: `Cancelled gold purchase (${reason || "no reason"})`,
+      newValues: { status: "cancelled", reason },
+    });
     return res.status(200).json({
       success: true,
       message: "Gold purchase cancelled successfully.",
@@ -81,6 +98,13 @@ async function deletePurchase(req, res) {
   try {
     const { id } = req.params;
     const deleted = await goldPurchaseService.deletePurchase(id, req.user);
+    await safeRecordAudit(req, {
+      module: AUDIT_MODULES.GOLD_PURCHASES,
+      action: "delete",
+      entityId: id,
+      entityLabel: deleted?.receipt_number || id,
+      summary: `Deleted gold purchase ${deleted?.receipt_number || id}`,
+    });
     return res.status(200).json({
       success: true,
       message: "Gold purchase deleted permanently.",

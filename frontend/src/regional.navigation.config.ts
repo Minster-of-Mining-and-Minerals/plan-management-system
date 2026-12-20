@@ -19,6 +19,7 @@ import {
   ClipboardList,
   Send,
   Settings2,
+  ScrollText,
 } from "lucide-react";
 
 export type NavItem = {
@@ -276,6 +277,13 @@ export const REGIONAL_CATEGORIZED_NAVIGATION: NavCategory[] = [
         url: "/regional/settings",
         icon: Paintbrush,
         anyPermissions: ["REGIONAL_BRANDING:READ", "REGIONAL_BRANDING:MANAGE"],
+      },
+      {
+        title: "Audit Logs",
+        url: "/regional/settings/audit-logs",
+        icon: ScrollText,
+        unitLevels: ["region", "zone", "woreda"],
+        anyPermissions: ["REGIONAL_AUDIT_LOGS:READ", "SYSTEM_AUDIT_LOGS:READ"],
       },
     ],
   },

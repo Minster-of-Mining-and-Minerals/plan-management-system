@@ -13,6 +13,7 @@ import {
   Calendar,
   History,
   HardHat,
+  ScrollText,
   type LucideIcon,
 } from "lucide-react";
 
@@ -186,6 +187,12 @@ export const PURCHASING_CENTER_CATEGORIZED_NAVIGATION: NavCategory[] = [
         url: "/purchasing-center/settings",
         icon: Paintbrush,
         anyPermissions: ["PURCHASING_CENTER_BRANDING:READ", "PURCHASING_CENTER_BRANDING:MANAGE"],
+      },
+      {
+        title: "Audit Logs",
+        url: "/purchasing-center/settings/audit-logs",
+        icon: ScrollText,
+        anyPermissions: ["PURCHASING_CENTER_AUDIT_LOGS:READ", "SYSTEM_AUDIT_LOGS:READ"],
       },
     ],
   },

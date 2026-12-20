@@ -12,12 +12,25 @@ import type { FilterField } from "@/types/tableLayout";
 import { useGetSystemAuditLogsQuery } from "@/redux/api/systemAuditLogApi";
 import type { SystemAuditLog } from "@/redux/types/systemAuditLog";
 import {
+  getAuditModuleOptionsForPortal,
   SYSTEM_AUDIT_ACTION_OPTIONS,
-  SYSTEM_AUDIT_MODULE_OPTIONS,
+  type AuditPortalType,
 } from "@/redux/types/systemAuditLog";
 import { SystemAuditLogDetailModal } from "./SystemAuditLogDetailModal";
 
-export default function SystemAuditLogTable() {
+interface SystemAuditLogTableProps {
+  portalType?: AuditPortalType;
+  entityId?: string;
+  title?: string;
+  description?: string;
+}
+
+export default function SystemAuditLogTable({
+  portalType = "federal",
+  entityId,
+  title = "System Audit Logs",
+  description = "Track configuration and data changes across the platform",
+}: SystemAuditLogTableProps) {
   const searchParams = useSearchParams();
   const searchQuery = searchParams.get("search") || "";
   const [moduleFilter, setModuleFilter] = useState("");
@@ -35,10 +48,14 @@ export default function SystemAuditLogTable() {
   const { data: response, isLoading } = useGetSystemAuditLogsQuery({
     page: pageIndex + 1,
     limit: pageSize,
+    portal: portalType,
+    entity_id: entityId || undefined,
     search: searchQuery || undefined,
     module: moduleFilter ? (moduleFilter as SystemAuditLog["module"]) : undefined,
     action: actionFilter ? (actionFilter as SystemAuditLog["action"]) : undefined,
   });
+
+  const moduleOptions = getAuditModuleOptionsForPortal(portalType);
 
   const logs = response?.data ?? [];
   const totalRows = response?.meta?.total ?? 0;
@@ -112,7 +129,7 @@ export default function SystemAuditLogTable() {
       onChange: (value: string) => setModuleFilter(value === "all" ? "" : value),
       options: [
         { label: "All modules", value: "all" },
-        ...SYSTEM_AUDIT_MODULE_OPTIONS.map((o) => ({
+        ...moduleOptions.map((o) => ({
           label: o.label,
           value: o.value,
         })),
@@ -138,8 +155,8 @@ export default function SystemAuditLogTable() {
   return (
     <>
       <TableLayout
-        title="System Audit Logs"
-        description="Track configuration and data changes across the platform"
+        title={title}
+        description={description}
         filters={filters}
         filterColumnsPerRow={2}
       >

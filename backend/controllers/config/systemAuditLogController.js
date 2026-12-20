@@ -9,8 +9,24 @@ const {
   buildVisibleGovernmentStructureIdSet,
 } = require("../../utils/structureScopeUtils");
 
-async function resolveAuditLogUserWhere(req) {
-  if (isSuperAdminActor(req)) return null;
+async function resolveAuditLogUserWhere(req, query = {}) {
+  if (isSuperAdminActor(req)) {
+    const portal = query.portal;
+    const entityId = query.entity_id;
+    if (portal === "federal") {
+      return { region_id: null, company_id: null, purchasing_center_id: null };
+    }
+    if (portal === "company") {
+      return { company_id: entityId || { [Op.ne]: null } };
+    }
+    if (portal === "regional" || portal === "zone" || portal === "woreda") {
+      return { region_id: entityId || { [Op.ne]: null } };
+    }
+    if (portal === "purchasing_center") {
+      return { purchasing_center_id: entityId || { [Op.ne]: null } };
+    }
+    return null;
+  }
   if (req.user?.is_regional && req.user?.region_id) {
     return { region_id: req.user.region_id };
   }
@@ -28,7 +44,12 @@ async function resolveAuditLogUserWhere(req) {
         req.user.government_structure_id
       ),
     ];
-    return { government_structure_id: { [Op.in]: visibleIds } };
+    return {
+      government_structure_id: { [Op.in]: visibleIds },
+      region_id: null,
+      company_id: null,
+      purchasing_center_id: null,
+    };
   }
   return { user_id: req.user?.user_id || null };
 }
@@ -46,7 +67,7 @@ const getSystemAuditLogs = async (req, res) => {
     if (module) where.module = module;
     if (action) where.action = action;
 
-    const scopedUserWhere = await resolveAuditLogUserWhere(req);
+    const scopedUserWhere = await resolveAuditLogUserWhere(req, query);
     const include = [
       {
         model: User,

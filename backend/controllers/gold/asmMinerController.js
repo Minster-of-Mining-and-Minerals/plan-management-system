@@ -1,6 +1,7 @@
 "use strict";
 
 const asmMinerService = require("../../services/asmMinerService");
+const { AUDIT_MODULES, safeRecordAudit } = require("../../services/auditLogService");
 
 async function searchCandidates(req, res) {
   try {
@@ -60,6 +61,13 @@ async function getMinerById(req, res) {
 async function registerMiner(req, res) {
   try {
     const miner = await asmMinerService.registerMiner(req.body, req.user);
+    await safeRecordAudit(req, {
+      module: AUDIT_MODULES.ASM_SELLERS,
+      action: "create",
+      entityId: miner?.asm_miner_id || miner?.id || null,
+      entityLabel: miner?.full_name || req.body?.full_name || "ASM Seller",
+      summary: `Registered ASM seller ${miner?.full_name || ""}`.trim(),
+    });
     return res.status(201).json({
       success: true,
       message: "Artisanal and Small-Scale Miner (ASM) registered successfully.",
@@ -78,6 +86,13 @@ async function updateMiner(req, res) {
   try {
     const { id } = req.params;
     const miner = await asmMinerService.updateMiner(id, req.body, req.user);
+    await safeRecordAudit(req, {
+      module: AUDIT_MODULES.ASM_SELLERS,
+      action: "update",
+      entityId: id,
+      entityLabel: miner?.full_name || id,
+      summary: `Updated ASM seller ${miner?.full_name || id}`,
+    });
     return res.status(200).json({
       success: true,
       message: "ASM miner updated successfully.",
@@ -104,6 +119,14 @@ async function toggleMinerStatus(req, res) {
     }
 
     const miner = await asmMinerService.toggleMinerStatus(id, is_active, req.user);
+    await safeRecordAudit(req, {
+      module: AUDIT_MODULES.ASM_SELLERS,
+      action: "update",
+      entityId: id,
+      entityLabel: miner?.full_name || id,
+      summary: `${is_active ? "Activated" : "Deactivated"} ASM seller ${miner?.full_name || id}`,
+      newValues: { is_active },
+    });
     return res.status(200).json({
       success: true,
       message: `ASM miner ${is_active ? "activated" : "deactivated"} successfully.`,

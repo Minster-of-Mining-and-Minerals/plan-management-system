@@ -10,6 +10,7 @@ import {
   Factory,
   FileBadge,
   SlidersHorizontal,
+  ScrollText,
   type LucideIcon,
 } from "lucide-react";
 
@@ -149,6 +150,12 @@ export const COMPANY_CATEGORIZED_NAVIGATION: NavCategory[] = [
         url: "/company/settings",
         icon: Paintbrush,
         anyPermissions: ["COMPANY_BRANDING:READ", "COMPANY_BRANDING:MANAGE"],
+      },
+      {
+        title: "Audit Logs",
+        url: "/company/settings/audit-logs",
+        icon: ScrollText,
+        anyPermissions: ["COMPANY_AUDIT_LOGS:READ", "SYSTEM_AUDIT_LOGS:READ"],
       },
     ],
   },

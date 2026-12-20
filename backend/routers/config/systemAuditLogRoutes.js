@@ -11,20 +11,27 @@ const {
   validateIdParam,
 } = require("../../validators/config/systemAuditLogValidator");
 
-const { authenticateToken, checkPermission } = require("../../middlewares/authMiddleware");
+const { authenticateToken, checkAnyPermission } = require("../../middlewares/authMiddleware");
+
+const AUDIT_READ_PERMS = [
+  ["SYSTEM_AUDIT_LOGS", "READ"],
+  ["REGIONAL_AUDIT_LOGS", "READ"],
+  ["COMPANY_AUDIT_LOGS", "READ"],
+  ["PURCHASING_CENTER_AUDIT_LOGS", "READ"],
+];
 
 router.use(authenticateToken);
 
 router.get(
   "/",
-  checkPermission("SYSTEM_AUDIT_LOGS", "READ"),
+  checkAnyPermission(AUDIT_READ_PERMS),
   validateListSystemAuditLogs,
   getSystemAuditLogs
 );
 
 router.get(
   "/:id",
-  checkPermission("SYSTEM_AUDIT_LOGS", "READ"),
+  checkAnyPermission(AUDIT_READ_PERMS),
   validateIdParam,
   getSystemAuditLogById
 );

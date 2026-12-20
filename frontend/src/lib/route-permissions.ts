@@ -328,6 +328,7 @@ export const ROUTE_PERMISSION_RULES: RoutePermissionRule[] = [
   { pattern: "/regions/[id]/users/list", anyPermissions: ["REGIONAL_USERS:READ", "REGIONAL_USERS:MANAGE"] },
   { pattern: "/regions/[id]/users/sessions", anyPermissions: ["USER_SESSION:VIEW", "REGIONAL_USERS:READ", "REGIONAL_USERS:MANAGE"] },
   { pattern: "/regions/[id]/users", anyPermissions: ["REGIONAL_USERS:READ", "REGIONAL_USERS:MANAGE"] },
+  { pattern: "/regions/[id]/settings/audit-logs", anyPermissions: ["REGIONAL_AUDIT_LOGS:READ", "SYSTEM_AUDIT_LOGS:READ"] },
   { pattern: "/regions/[id]/settings", anyPermissions: ["REGIONAL_BRANDING:READ", "REGIONAL_BRANDING:MANAGE"] },
   { pattern: "/regions/[id]/issues/new", anyPermissions: ["REGIONAL_ISSUES:CREATE", "REGIONAL_ISSUES:MANAGE"] },
   { pattern: "/regions/[id]/issues/[issueId]", anyPermissions: ["REGIONAL_ISSUES:READ", "REGIONAL_ISSUES:READ_ALL", "REGIONAL_ISSUES:MANAGE"] },
@@ -372,6 +373,7 @@ export const ROUTE_PERMISSION_RULES: RoutePermissionRule[] = [
   { pattern: "/[id]/users/list", anyPermissions: ["REGIONAL_USERS:READ", "REGIONAL_USERS:MANAGE"] },
   { pattern: "/[id]/users/sessions", anyPermissions: ["USER_SESSION:VIEW", "REGIONAL_USERS:READ", "REGIONAL_USERS:MANAGE"] },
   { pattern: "/[id]/users", anyPermissions: ["REGIONAL_USERS:READ", "REGIONAL_USERS:MANAGE"] },
+  { pattern: "/[id]/settings/audit-logs", anyPermissions: ["REGIONAL_AUDIT_LOGS:READ", "SYSTEM_AUDIT_LOGS:READ"] },
   { pattern: "/[id]/settings", anyPermissions: ["REGIONAL_BRANDING:READ", "REGIONAL_BRANDING:MANAGE"] },
   { pattern: "/[id]/our-reporting/indicators/[indicatorId]", anyPermissions: ["REGIONAL_SUB_REPORTING:READ", "REGIONAL_SUB_REPORTING:MANAGE"] },
   { pattern: "/[id]/our-reporting/regions/[regionId]", anyPermissions: ["REGIONAL_SUB_REPORTING:READ", "REGIONAL_SUB_REPORTING:MANAGE"] },
@@ -411,6 +413,7 @@ export const ROUTE_PERMISSION_RULES: RoutePermissionRule[] = [
   { pattern: "/regional/users/list", anyPermissions: ["REGIONAL_USERS:READ", "REGIONAL_USERS:MANAGE"] },
   { pattern: "/regional/users/sessions", anyPermissions: ["USER_SESSION:VIEW", "REGIONAL_USERS:READ", "REGIONAL_USERS:MANAGE"] },
   { pattern: "/regional/users", anyPermissions: ["REGIONAL_USERS:READ", "REGIONAL_USERS:MANAGE"] },
+  { pattern: "/regional/settings/audit-logs", anyPermissions: ["REGIONAL_AUDIT_LOGS:READ", "SYSTEM_AUDIT_LOGS:READ"] },
   { pattern: "/regional/settings", anyPermissions: ["REGIONAL_BRANDING:READ", "REGIONAL_BRANDING:MANAGE"] },
   { pattern: "/regional/issues/new", anyPermissions: ["REGIONAL_ISSUES:CREATE", "REGIONAL_ISSUES:MANAGE"] },
   { pattern: "/regional/issues/[issueId]", anyPermissions: ["REGIONAL_ISSUES:READ", "REGIONAL_ISSUES:READ_ALL", "REGIONAL_ISSUES:MANAGE"] },
@@ -438,6 +441,7 @@ export const ROUTE_PERMISSION_RULES: RoutePermissionRule[] = [
   { pattern: "/companies/[id]/users/list", anyPermissions: ["COMPANY_USERS:READ", "COMPANY_USERS:MANAGE"] },
   { pattern: "/companies/[id]/users/sessions", anyPermissions: ["USER_SESSION:VIEW", "COMPANY_USERS:READ", "COMPANY_USERS:MANAGE"] },
   { pattern: "/companies/[id]/users", anyPermissions: ["COMPANY_USERS:READ", "COMPANY_USERS:MANAGE"] },
+  { pattern: "/companies/[id]/settings/audit-logs", anyPermissions: ["COMPANY_AUDIT_LOGS:READ", "SYSTEM_AUDIT_LOGS:READ"] },
   { pattern: "/companies/[id]/settings", anyPermissions: ["COMPANY_BRANDING:READ", "COMPANY_BRANDING:MANAGE"] },
   { pattern: "/companies/[id]", anyPermissions: ["COMPANY_DASHBOARD:VIEW"] },
 
@@ -455,6 +459,7 @@ export const ROUTE_PERMISSION_RULES: RoutePermissionRule[] = [
   { pattern: "/company/departments", anyPermissions: ["COMPANY_STRUCTURES:READ", "COMPANY_STRUCTURES:MANAGE"] },
   { pattern: "/company/users/sessions", anyPermissions: ["USER_SESSION:VIEW", "COMPANY_USERS:READ", "COMPANY_USERS:MANAGE"] },
   { pattern: "/company/users", anyPermissions: ["COMPANY_USERS:READ", "COMPANY_USERS:MANAGE"] },
+  { pattern: "/company/settings/audit-logs", anyPermissions: ["COMPANY_AUDIT_LOGS:READ", "SYSTEM_AUDIT_LOGS:READ"] },
   { pattern: "/company/settings", anyPermissions: ["COMPANY_BRANDING:READ", "COMPANY_BRANDING:MANAGE"] },
   { pattern: "/company", anyPermissions: ["COMPANY_DASHBOARD:VIEW"] },
 
@@ -476,6 +481,7 @@ export const ROUTE_PERMISSION_RULES: RoutePermissionRule[] = [
   { pattern: "/purchasing-centers/[id]/users/list", anyPermissions: ["PURCHASING_CENTER_USERS:READ", "PURCHASING_CENTER_USERS:MANAGE"] },
   { pattern: "/purchasing-centers/[id]/users/sessions", anyPermissions: ["USER_SESSION:VIEW", "PURCHASING_CENTER_USERS:READ", "PURCHASING_CENTER_USERS:MANAGE"] },
   { pattern: "/purchasing-centers/[id]/users", anyPermissions: ["PURCHASING_CENTER_USERS:READ", "PURCHASING_CENTER_USERS:MANAGE"] },
+  { pattern: "/purchasing-centers/[id]/settings/audit-logs", anyPermissions: ["PURCHASING_CENTER_AUDIT_LOGS:READ", "SYSTEM_AUDIT_LOGS:READ"] },
   { pattern: "/purchasing-centers/[id]/settings", anyPermissions: ["PURCHASING_CENTER_BRANDING:READ", "PURCHASING_CENTER_BRANDING:MANAGE"] },
   { pattern: "/purchasing-centers/[id]", anyPermissions: ["PURCHASING_CENTER_DASHBOARD:VIEW"] },
 
@@ -498,6 +504,7 @@ export const ROUTE_PERMISSION_RULES: RoutePermissionRule[] = [
   { pattern: "/purchasing-center/users/list", anyPermissions: ["PURCHASING_CENTER_USERS:READ", "PURCHASING_CENTER_USERS:MANAGE"] },
   { pattern: "/purchasing-center/users/sessions", anyPermissions: ["USER_SESSION:VIEW", "PURCHASING_CENTER_USERS:READ", "PURCHASING_CENTER_USERS:MANAGE"] },
   { pattern: "/purchasing-center/users", anyPermissions: ["PURCHASING_CENTER_USERS:READ", "PURCHASING_CENTER_USERS:MANAGE"] },
+  { pattern: "/purchasing-center/settings/audit-logs", anyPermissions: ["PURCHASING_CENTER_AUDIT_LOGS:READ", "SYSTEM_AUDIT_LOGS:READ"] },
   { pattern: "/purchasing-center/settings", anyPermissions: ["PURCHASING_CENTER_BRANDING:READ", "PURCHASING_CENTER_BRANDING:MANAGE"] },
   { pattern: "/purchasing-center", anyPermissions: ["PURCHASING_CENTER_DASHBOARD:VIEW", "PURCHASING_CENTER_USERS:READ", "PURCHASING_CENTER_BRANDING:READ"] },
 

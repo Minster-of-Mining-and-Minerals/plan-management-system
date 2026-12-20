@@ -1,6 +1,7 @@
 "use strict";
 
 const regionalNationalReportingService = require("../../services/regionalNationalReportingService");
+const { AUDIT_MODULES, safeRecordAudit } = require("../../services/auditLogService");
 const { isRegionalActor, isSuperAdminActor, isFederalActor, canReadDescendantRegion } = require("../../utils/structureScopeUtils");
 
 function resolveAndVerifyRegionId(req) {
@@ -135,6 +136,13 @@ async function publishValidatedReport(req, res) {
       req.body,
       req.user?.user_id
     );
+    await safeRecordAudit(req, {
+      module: AUDIT_MODULES.REGIONAL_REPORTING,
+      action: "create",
+      entityId: result?.published_record_id || mappingId || null,
+      entityLabel: result?.publication_reference || mappingId,
+      summary: `Published validated regional report (${result?.publication_reference || mappingId})`,
+    });
     return res.status(200).json({
       success: true,
       message: result.receipt?.message || "Report published successfully.",
@@ -194,6 +202,14 @@ async function updateRegionReportingConfig(req, res) {
       req.body,
       req.user?.user_id
     );
+    await safeRecordAudit(req, {
+      module: AUDIT_MODULES.REGIONAL_REPORTING,
+      action: "update",
+      entityId: regionId,
+      entityLabel: "Reporting Configuration",
+      summary: "Updated regional reporting configuration",
+      newValues: req.body,
+    });
     return res.status(200).json({
       success: true,
       message: "Regional reporting configuration updated successfully.",
@@ -218,6 +234,18 @@ async function submitDirectFormReport(req, res) {
       req.user?.user_id,
       { isFederalOverride: isFederalOrSuperAdmin }
     );
+    await safeRecordAudit(req, {
+      module: AUDIT_MODULES.REGIONAL_REPORTING,
+      action: "create",
+      entityId: result?.published_record_id || req.body?.assignmentId || null,
+      entityLabel: req.body?.reportingPeriodLabel || "KPI Report",
+      summary: `Submitted KPI report for ${req.body?.reportingPeriodLabel || "period"} (${req.body?.reportingYear || ""})`.trim(),
+      newValues: {
+        reportingYear: req.body?.reportingYear,
+        reportingPeriodLabel: req.body?.reportingPeriodLabel,
+        reportedActual: req.body?.reportedActual,
+      },
+    });
     return res.status(201).json({
       success: true,
       message: result.receipt?.message || "Direct KPI form report published successfully.",

@@ -1,6 +1,7 @@
 "use strict";
 
 const dailyReportService = require("../../services/goldDailyReportService");
+const { AUDIT_MODULES, safeRecordAudit } = require("../../services/auditLogService");
 
 async function getDailyReport(req, res) {
   try {
@@ -62,6 +63,14 @@ async function submitDailyReport(req, res) {
       req.body.notes,
       req.user
     );
+    await safeRecordAudit(req, {
+      module: AUDIT_MODULES.GOLD_REPORTS,
+      action: "create",
+      entityId: report?.daily_report_id || report?.id || null,
+      entityLabel: req.body.business_date || "Daily Gold Report",
+      summary: `Submitted daily gold report for ${req.body.business_date}`,
+      newValues: { business_date: req.body.business_date, purchasing_center_id: pcId },
+    });
     return res.status(200).json({
       success: true,
       message: "Daily gold purchasing report submitted successfully.",

@@ -1,6 +1,7 @@
 "use strict";
 
 const companyProductionService = require("../../services/production/companyProductionService");
+const { AUDIT_MODULES, safeRecordAudit } = require("../../services/auditLogService");
 
 /**
  * List company production assignments.
@@ -319,6 +320,13 @@ async function submitReportHandler(req, res, next) {
       req.user ? req.user.user_id : null,
       companyScope
     );
+    await safeRecordAudit(req, {
+      module: AUDIT_MODULES.COMPANY_PRODUCTIONS,
+      action: "create",
+      entityId: report?.report_id || report?.id || null,
+      entityLabel: report?.reporting_period || payload?.reporting_date || "Production Report",
+      summary: "Submitted company production report",
+    });
 
     return res.status(201).json({
       success: true,
@@ -365,6 +373,13 @@ async function updateReportHandler(req, res, next) {
       req.user ? req.user.user_id : null,
       companyScope
     );
+    await safeRecordAudit(req, {
+      module: AUDIT_MODULES.COMPANY_PRODUCTIONS,
+      action: "update",
+      entityId: req.params.id,
+      entityLabel: report?.reporting_period || req.params.id,
+      summary: `Updated company production report ${req.params.id}`,
+    });
 
     return res.status(200).json({
       success: true,

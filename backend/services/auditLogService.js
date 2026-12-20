@@ -15,6 +15,16 @@ const AUDIT_MODULES = {
   NOTES: "notes",
   COMPANY_SUPPORT: "company_support",
   NATIONAL_REPORTING: "national_reporting",
+  COMPANY_LICENSES: "company_licenses",
+  COMPANY_PRODUCTIONS: "company_productions",
+  COMPANY_STRUCTURES: "company_structures",
+  REGIONAL_PLANS: "regional_plans",
+  REGIONAL_ISSUES: "regional_issues",
+  REGIONAL_REPORTING: "regional_reporting",
+  REGIONAL_STRUCTURES: "regional_structures",
+  GOLD_PURCHASES: "gold_purchases",
+  GOLD_REPORTS: "gold_reports",
+  ASM_SELLERS: "asm_sellers",
 };
 
 const MODULE_LABELS = {
@@ -30,6 +40,16 @@ const MODULE_LABELS = {
   notes: "Notes",
   company_support: "Company Support",
   national_reporting: "National Reporting (KPI)",
+  company_licenses: "Company Licenses",
+  company_productions: "Company Productions",
+  company_structures: "Company Departments",
+  regional_plans: "Regional Plans",
+  regional_issues: "Issues",
+  regional_reporting: "Regional Reporting",
+  regional_structures: "Departments",
+  gold_purchases: "Gold Purchases",
+  gold_reports: "Gold Reports",
+  asm_sellers: "ASM Sellers",
 };
 
 function getClientIp(req) {
@@ -110,10 +130,29 @@ async function recordSystemAuditLog(
   );
 }
 
+async function safeRecordAudit(req, payload, transaction = null) {
+  try {
+    const changedBy = req?.user?.user_id;
+    if (!changedBy) return null;
+    return await recordSystemAuditLog(
+      {
+        ...payload,
+        changedBy,
+        ipAddress: payload.ipAddress ?? getClientIp(req),
+      },
+      transaction
+    );
+  } catch (err) {
+    console.warn("[WARN] Audit log failed:", err.message);
+    return null;
+  }
+}
+
 module.exports = {
   AUDIT_MODULES,
   MODULE_LABELS,
   getClientIp,
   buildSummary,
   recordSystemAuditLog,
+  safeRecordAudit,
 };
