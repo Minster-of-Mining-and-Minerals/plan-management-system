@@ -48,7 +48,7 @@ export const shortTermPlanApi = baseApi.injectEndpoints({
 
     getShortTermAnalytics: builder.query<
       ShortTermDashboardAnalytics,
-      { planId?: string; government_structure_id?: string; view_scope?: "all" | "mine" | "approvals" } | void
+      { planId?: string; government_structure_id?: string; view_scope?: "all" | "mine" | "approvals"; period_scope?: string } | void
     >({
       query: (params) => ({
         url: "/short-term-plans/analytics",

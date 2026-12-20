@@ -37,13 +37,51 @@ import {
 interface ShortTermDashboardTabProps {
   planId?: string;
   sectorId?: string;
+  periodScope?: string;
+  performanceFilter?: string;
   nameFilter?: string;
 }
 
-export function ShortTermDashboardTab({ planId, sectorId, nameFilter = "" }: ShortTermDashboardTabProps) {
+function getPerformanceTier(percent: number | null): {
+  key: "excellent" | "good" | "fair" | "poor" | "pending";
+  label: string;
+  className: string;
+} {
+  if (percent === null || percent === undefined) {
+    return { key: "pending", label: "Pending", className: "bg-slate-100 text-slate-600" };
+  }
+  if (percent >= 100) {
+    return { key: "excellent", label: "Excellent", className: "bg-emerald-100 text-emerald-800" };
+  }
+  if (percent >= 75) {
+    return { key: "good", label: "Good", className: "bg-blue-100 text-blue-800" };
+  }
+  if (percent >= 50) {
+    return { key: "fair", label: "Fair", className: "bg-amber-100 text-amber-800" };
+  }
+  return { key: "poor", label: "Poor", className: "bg-rose-100 text-rose-800" };
+}
+
+function formatPeriodScopeLabel(periodScope?: string): string {
+  if (!periodScope || periodScope === "full") return "Against full plan target";
+  if (periodScope === "current_week") return "Against current week target";
+  if (periodScope === "current_month") return "Against current month (merged) target";
+  if (periodScope.startsWith("month:")) return `Against ${periodScope.slice(6)} (merged) target`;
+  if (periodScope.startsWith("division:")) return `Against ${periodScope.slice(9)} target`;
+  return "Against selected period target";
+}
+
+export function ShortTermDashboardTab({
+  planId,
+  sectorId,
+  periodScope = "full",
+  performanceFilter = "all",
+  nameFilter = "",
+}: ShortTermDashboardTabProps) {
   const { data: analytics, isLoading } = useGetShortTermAnalyticsQuery({
     planId: planId || undefined,
     government_structure_id: sectorId || undefined,
+    period_scope: periodScope,
   });
 
   const [assigneeSearch, setAssigneeSearch] = useState("");
@@ -64,15 +102,20 @@ export function ShortTermDashboardTab({ planId, sectorId, nameFilter = "" }: Sho
   }, [analytics?.byAssignee, assigneeSearch, nameFilter]);
 
   const filteredKpiProgress = useMemo(() => {
-    const list = analytics?.kpiProgress || [];
-    if (!effectiveKpiSearch) return list;
-    return list.filter(
-      (k) =>
-        k.title.toLowerCase().includes(effectiveKpiSearch) ||
-        k.code.toLowerCase().includes(effectiveKpiSearch) ||
-        k.sector_name.toLowerCase().includes(effectiveKpiSearch)
-    );
-  }, [analytics?.kpiProgress, effectiveKpiSearch]);
+    let list = analytics?.kpiProgress || [];
+    if (effectiveKpiSearch) {
+      list = list.filter(
+        (k) =>
+          k.title.toLowerCase().includes(effectiveKpiSearch) ||
+          k.code.toLowerCase().includes(effectiveKpiSearch) ||
+          k.sector_name.toLowerCase().includes(effectiveKpiSearch)
+      );
+    }
+    if (performanceFilter && performanceFilter !== "all") {
+      list = list.filter((k) => getPerformanceTier(k.achievement_percent).key === performanceFilter);
+    }
+    return list;
+  }, [analytics?.kpiProgress, effectiveKpiSearch, performanceFilter]);
 
   if (isLoading) {
     return (
@@ -149,7 +192,7 @@ export function ShortTermDashboardTab({ planId, sectorId, nameFilter = "" }: Sho
               <p className="text-2xl font-bold text-emerald-600 mt-1">
                 {overview.avg_achievement_percent}%
               </p>
-              <p className="text-[11px] text-slate-500 mt-1">Against allocated targets</p>
+              <p className="text-[11px] text-slate-500 mt-1">{formatPeriodScopeLabel(periodScope)}</p>
             </div>
             <div className="h-10 w-10 rounded-lg bg-emerald-50 flex items-center justify-center">
               <TrendingUp className="h-5 w-5 text-emerald-600" />
@@ -372,39 +415,48 @@ export function ShortTermDashboardTab({ planId, sectorId, nameFilter = "" }: Sho
                   <TableHead className="text-right">Target</TableHead>
                   <TableHead className="text-right">Achieved</TableHead>
                   <TableHead className="text-right">Achievement %</TableHead>
+                  <TableHead className="text-right">Indicator</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {filteredKpiProgress.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={7} className="text-center text-xs text-muted-foreground py-6">
+                    <TableCell colSpan={8} className="text-center text-xs text-muted-foreground py-6">
                       No matching KPIs found.
                     </TableCell>
                   </TableRow>
                 ) : (
-                  filteredKpiProgress.map((k) => (
-                    <TableRow key={k.short_term_kpi_id}>
-                      <TableCell className="font-mono text-xs">{k.code}</TableCell>
-                      <TableCell className="text-xs max-w-md truncate" title={k.title}>{k.title}</TableCell>
-                      <TableCell className="text-xs">{k.sector_name}</TableCell>
-                      <TableCell>
-                        <Badge variant="secondary" className="capitalize text-[10px]">{k.evaluation_mode}</Badge>
-                      </TableCell>
-                      <TableCell className="text-right text-xs">
-                        {k.total_target ?? "—"} ({k.unit})
-                      </TableCell>
-                      <TableCell className="text-right text-xs font-medium">
-                        {k.achieved_actual !== null ? k.achieved_actual : "—"}
-                      </TableCell>
-                      <TableCell className="text-right text-xs font-semibold">
-                        {k.achievement_percent !== null ? (
-                          <span className="text-emerald-700 font-mono">{k.achievement_percent}%</span>
-                        ) : (
-                          <span className="text-muted-foreground">Pending</span>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  ))
+                  filteredKpiProgress.map((k) => {
+                    const tier = getPerformanceTier(k.achievement_percent);
+                    return (
+                      <TableRow key={k.short_term_kpi_id}>
+                        <TableCell className="font-mono text-xs">{k.code}</TableCell>
+                        <TableCell className="text-xs max-w-md truncate" title={k.title}>{k.title}</TableCell>
+                        <TableCell className="text-xs">{k.sector_name}</TableCell>
+                        <TableCell>
+                          <Badge variant="secondary" className="capitalize text-[10px]">{k.evaluation_mode}</Badge>
+                        </TableCell>
+                        <TableCell className="text-right text-xs">
+                          {k.total_target ?? "—"} ({k.unit})
+                        </TableCell>
+                        <TableCell className="text-right text-xs font-medium">
+                          {k.achieved_actual !== null ? k.achieved_actual : "—"}
+                        </TableCell>
+                        <TableCell className="text-right text-xs font-semibold">
+                          {k.achievement_percent !== null ? (
+                            <span className="text-emerald-700 font-mono">{k.achievement_percent}%</span>
+                          ) : (
+                            <span className="text-muted-foreground">Pending</span>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Badge className={`text-[10px] font-medium border-0 ${tier.className}`}>
+                            {tier.label}
+                          </Badge>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })
                 )}
               </TableBody>
             </Table>

@@ -340,6 +340,99 @@ function summarizeAssignmentProgress(kpi, assignment, divisions, reports = [], w
   };
 }
 
+/**
+ * Filter divisions by periodScope ("full", "current_week", "current_month", "month:<label>", "division:<label>")
+ * and compute merged/cascaded progress against the selected period's target.
+ */
+function summarizeAssignmentByPeriodScope(kpi, assignment, divisions, reports = [], periodScope = "full") {
+  const scope = String(periodScope || "full").trim();
+  if (!scope || scope === "full") {
+    return summarizeAssignmentProgress(kpi, assignment, divisions, reports);
+  }
+
+  const todayGc = getTodayDateInAddisAbaba();
+  let matchedDivisions = [];
+
+  if (scope === "current_week") {
+    const active = divisions.find((d) => d.start_date <= todayGc && todayGc <= d.end_date);
+    if (active) {
+      matchedDivisions = [active];
+    } else {
+      const past = divisions.filter((d) => d.start_date <= todayGc);
+      matchedDivisions = past.length > 0 ? [past[past.length - 1]] : divisions.slice(0, 1);
+    }
+  } else if (scope === "current_month") {
+    const active =
+      divisions.find((d) => d.start_date <= todayGc && todayGc <= d.end_date) ||
+      divisions.filter((d) => d.start_date <= todayGc).slice(-1)[0] ||
+      divisions[0];
+    const targetMonth = active?.parent_month_label;
+    matchedDivisions = targetMonth
+      ? divisions.filter((d) => d.parent_month_label === targetMonth)
+      : active
+      ? [active]
+      : [];
+  } else if (scope.startsWith("month:")) {
+    const monthLabel = scope.slice(6).trim().toLowerCase();
+    matchedDivisions = divisions.filter(
+      (d) => String(d.parent_month_label || "").trim().toLowerCase() === monthLabel
+    );
+  } else if (scope.startsWith("division:")) {
+    const divKey = scope.slice(9).trim().toLowerCase();
+    matchedDivisions = divisions.filter(
+      (d) =>
+        String(d.period_label || "").trim().toLowerCase() === divKey ||
+        String(d.period_index) === divKey
+    );
+  } else {
+    matchedDivisions = divisions;
+  }
+
+  const fullResult = summarizeAssignmentProgress(kpi, assignment, matchedDivisions, reports);
+  const fullAllocated = assignment.allocated_target ?? kpi.total_target ?? null;
+  const evalMode = fullResult.summary.effective_evaluation_mode;
+
+  // Compute cascaded target for the matched divisions
+  let cascadedTarget = null;
+  if (matchedDivisions.length > 0) {
+    const explicitTargets = fullResult.divisions
+      .map((d) => d.planned_target)
+      .filter((v) => v !== null && v !== undefined && Number.isFinite(Number(v)));
+
+    if (explicitTargets.length > 0) {
+      if (evalMode === "percentage" || kpi.target_mode === "continuous") {
+        cascadedTarget = explicitTargets[explicitTargets.length - 1];
+      } else {
+        cascadedTarget = explicitTargets.reduce((sum, v) => sum + Number(v), 0);
+      }
+    } else if (fullAllocated !== null && fullAllocated !== undefined && divisions.length > 0) {
+      if (evalMode === "percentage" || kpi.target_mode === "continuous") {
+        cascadedTarget = Number(fullAllocated);
+      } else {
+        cascadedTarget =
+          Math.round(((Number(fullAllocated) / divisions.length) * matchedDivisions.length) * 100) /
+          100;
+      }
+    }
+  }
+
+  const overallActual = fullResult.summary.overall_actual;
+  const numericReportsCount = fullResult.summary.numeric_reports_count;
+  const cascadedAchievementPercent =
+    cascadedTarget && cascadedTarget > 0 && numericReportsCount > 0 && overallActual !== null
+      ? Math.min(100, Math.round((overallActual / cascadedTarget) * 1000) / 10)
+      : null;
+
+  return {
+    divisions: fullResult.divisions,
+    summary: {
+      ...fullResult.summary,
+      allocated_target: cascadedTarget,
+      overall_achievement_percent: cascadedAchievementPercent,
+    },
+  };
+}
+
 module.exports = {
   isReportCountable,
   resolveReportReviewFlags,
@@ -351,4 +444,5 @@ module.exports = {
   computeDivisionLockStatus,
   generateShortTermDivisions,
   summarizeAssignmentProgress,
+  summarizeAssignmentByPeriodScope,
 };

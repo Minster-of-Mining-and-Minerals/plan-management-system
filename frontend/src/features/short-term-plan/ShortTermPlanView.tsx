@@ -1029,8 +1029,9 @@ export function ShortTermPlanView() {
         totalKpis += p.stats.kpi_count || 0;
         totalAssignments += p.stats.assignment_count || 0;
         totalReports += p.stats.total_reports || 0;
-        if (p.stats.avg_achievement_percent > 0) {
-          achievementSum += p.stats.avg_achievement_percent;
+        const cascadedPct = p.stats.current_period_achievement_percent ?? p.stats.avg_achievement_percent;
+        if (cascadedPct > 0) {
+          achievementSum += cascadedPct;
           achievementCount += 1;
         }
       }

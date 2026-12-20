@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { useGetShortTermPlansQuery } from "@/redux/api/shortTermPlanApi";
+import { useGetShortTermPlansQuery, useGetShortTermAnalyticsQuery } from "@/redux/api/shortTermPlanApi";
 import { useGetGovernmentStructuresQuery } from "@/redux/api/governmentStructureApi";
 import { useStructureScope } from "@/hooks/useStructureScope";
 import { usePermissions } from "@/hooks/usePermissions";
@@ -26,6 +26,8 @@ export function ShortTermDashboardPageView() {
   const govListParams = useGovernmentStructureListParams({ is_active: true });
   const [sectorFilter, setSectorFilter] = useState<string>("all");
   const [planFilter, setPlanFilter] = useState<string>("all");
+  const [periodScope, setPeriodScope] = useState<string>("full");
+  const [performanceFilter, setPerformanceFilter] = useState<string>("all");
   const [nameFilter, setNameFilter] = useState<string>("");
 
   const { data: sectors = [] } = useGetGovernmentStructuresQuery(
@@ -35,6 +37,14 @@ export function ShortTermDashboardPageView() {
   const { data: plans = [] } = useGetShortTermPlansQuery(
     sectorFilter !== "all" ? { government_structure_id: sectorFilter } : undefined
   );
+  const { data: analytics } = useGetShortTermAnalyticsQuery({
+    planId: planFilter !== "all" ? planFilter : undefined,
+    government_structure_id: sectorFilter !== "all" ? sectorFilter : undefined,
+    period_scope: periodScope,
+  });
+
+  const periodMonths = analytics?.period_options?.months || [];
+  const periodDivisions = analytics?.period_options?.divisions || [];
 
   return (
     <div className="space-y-6 p-6 border rounded-lg w-full bg-white shadow">
@@ -73,7 +83,13 @@ export function ShortTermDashboardPageView() {
           )}
           <div className="w-64">
             <Label className="text-xs text-slate-500">Short-Term Plan</Label>
-            <Select value={planFilter} onValueChange={setPlanFilter}>
+            <Select
+              value={planFilter}
+              onValueChange={(v) => {
+                setPlanFilter(v);
+                setPeriodScope("full");
+              }}
+            >
               <SelectTrigger className="h-9 text-xs mt-1"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Short-Term Plans</SelectItem>
@@ -82,6 +98,41 @@ export function ShortTermDashboardPageView() {
                     {p.title}
                   </SelectItem>
                 ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="w-56">
+            <Label className="text-xs text-slate-500">Period (Cascade / Merge)</Label>
+            <Select value={periodScope} onValueChange={setPeriodScope}>
+              <SelectTrigger className="h-9 text-xs mt-1"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="full">Full Plan (All Periods)</SelectItem>
+                <SelectItem value="current_week">Current Week</SelectItem>
+                <SelectItem value="current_month">Current Month (Merged)</SelectItem>
+                {periodMonths.map((m) => (
+                  <SelectItem key={m.value} value={m.value}>
+                    {m.label}
+                  </SelectItem>
+                ))}
+                {periodDivisions.map((d) => (
+                  <SelectItem key={d.value} value={d.value}>
+                    {d.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="w-48">
+            <Label className="text-xs text-slate-500">Performance Indicator</Label>
+            <Select value={performanceFilter} onValueChange={setPerformanceFilter}>
+              <SelectTrigger className="h-9 text-xs mt-1"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Performance</SelectItem>
+                <SelectItem value="excellent">Excellent (&ge; 100%)</SelectItem>
+                <SelectItem value="good">Good (75% - 99%)</SelectItem>
+                <SelectItem value="fair">Fair (50% - 74%)</SelectItem>
+                <SelectItem value="poor">Poor (&lt; 50%)</SelectItem>
+                <SelectItem value="pending">Pending / No Reports</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -103,6 +154,8 @@ export function ShortTermDashboardPageView() {
       <ShortTermDashboardTab
         planId={planFilter !== "all" ? planFilter : undefined}
         sectorId={sectorFilter !== "all" ? sectorFilter : undefined}
+        periodScope={periodScope}
+        performanceFilter={performanceFilter}
         nameFilter={nameFilter}
       />
     </div>

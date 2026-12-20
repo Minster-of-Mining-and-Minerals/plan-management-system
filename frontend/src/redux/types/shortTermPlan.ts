@@ -47,6 +47,8 @@ export interface ShortTermPlan {
     numeric_reports: number;
     narrative_only_reports: number;
     avg_achievement_percent: number;
+    current_period_achievement_percent?: number | null;
+    current_period_label?: string | null;
   };
   kpis?: ShortTermKpi[];
 }
@@ -237,7 +239,12 @@ export interface ShortTermDashboardAnalytics {
     numeric_reports: number;
     narrative_only_reports: number;
     avg_achievement_percent: number;
+    period_scope?: string;
     evaluation_mode_breakdown: Record<ShortTermEvaluationMode, number>;
+  };
+  period_options?: {
+    months: Array<{ value: string; label: string }>;
+    divisions: Array<{ value: string; label: string; parent_month_label?: string | null }>;
   };
   bySector: Array<{
     government_structure_id: string;
@@ -269,6 +276,7 @@ export interface ShortTermDashboardAnalytics {
     evaluation_mode: ShortTermEvaluationMode;
     reporting_frequency: ShortTermFrequency;
     total_target: number | null;
+    full_target?: number | null;
     achieved_actual: number | null;
     achievement_percent: number | null;
     reports_count: number;

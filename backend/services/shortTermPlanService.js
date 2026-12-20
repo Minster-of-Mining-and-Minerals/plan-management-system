@@ -23,6 +23,7 @@ const {
   computeDivisionLockStatus,
   generateShortTermDivisions,
   summarizeAssignmentProgress,
+  summarizeAssignmentByPeriodScope,
   isReportCountable,
   resolveReportReviewFlags,
 } = require("../utils/shortTermPlanPeriodUtils");
@@ -363,7 +364,14 @@ class ShortTermPlanService {
         let achievementSum = 0;
         let achievementCount = 0;
 
+        let currentPeriodAchSum = 0;
+        let currentPeriodAchCount = 0;
+        const planDefaultFreq = normalizeFrequency(pJson.default_frequency || "weekly");
+        const currentPeriodScope = planDefaultFreq === "weekly" ? "current_week" : "current_month";
+        const currentPeriodLabel = planDefaultFreq === "weekly" ? "Current Week" : "Current Month";
+
         kpis.forEach((k) => {
+          const kFreq = normalizeFrequency(k.reporting_frequency || pJson.default_frequency);
           (k.assignments || []).forEach((a) => {
             totalAssignments += 1;
             const reps = (a.reports || []).filter(isReportCountable);
@@ -376,6 +384,25 @@ class ShortTermPlanService {
                 achievementCount += 1;
               }
             });
+
+            const effFreq = normalizeFrequency(a.reporting_frequency_override || kFreq);
+            const divs = generateShortTermDivisions(
+              pJson.start_date,
+              pJson.end_date,
+              effFreq,
+              pJson.calendar_system
+            );
+            const { summary: curSummary } = summarizeAssignmentByPeriodScope(
+              k,
+              a,
+              divs,
+              a.reports || [],
+              currentPeriodScope
+            );
+            if (curSummary.overall_achievement_percent !== null) {
+              currentPeriodAchSum += curSummary.overall_achievement_percent;
+              currentPeriodAchCount += 1;
+            }
           });
         });
 
@@ -387,6 +414,11 @@ class ShortTermPlanService {
           narrative_only_reports: narrativeReports,
           avg_achievement_percent:
             achievementCount > 0 ? Math.round((achievementSum / achievementCount) * 10) / 10 : 0,
+          current_period_achievement_percent:
+            currentPeriodAchCount > 0
+              ? Math.round((currentPeriodAchSum / currentPeriodAchCount) * 10) / 10
+              : null,
+          current_period_label: currentPeriodLabel,
         };
         return item;
       })
@@ -1326,6 +1358,9 @@ class ShortTermPlanService {
     let achievementSum = 0;
     let achievementCount = 0;
     const includedPlanIds = new Set();
+    const periodScope = String(filters.period_scope || "full").trim() || "full";
+    const monthOptionsMap = new Map();
+    const divisionOptionsMap = new Map();
 
     const requestedSectorId = filters.government_structure_id || null;
     const effectiveSectorSet = (() => {
@@ -1382,13 +1417,42 @@ class ShortTermPlanService {
         let kpiAchievementSum = 0;
         let kpiAchievementCount = 0;
         let kpiActualSum = 0;
+        let kpiTargetSum = 0;
+        let kpiTargetCount = 0;
         let kpiReportsCount = 0;
 
         for (const a of visibleAssignments) {
           totalAssignments += 1;
           const effFreq = normalizeFrequency(a.reporting_frequency_override || kpi.reporting_frequency || pJson.default_frequency);
           const divisions = generateShortTermDivisions(pJson.start_date, pJson.end_date, effFreq, pJson.calendar_system);
-          const { summary } = summarizeAssignmentProgress(kpi, a, divisions, a.reports || []);
+
+          for (const d of divisions) {
+            if (d.parent_month_label && !monthOptionsMap.has(d.parent_month_label)) {
+              monthOptionsMap.set(d.parent_month_label, {
+                value: `month:${d.parent_month_label}`,
+                label: `${d.parent_month_label} (Merged)`,
+              });
+            }
+            if (d.period_label && !divisionOptionsMap.has(d.period_label)) {
+              divisionOptionsMap.set(d.period_label, {
+                value: `division:${d.period_label}`,
+                label: d.period_label,
+                parent_month_label: d.parent_month_label || null,
+              });
+            }
+          }
+
+          const { summary } = summarizeAssignmentByPeriodScope(
+            kpi,
+            a,
+            divisions,
+            a.reports || [],
+            periodScope
+          );
+          if (summary.allocated_target !== null && summary.allocated_target !== undefined) {
+            kpiTargetSum += Number(summary.allocated_target);
+            kpiTargetCount += 1;
+          }
 
           const sId = a.sector?.government_structure_id || sectorIdDefault;
           const sName = a.sector?.name || sectorNameDefault;
@@ -1473,7 +1537,11 @@ class ShortTermPlanService {
           unit: kpi.unit,
           evaluation_mode: evalMode,
           reporting_frequency: kpi.reporting_frequency,
-          total_target: kpi.total_target,
+          total_target:
+            periodScope !== "full" && kpiTargetCount > 0
+              ? Math.round(kpiTargetSum * 100) / 100
+              : kpi.total_target,
+          full_target: kpi.total_target,
           achieved_actual: kpiReportsCount > 0 ? Math.round(kpiActualSum * 100) / 100 : null,
           achievement_percent:
             kpiAchievementCount > 0 ? Math.round((kpiAchievementSum / kpiAchievementCount) * 10) / 10 : null,
@@ -1513,7 +1581,12 @@ class ShortTermPlanService {
         numeric_reports: numericReports,
         narrative_only_reports: narrativeOnlyReports,
         avg_achievement_percent: achievementCount > 0 ? Math.round((achievementSum / achievementCount) * 10) / 10 : 0,
+        period_scope: periodScope,
         evaluation_mode_breakdown: evalModeBreakdown,
+      },
+      period_options: {
+        months: Array.from(monthOptionsMap.values()),
+        divisions: Array.from(divisionOptionsMap.values()),
       },
       bySector,
       byAssignee,
