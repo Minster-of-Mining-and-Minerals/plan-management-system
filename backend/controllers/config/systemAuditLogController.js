@@ -28,7 +28,11 @@ async function resolveAuditLogUserWhere(req, query = {}) {
     return null;
   }
   if (req.user?.is_regional && req.user?.region_id) {
-    return { region_id: req.user.region_id };
+    const descIds =
+      Array.isArray(req.user.descendant_region_ids) && req.user.descendant_region_ids.length
+        ? req.user.descendant_region_ids
+        : [req.user.region_id];
+    return { region_id: { [Op.in]: descIds } };
   }
   if (req.user?.is_company && req.user?.company_id) {
     return { company_id: req.user.company_id };
@@ -146,8 +150,12 @@ const getSystemAuditLogById = async (req, res) => {
           req.user.government_structure_id
         );
         allowed = visibleIds.has(actor.government_structure_id);
-      } else if (req.user?.region_id && actor?.region_id === req.user.region_id) {
-        allowed = true;
+      } else if (req.user?.region_id && actor?.region_id) {
+        const descIds =
+          Array.isArray(req.user.descendant_region_ids) && req.user.descendant_region_ids.length
+            ? req.user.descendant_region_ids
+            : [req.user.region_id];
+        allowed = descIds.includes(actor.region_id);
       } else if (req.user?.company_id && actor?.company_id === req.user.company_id) {
         allowed = true;
       } else if (

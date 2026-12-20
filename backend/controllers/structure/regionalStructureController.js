@@ -6,6 +6,7 @@ const {
   canReadDescendantRegion,
   isDescendantRegion,
 } = require("../../utils/structureScopeUtils");
+const { AUDIT_MODULES, safeRecordAudit } = require("../../services/auditLogService");
 
 async function listStructures(req, res) {
   try {
@@ -104,6 +105,13 @@ async function createStructure(req, res) {
       regionId,
       req.body
     );
+    await safeRecordAudit(req, {
+      module: AUDIT_MODULES.REGIONAL_STRUCTURES,
+      action: "create",
+      entityId: structure?.regional_structure_id || structure?.id || null,
+      entityLabel: structure?.name || req.body?.name || "Regional Department",
+      summary: `Created regional department ${structure?.name || ""}`.trim(),
+    });
 
     return res.status(201).json({
       success: true,
@@ -130,6 +138,13 @@ async function updateStructure(req, res) {
       id,
       req.body
     );
+    await safeRecordAudit(req, {
+      module: AUDIT_MODULES.REGIONAL_STRUCTURES,
+      action: "update",
+      entityId: id,
+      entityLabel: structure?.name || existing?.name || "Regional Department",
+      summary: `Updated regional department ${structure?.name || existing?.name || id}`,
+    });
 
     return res.status(200).json({
       success: true,
@@ -153,6 +168,13 @@ async function deleteStructure(req, res) {
     assertRegionAccessible(req, existing.region_id, "delete");
 
     const result = await regionalStructureService.deleteRegionalStructure(id);
+    await safeRecordAudit(req, {
+      module: AUDIT_MODULES.REGIONAL_STRUCTURES,
+      action: "delete",
+      entityId: id,
+      entityLabel: existing?.name || "Regional Department",
+      summary: `Deleted regional department ${existing?.name || id}`,
+    });
     return res.status(200).json({
       success: true,
       message: result.message,

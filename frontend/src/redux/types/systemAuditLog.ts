@@ -4,7 +4,9 @@ export type SystemAuditLogAction =
   | "delete"
   | "restore"
   | "view"
-  | "download_attachment";
+  | "download_attachment"
+  | "login"
+  | "logout";
 
 export type AuditPortalType =
   | "federal"
@@ -84,6 +86,8 @@ export const SYSTEM_AUDIT_ACTION_OPTIONS: {
   { value: "restore", label: "Restore" },
   { value: "view", label: "View" },
   { value: "download_attachment", label: "Download Attachment" },
+  { value: "login", label: "Login" },
+  { value: "logout", label: "Logout" },
 ];
 
 export interface SystemAuditLogUser {

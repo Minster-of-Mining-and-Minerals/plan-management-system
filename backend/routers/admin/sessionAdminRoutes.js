@@ -80,7 +80,7 @@ router.post(
 // Device restrictions
 router.get(
   "/devices",
-  checkPermission("USER_SESSION", "VIEW"),
+  companySupportList(checkPermission("USER_SESSION", "VIEW")),
   getDeviceRestrictions
 );
 router.post(
@@ -97,7 +97,7 @@ router.delete(
 // IP restrictions
 router.get(
   "/ips",
-  checkPermission("USER_SESSION", "VIEW"),
+  companySupportList(checkPermission("USER_SESSION", "VIEW")),
   getIpRestrictions
 );
 router.post(
@@ -114,7 +114,7 @@ router.delete(
 // Security audit logs
 router.get(
   "/logs",
-  checkPermission("USER_SESSION", "VIEW_AUDIT"),
+  companySupportList(checkPermission("USER_SESSION", "VIEW_AUDIT")),
   getSessionSecurityLogs
 );
 

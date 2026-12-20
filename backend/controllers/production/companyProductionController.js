@@ -121,6 +121,13 @@ async function updateAssignmentHandler(req, res, next) {
       req.params.id,
       payload
     );
+    await safeRecordAudit(req, {
+      module: AUDIT_MODULES.COMPANY_PRODUCTIONS,
+      action: "update",
+      entityId: req.params.id,
+      entityLabel: assignment?.productionItem?.name || assignment?.mineral?.name || req.params.id,
+      summary: "Updated company production assignment settings",
+    });
     return res.status(200).json({
       success: true,
       message: "Company production assignment updated successfully.",
@@ -182,6 +189,15 @@ async function saveTargetProposalHandler(req, res, next) {
       autoSubmit: !!auto_submit,
       companyScope,
     });
+    await safeRecordAudit(req, {
+      module: AUDIT_MODULES.COMPANY_PRODUCTIONS,
+      action: auto_submit ? "create" : "update",
+      entityId: assignmentId,
+      entityLabel: `Target Proposal (${period_type || "annual"})`,
+      summary: auto_submit
+        ? "Proposed and submitted production target for review"
+        : "Saved production target proposal draft",
+    });
 
     return res.status(200).json({
       success: true,
@@ -210,6 +226,13 @@ async function submitTargetProposalHandler(req, res, next) {
       submissionNotes: submission_notes,
       userId: req.user ? req.user.user_id : null,
       companyScope,
+    });
+    await safeRecordAudit(req, {
+      module: AUDIT_MODULES.COMPANY_PRODUCTIONS,
+      action: "update",
+      entityId: assignmentId,
+      entityLabel: `Target Proposal v${version_number || 1}`,
+      summary: "Submitted production target proposal for review",
     });
 
     return res.status(200).json({
@@ -286,6 +309,13 @@ async function manageResponsibilitiesHandler(req, res, next) {
       assignmentId,
       responsibilities,
       userId: req.user ? req.user.user_id : null,
+    });
+    await safeRecordAudit(req, {
+      module: AUDIT_MODULES.COMPANY_PRODUCTIONS,
+      action: "update",
+      entityId: assignmentId,
+      entityLabel: "Reporting Responsibilities",
+      summary: "Updated production reporting responsibilities",
     });
 
     return res.status(200).json({
@@ -610,6 +640,13 @@ async function submitTargetAmendmentHandler(req, res, next) {
       userId: req.user ? req.user.user_id : null,
       companyScope,
     });
+    await safeRecordAudit(req, {
+      module: AUDIT_MODULES.COMPANY_PRODUCTIONS,
+      action: "create",
+      entityId: result?.amendment_id || id,
+      entityLabel: result?.amendment_reference || "Target Amendment",
+      summary: `Submitted target amendment ${result?.amendment_reference || ""}`.trim(),
+    });
 
     return res.status(201).json({
       success: true,
@@ -694,6 +731,13 @@ async function reviseTargetAmendmentHandler(req, res, next) {
       submissionNotes: submission_notes,
       userId: req.user ? req.user.user_id : null,
       companyScope,
+    });
+    await safeRecordAudit(req, {
+      module: AUDIT_MODULES.COMPANY_PRODUCTIONS,
+      action: "update",
+      entityId: amendmentId,
+      entityLabel: result?.amendment_reference || "Target Amendment",
+      summary: `Revised target amendment ${result?.amendment_reference || amendmentId}`,
     });
 
     return res.status(200).json({

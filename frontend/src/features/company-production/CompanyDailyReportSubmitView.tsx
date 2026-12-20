@@ -190,11 +190,12 @@ export function CompanyDailyReportSubmitView({ companyId: propCompanyId }: { com
   const activeWindowCheck = useMemo(() => {
     if (!selectedAssignment) return null;
     if (isDailyFrequency) {
-      const dayEntry = (dailyMatrix as any)?.days?.find((d: any) => d.date === reportDate);
+      const allDays = ((dailyMatrix as any)?.weeks || []).flatMap((w: any) => w?.days || []);
+      const dayEntry = allDays.find((d: any) => !d?.isPadding && d?.date === reportDate);
       if (dayEntry) {
         return {
           isAccessible: Boolean(dayEntry.isAccessible),
-          accessStatus: dayEntry.accessStatus || dayEntry.status,
+          accessStatus: dayEntry.classification || dayEntry.accessStatus || dayEntry.status,
           reason: dayEntry.reason,
           windowDetails: dayEntry.windowDetails,
         };

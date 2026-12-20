@@ -129,6 +129,13 @@ export function UserSessionsAdminView({
   const [page, setPage] = useState(1);
   const limit = 10;
 
+  const scopeParams = {
+    domain,
+    region_id: regionId,
+    company_id: companyId,
+    purchasing_center_id: purchasingCenterId,
+  };
+
   // Query Params
   const queryParams = {
     page,
@@ -136,17 +143,14 @@ export function UserSessionsAdminView({
     search: search.trim() || undefined,
     status: statusFilter !== "all" ? statusFilter : undefined,
     device_type: deviceTypeFilter !== "all" ? deviceTypeFilter : undefined,
-    domain,
-    region_id: regionId,
-    company_id: companyId,
-    purchasing_center_id: purchasingCenterId,
+    ...scopeParams,
   };
 
   const {
     data: metrics,
     isLoading: isLoadingMetrics,
     refetch: refetchMetrics,
-  } = useGetAdminSessionMetricsQuery();
+  } = useGetAdminSessionMetricsQuery(scopeParams);
 
   const {
     data: sessionsData,
@@ -159,19 +163,19 @@ export function UserSessionsAdminView({
     data: deviceRestrictionsData,
     isLoading: isLoadingDevices,
     refetch: refetchDeviceRestrictions,
-  } = useGetDeviceRestrictionsQuery({ page: 1, limit: 50 }, { skip: activeTab !== "devices" });
+  } = useGetDeviceRestrictionsQuery({ page: 1, limit: 50, ...scopeParams }, { skip: activeTab !== "devices" });
 
   const {
     data: ipRestrictionsData,
     isLoading: isLoadingIps,
     refetch: refetchIpRestrictions,
-  } = useGetIpRestrictionsQuery({ page: 1, limit: 50 }, { skip: activeTab !== "ips" });
+  } = useGetIpRestrictionsQuery({ page: 1, limit: 50, ...scopeParams }, { skip: activeTab !== "ips" });
 
   const {
     data: auditLogsData,
     isLoading: isLoadingLogs,
     refetch: refetchAuditLogs,
-  } = useGetSessionSecurityLogsQuery({ page: 1, limit: 50 }, { skip: activeTab !== "audit" || !canViewAudit });
+  } = useGetSessionSecurityLogsQuery({ page: 1, limit: 50, ...scopeParams }, { skip: activeTab !== "audit" || !canViewAudit });
 
   // Mutations
   const [terminateSession, { isLoading: isTerminating }] = useTerminateAdminSessionMutation();

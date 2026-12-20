@@ -2,6 +2,7 @@
 
 const companyStructureService = require("../../services/companyStructureService");
 const { assertCompanyAccessible } = require("../../utils/structureScopeUtils");
+const { AUDIT_MODULES, safeRecordAudit } = require("../../services/auditLogService");
 
 async function listStructures(req, res) {
   try {
@@ -91,6 +92,13 @@ async function createStructure(req, res) {
       companyId,
       req.body
     );
+    await safeRecordAudit(req, {
+      module: AUDIT_MODULES.COMPANY_STRUCTURES,
+      action: "create",
+      entityId: structure?.company_structure_id || structure?.id || null,
+      entityLabel: structure?.name || req.body?.name || "Company Department",
+      summary: `Created company department ${structure?.name || ""}`.trim(),
+    });
 
     return res.status(201).json({
       success: true,
@@ -117,6 +125,13 @@ async function updateStructure(req, res) {
       id,
       req.body
     );
+    await safeRecordAudit(req, {
+      module: AUDIT_MODULES.COMPANY_STRUCTURES,
+      action: "update",
+      entityId: id,
+      entityLabel: structure?.name || existing?.name || "Company Department",
+      summary: `Updated company department ${structure?.name || existing?.name || id}`,
+    });
 
     return res.status(200).json({
       success: true,
@@ -140,6 +155,13 @@ async function deleteStructure(req, res) {
     assertCompanyAccessible(req, existing.company_id, "delete");
 
     const result = await companyStructureService.deleteCompanyStructure(id);
+    await safeRecordAudit(req, {
+      module: AUDIT_MODULES.COMPANY_STRUCTURES,
+      action: "delete",
+      entityId: id,
+      entityLabel: existing?.name || "Company Department",
+      summary: `Deleted company department ${existing?.name || id}`,
+    });
 
     return res.status(200).json({
       success: true,

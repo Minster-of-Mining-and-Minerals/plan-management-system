@@ -13,6 +13,7 @@ const {
   sequelize,
 } = require("../../models");
 const { setLicenseMinerals } = require("../../services/production/mineralService");
+const { AUDIT_MODULES, safeRecordAudit } = require("../../services/auditLogService");
 
 const MINERALS_INCLUDE = {
   model: Mineral,
@@ -368,6 +369,13 @@ async function createLicense(req, res) {
     }
 
     await license.reload({ include: [MINERALS_INCLUDE] });
+    await safeRecordAudit(req, {
+      module: AUDIT_MODULES.COMPANY_LICENSES,
+      action: "create",
+      entityId: license.license_id,
+      entityLabel: license.license_number || license.license_name || "License",
+      summary: `Created company license ${license.license_number || license.license_id}`,
+    });
     return res.status(201).json({ success: true, data: license });
   } catch (err) {
     if (err.status) return res.status(err.status).json({ success: false, message: err.message });
@@ -496,6 +504,13 @@ async function updateLicense(req, res) {
       throw e;
     }
     await license.reload({ include: [MINERALS_INCLUDE] });
+    await safeRecordAudit(req, {
+      module: AUDIT_MODULES.COMPANY_LICENSES,
+      action: "update",
+      entityId: license.license_id,
+      entityLabel: license.license_number || license.license_name || "License",
+      summary: `Updated company license ${license.license_number || license.license_id}`,
+    });
     return res.status(200).json({ success: true, data: license });
   } catch (err) {
     if (err.status) return res.status(err.status).json({ success: false, message: err.message });
@@ -532,6 +547,13 @@ async function deleteLicense(req, res) {
     }
 
     await license.destroy();
+    await safeRecordAudit(req, {
+      module: AUDIT_MODULES.COMPANY_LICENSES,
+      action: "delete",
+      entityId: id,
+      entityLabel: license.license_number || license.license_name || id,
+      summary: `Deleted company license ${license.license_number || id}`,
+    });
     return res.status(200).json({ success: true, message: "License deleted successfully." });
   } catch (err) {
     console.error("Error deleting license:", err);

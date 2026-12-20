@@ -4,6 +4,7 @@ const {
   CompanyProductionAssignment,
   CompanyProductionTarget,
   CompanyProductionReport,
+  CompanyReportingPlan,
   CompanyLicense,
   ProductionItem,
   ProductionReportingFrequency,
@@ -290,6 +291,8 @@ const FREQ_BY_MONTHS = {
 function resolveEffectiveCalendarSystem(assignment) {
   const override = String(assignment?.calendar_system_override || "").trim().toUpperCase();
   if (override === "GC" || override === "EC") return override;
+  const planCal = String(assignment?.plan?.calendar_system || "").trim().toUpperCase();
+  if (planCal === "GC" || planCal === "EC") return planCal;
   const basis = String(assignment?.reportingFrequency?.calendar_basis || "").trim().toLowerCase();
   if (basis === "gregorian") return "GC";
   return "EC";
@@ -999,6 +1002,7 @@ async function buildTargetAlignedReportingHierarchy({ assignmentId, year = null,
 
   const assignment = await CompanyProductionAssignment.findByPk(assignmentId, {
     include: [
+      { model: CompanyReportingPlan, as: "plan", attributes: ["plan_id", "title", "calendar_system", "start_date", "end_date", "status"], required: false },
       { model: CompanyLicense, as: "license" },
       { model: ProductionItem, as: "productionItem" },
       { model: ProductionReportingFrequency, as: "reportingFrequency" },
@@ -1415,6 +1419,7 @@ async function buildDailyReportingMatrix({ assignmentId, monthStr, dateOverride 
 
   const assignment = await CompanyProductionAssignment.findByPk(assignmentId, {
     include: [
+      { model: CompanyReportingPlan, as: "plan", attributes: ["plan_id", "title", "calendar_system", "start_date", "end_date", "status"], required: false },
       { model: CompanyLicense, as: "license" },
       { model: ProductionItem, as: "productionItem" },
       { model: ProductionReportingFrequency, as: "reportingFrequency" },

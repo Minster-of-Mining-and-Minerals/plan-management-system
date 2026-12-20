@@ -36,7 +36,6 @@ export function ProductionFrequenciesView() {
   const [code, setCode] = useState("");
   const [intervalDays, setIntervalDays] = useState("30");
   const [description, setDescription] = useState("");
-  const [calendarBasis, setCalendarBasis] = useState("ethiopian");
   const [openDaysBefore, setOpenDaysBefore] = useState("5");
   const [closeDaysAfter, setCloseDaysAfter] = useState("5");
   const [allowGracePeriod, setAllowGracePeriod] = useState(true);
@@ -68,7 +67,6 @@ export function ProductionFrequenciesView() {
             name: name.trim(),
             interval_days: parseInt(intervalDays, 10) || null,
             description: description.trim() || null,
-            calendar_basis: calendarBasis,
             reporting_phase_open_days_before: parseInt(openDaysBefore, 10) || 0,
             reporting_phase_close_days_after: parseInt(closeDaysAfter, 10) || 0,
             allow_grace_period: allowGracePeriod,
@@ -81,7 +79,7 @@ export function ProductionFrequenciesView() {
           code: code.trim().toLowerCase(),
           interval_days: parseInt(intervalDays, 10) || null,
           description: description.trim() || undefined,
-          calendar_basis: calendarBasis,
+          calendar_basis: "ethiopian",
           reporting_phase_open_days_before: parseInt(openDaysBefore, 10) || 0,
           reporting_phase_close_days_after: parseInt(closeDaysAfter, 10) || 0,
           allow_grace_period: allowGracePeriod,
@@ -103,7 +101,6 @@ export function ProductionFrequenciesView() {
     setCode(freq.code || "");
     setIntervalDays(String(freq.interval_days || "30"));
     setDescription(freq.description || "");
-    setCalendarBasis(freq.calendar_basis || "ethiopian");
     setOpenDaysBefore(String(freq.reporting_phase_open_days_before ?? 5));
     setCloseDaysAfter(String(freq.reporting_phase_close_days_after ?? 5));
     setAllowGracePeriod(freq.allow_grace_period !== undefined ? Boolean(freq.allow_grace_period) : true);
@@ -186,11 +183,11 @@ export function ProductionFrequenciesView() {
       },
     },
     {
-      accessorKey: "calendar_basis",
-      header: "Calendar",
-      cell: ({ row }) => (
-        <span className="capitalize text-xs text-muted-foreground">
-          {row.original.calendar_basis === "ethiopian" ? "Ethiopian (EC)" : row.original.calendar_basis}
+      id: "scope",
+      header: "Scope",
+      cell: () => (
+        <span className="text-xs text-muted-foreground">
+          Global (All Calendars)
         </span>
       ),
     },
@@ -253,7 +250,6 @@ export function ProductionFrequenciesView() {
               setCode("");
               setIntervalDays("30");
               setDescription("");
-              setCalendarBasis("ethiopian");
               setFormError("");
               setIsModalOpen(true);
             }}
@@ -434,17 +430,10 @@ export function ProductionFrequenciesView() {
                     onChange={(e) => setIntervalDays(e.target.value)}
                   />
                 </div>
-                <div>
-                  <label className="block text-xs font-medium mb-1">Calendar Basis</label>
-                  <select
-                    value={calendarBasis}
-                    onChange={(e) => setCalendarBasis(e.target.value)}
-                    className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  >
-                    <option value="ethiopian">Ethiopian Calendar (EC — Pagume merged to Nehase)</option>
-                    <option value="gregorian">Gregorian</option>
-                    <option value="fiscal">Fiscal</option>
-                  </select>
+                <div className="flex items-end">
+                  <div className="w-full rounded-md border border-blue-200 bg-blue-50/50 dark:border-blue-900 dark:bg-blue-950/30 px-3 py-2 text-[11px] text-blue-800 dark:text-blue-200">
+                    Global rule — applies to all EC &amp; GC plans.
+                  </div>
                 </div>
               </div>
 

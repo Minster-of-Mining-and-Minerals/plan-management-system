@@ -10,6 +10,7 @@ const {
 } = require("../../utils/attachmentStorageSecurity");
 const { IssuePriority, IssueCategory } = require("../../models");
 const { assertRegionAccessible, isSuperAdminActor } = require("../../utils/structureScopeUtils");
+const { AUDIT_MODULES, safeRecordAudit } = require("../../services/auditLogService");
 
 function getActor(req) {
   return {
@@ -82,6 +83,13 @@ exports.createIssue = async (req, res, next) => {
     const regionId = resolveRegionId(req);
     const actor = getActor(req);
     const issue = await regionalIssueService.createIssue(regionId, req.body, actor, req);
+    await safeRecordAudit(req, {
+      module: AUDIT_MODULES.REGIONAL_ISSUES,
+      action: "create",
+      entityId: issue?.issue_id || issue?.id || null,
+      entityLabel: issue?.title || req.body?.title || "Regional Issue",
+      summary: `Submitted regional issue: ${issue?.title || ""}`.trim(),
+    });
     res.status(201).json({
       success: true,
       data: issue,
@@ -278,6 +286,13 @@ exports.escalateIssue = async (req, res, next) => {
       req.body,
       actor
     );
+    await safeRecordAudit(req, {
+      module: AUDIT_MODULES.REGIONAL_ISSUES,
+      action: "update",
+      entityId: issueId,
+      entityLabel: "Issue Escalation",
+      summary: `Escalated regional issue ${issueId} to Federal`,
+    });
     res.status(201).json({
       success: true,
       data: escalation,
@@ -300,6 +315,13 @@ exports.recallEscalation = async (req, res, next) => {
       req.body,
       actor
     );
+    await safeRecordAudit(req, {
+      module: AUDIT_MODULES.REGIONAL_ISSUES,
+      action: "update",
+      entityId: issueId,
+      entityLabel: "Issue Escalation",
+      summary: `Recalled escalation for regional issue ${issueId}`,
+    });
     res.json({
       success: true,
       data: escalation,

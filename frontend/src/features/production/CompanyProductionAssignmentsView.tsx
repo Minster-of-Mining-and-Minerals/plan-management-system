@@ -674,7 +674,7 @@ function CompanyProductionAssignmentsInner({
               variant="outline"
               size="sm"
               onClick={() => setLockedWindowAssignment(row.original)}
-              className="h-8 text-xs flex items-center gap-1.5"
+              className="text-xs h-8 px-2 border-amber-300 text-amber-800 dark:text-amber-400 dark:border-amber-700 hover:bg-amber-50 dark:hover:bg-amber-950 flex items-center gap-1"
               title="Manage Period Windows & Locks"
             >
               <Lock className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />

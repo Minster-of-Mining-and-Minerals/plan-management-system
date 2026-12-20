@@ -132,9 +132,10 @@ export const productionApi = baseApi.injectEndpoints({
         response.data,
       invalidatesTags: [
         { type: "ProductionFrequencies", id: "LIST" },
-        { type: "ProductionAssignments", id: "LIST" },
-        { type: "CompanyProductionDashboard" as any, id: "LIST" },
-        "PeriodAccess" as any,
+        { type: "CompanyProductionAssignments", id: "LIST" },
+        { type: "ProductionDashboard", id: "FEDERAL" },
+        { type: "ProductionDashboard", id: "COMPANY" },
+        "CompanyProductionReports",
       ],
     }),
 
@@ -151,9 +152,10 @@ export const productionApi = baseApi.injectEndpoints({
         response.data,
       invalidatesTags: [
         { type: "ProductionFrequencies", id: "LIST" },
-        { type: "ProductionAssignments", id: "LIST" },
-        { type: "CompanyProductionDashboard" as any, id: "LIST" },
-        "PeriodAccess" as any,
+        { type: "CompanyProductionAssignments", id: "LIST" },
+        { type: "ProductionDashboard", id: "FEDERAL" },
+        { type: "ProductionDashboard", id: "COMPANY" },
+        "CompanyProductionReports",
       ],
     }),
 
@@ -353,6 +355,8 @@ export const productionApi = baseApi.injectEndpoints({
         { type: "CompanyProductionAssignments", id: "LIST" },
         { type: "ProductionDashboard", id: "FEDERAL" },
         { type: "ProductionDashboard", id: "COMPANY" },
+        { type: "CompanyProductionReports", id: `HIERARCHY_${id}` },
+        "CompanyProductionReports",
       ],
     }),
 

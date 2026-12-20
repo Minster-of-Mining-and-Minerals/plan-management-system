@@ -9,6 +9,7 @@ const { loadUserAccessGraphs, clearUserAccessCache } = require("../../utils/user
 const { Op } = require("sequelize");
 const { createSession, terminateSession } = require("../../services/sessionSecurityService");
 const { hashToken } = require("../../utils/deviceDetector");
+const { recordSystemAuditLog, getClientIp, AUDIT_MODULES } = require("../../services/auditLogService");
 
 const login = async (req, res) => {
   try {
@@ -129,6 +130,18 @@ const login = async (req, res) => {
       { where: { user_id: user.user_id } }
     );
 
+    recordSystemAuditLog({
+      module: AUDIT_MODULES.USERS,
+      action: "login",
+      entityId: user.user_id,
+      entityLabel: user.full_name || user.email,
+      summary: `User signed in: ${user.full_name || user.email}`,
+      changedBy: user.user_id,
+      ipAddress: getClientIp(req),
+    }).catch((err) => {
+      console.warn("[WARN] Login audit log failed:", err.message);
+    });
+
     return res.status(200).json({
       success: true,
       message: "Login successful",
@@ -183,6 +196,19 @@ const logout = async (req, res) => {
         req,
       }).catch((err) => {
         console.warn("Session logout termination warning:", err.message);
+      });
+    }
+    if (req.user?.user_id) {
+      recordSystemAuditLog({
+        module: AUDIT_MODULES.USERS,
+        action: "logout",
+        entityId: req.user.user_id,
+        entityLabel: req.user.full_name || req.user.email,
+        summary: `User signed out: ${req.user.full_name || req.user.email}`,
+        changedBy: req.user.user_id,
+        ipAddress: getClientIp(req),
+      }).catch((err) => {
+        console.warn("[WARN] Logout audit log failed:", err.message);
       });
     }
     res.status(200).json({ success: true, message: "Logout successful" });

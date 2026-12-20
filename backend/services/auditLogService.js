@@ -64,6 +64,8 @@ function buildSummary({ module, action, entityLabel, previousValues, newValues }
   const moduleLabel = MODULE_LABELS[module] || module;
   const label = entityLabel || moduleLabel;
 
+  if (action === "login") return `Signed in (${label})`;
+  if (action === "logout") return `Signed out (${label})`;
   if (action === "create") return `Created ${label}`;
   if (action === "delete") return `Deleted ${label}`;
   if (action === "restore") return `Restored ${label} to defaults`;

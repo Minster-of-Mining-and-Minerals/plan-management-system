@@ -71,7 +71,10 @@ function applyScopeFilter(whereClause, actorUser, sectorUserIds = null, userFiel
 
   if (actorUser.is_regional) {
     whereClause.domain = "regional";
-    whereClause.region_id = actorUser.region_id;
+    const descIds = Array.isArray(actorUser.descendant_region_ids) && actorUser.descendant_region_ids.length
+      ? actorUser.descendant_region_ids
+      : [actorUser.region_id];
+    whereClause.region_id = { [Op.in]: descIds };
   } else if (actorUser.is_company) {
     whereClause.domain = "company";
     whereClause.company_id = actorUser.company_id;
@@ -88,6 +91,19 @@ function applyScopeFilter(whereClause, actorUser, sectorUserIds = null, userFiel
   return whereClause;
 }
 
+function applySuperAdminQueryScope(whereClause, actorUser, query = {}) {
+  const isSuperAdmin = (actorUser.roles || []).some(
+    (r) => String(r).toLowerCase() === "super admin"
+  );
+  if (!isSuperAdmin) return whereClause;
+
+  if (query.domain) whereClause.domain = query.domain;
+  if (query.region_id) whereClause.region_id = query.region_id;
+  if (query.company_id) whereClause.company_id = query.company_id;
+  if (query.purchasing_center_id) whereClause.purchasing_center_id = query.purchasing_center_id;
+  return whereClause;
+}
+
 /**
  * Overview metrics for Administrative Session Management
  */
@@ -95,7 +111,11 @@ const getSessionMetrics = async (req, res) => {
   try {
     const actorUser = req.user;
     const sectorUserIds = await resolveFederalSectorUserIds(actorUser);
-    const baseWhere = applyScopeFilter({}, actorUser, sectorUserIds, "user_id");
+    const baseWhere = applySuperAdminQueryScope(
+      applyScopeFilter({}, actorUser, sectorUserIds, "user_id"),
+      actorUser,
+      req.query
+    );
 
     const activeWhere = { ...baseWhere, status: "active" };
 
@@ -126,6 +146,7 @@ const getSessionMetrics = async (req, res) => {
     // 4. Restricted devices count (active)
     const deviceRestrWhere = { is_active: true };
     applyScopeFilter(deviceRestrWhere, actorUser, sectorUserIds, "user_id");
+    applySuperAdminQueryScope(deviceRestrWhere, actorUser, req.query);
     const restrictedDevicesCount = await UserDeviceRestriction.count({
       where: deviceRestrWhere,
     });
@@ -133,6 +154,7 @@ const getSessionMetrics = async (req, res) => {
     // 5. Restricted IP addresses count (active)
     const ipRestrWhere = { is_active: true };
     applyScopeFilter(ipRestrWhere, actorUser, sectorUserIds, "restricted_by");
+    applySuperAdminQueryScope(ipRestrWhere, actorUser, req.query);
     const restrictedIpsCount = await IpRestriction.count({
       where: ipRestrWhere,
     });
@@ -399,7 +421,11 @@ const getDeviceRestrictions = async (req, res) => {
     const offset = (pageNum - 1) * limitNum;
 
     const sectorUserIds = await resolveFederalSectorUserIds(actorUser);
-    const whereClause = applyScopeFilter({}, actorUser, sectorUserIds, "user_id");
+    const whereClause = applySuperAdminQueryScope(
+      applyScopeFilter({}, actorUser, sectorUserIds, "user_id"),
+      actorUser,
+      req.query
+    );
     if (is_active !== undefined) {
       whereClause.is_active = is_active === "true" || is_active === true;
     }
@@ -525,7 +551,11 @@ const getIpRestrictions = async (req, res) => {
     const offset = (pageNum - 1) * limitNum;
 
     const sectorUserIds = await resolveFederalSectorUserIds(actorUser);
-    const whereClause = applyScopeFilter({}, actorUser, sectorUserIds, "restricted_by");
+    const whereClause = applySuperAdminQueryScope(
+      applyScopeFilter({}, actorUser, sectorUserIds, "restricted_by"),
+      actorUser,
+      req.query
+    );
     if (is_active !== undefined) {
       whereClause.is_active = is_active === "true" || is_active === true;
     }
@@ -645,7 +675,11 @@ const getSessionSecurityLogs = async (req, res) => {
     const offset = (pageNum - 1) * limitNum;
 
     const sectorUserIds = await resolveFederalSectorUserIds(actorUser);
-    const whereClause = applyScopeFilter({}, actorUser, sectorUserIds, "user_id");
+    const whereClause = applySuperAdminQueryScope(
+      applyScopeFilter({}, actorUser, sectorUserIds, "user_id"),
+      actorUser,
+      req.query
+    );
 
     if (event_type) {
       whereClause.event_type = event_type;

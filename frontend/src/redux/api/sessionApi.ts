@@ -205,8 +205,17 @@ export const sessionApi = baseApi.injectEndpoints({
     // ADMINISTRATIVE ENDPOINTS
     // ==========================================
 
-    getAdminSessionMetrics: builder.query<SessionMetrics, void>({
-      query: () => "/admin/sessions/metrics",
+    getAdminSessionMetrics: builder.query<
+      SessionMetrics,
+      {
+        domain?: string;
+        region_id?: string;
+        company_id?: string;
+        purchasing_center_id?: string;
+      } | void
+    >({
+      query: (params) =>
+        params ? { url: "/admin/sessions/metrics", params } : "/admin/sessions/metrics",
       transformResponse: (res: any) => res.data,
       providesTags: ["UserSession", "DeviceRestriction", "IpRestriction"],
     }),
@@ -262,7 +271,15 @@ export const sessionApi = baseApi.injectEndpoints({
 
     getDeviceRestrictions: builder.query<
       PaginatedResponse<DeviceRestrictionItem>,
-      { page?: number; limit?: number; is_active?: boolean } | void
+      {
+        page?: number;
+        limit?: number;
+        is_active?: boolean;
+        domain?: string;
+        region_id?: string;
+        company_id?: string;
+        purchasing_center_id?: string;
+      } | void
     >({
       query: (params) =>
         params ? { url: "/admin/sessions/devices", params } : { url: "/admin/sessions/devices" },
@@ -307,7 +324,15 @@ export const sessionApi = baseApi.injectEndpoints({
 
     getIpRestrictions: builder.query<
       PaginatedResponse<IpRestrictionItem>,
-      { page?: number; limit?: number; is_active?: boolean } | void
+      {
+        page?: number;
+        limit?: number;
+        is_active?: boolean;
+        domain?: string;
+        region_id?: string;
+        company_id?: string;
+        purchasing_center_id?: string;
+      } | void
     >({
       query: (params) =>
         params ? { url: "/admin/sessions/ips", params } : { url: "/admin/sessions/ips" },
@@ -355,6 +380,10 @@ export const sessionApi = baseApi.injectEndpoints({
         user_id?: string;
         date_from?: string;
         date_to?: string;
+        domain?: string;
+        region_id?: string;
+        company_id?: string;
+        purchasing_center_id?: string;
       } | void
     >({
       query: (params) =>

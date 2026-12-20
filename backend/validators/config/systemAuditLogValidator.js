@@ -10,7 +10,7 @@ const listQuerySchema = Joi.object({
     .valid(...Object.keys(MODULE_LABELS))
     .optional(),
   action: Joi.string()
-    .valid("create", "update", "delete", "restore", "view", "download_attachment")
+    .valid("create", "update", "delete", "restore", "view", "download_attachment", "login", "logout")
     .optional(),
   portal: Joi.string()
     .valid("federal", "company", "regional", "zone", "woreda", "purchasing_center")

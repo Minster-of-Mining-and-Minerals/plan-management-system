@@ -10,6 +10,7 @@ const {
   Company,
   User,
 } = require("../../models");
+const { AUDIT_MODULES, safeRecordAudit } = require("../../services/auditLogService");
 
 async function listAllDocumentReports(req, res) {
   try {
@@ -161,6 +162,13 @@ async function createLicenseDocumentReport(req, res) {
       attachments: cleanAttachments,
       status: "submitted",
     });
+    await safeRecordAudit(req, {
+      module: AUDIT_MODULES.COMPANY_PRODUCTIONS,
+      action: "create",
+      entityId: created?.report_id || null,
+      entityLabel: created?.title || "Document Report",
+      summary: `Submitted license document report: ${created?.title || ""}`.trim(),
+    });
 
     return res.status(201).json({ success: true, data: created });
   } catch (err) {
@@ -203,6 +211,13 @@ async function updateLicenseDocumentReport(req, res) {
     if (notes !== undefined) report.notes = notes ? String(notes).trim() : null;
     report.status = "submitted";
     await report.save();
+    await safeRecordAudit(req, {
+      module: AUDIT_MODULES.COMPANY_PRODUCTIONS,
+      action: "update",
+      entityId: reportId,
+      entityLabel: report?.title || reportId,
+      summary: `Updated license document report: ${report?.title || reportId}`,
+    });
 
     return res.status(200).json({ success: true, data: report });
   } catch (err) {
@@ -226,6 +241,13 @@ async function reviewLicenseDocumentReport(req, res) {
       reviewed_by: req.user?.user_id || null,
       reviewed_at: new Date(),
       review_comment: req.body?.review_comment ? String(req.body.review_comment).trim() : null,
+    });
+    await safeRecordAudit(req, {
+      module: AUDIT_MODULES.COMPANY_PRODUCTIONS,
+      action: "update",
+      entityId: reportId,
+      entityLabel: report?.title || reportId,
+      summary: `Reviewed license document report: ${report?.title || reportId}`,
     });
     return res.status(200).json({ success: true, data: report });
   } catch (err) {

@@ -776,7 +776,7 @@ export function CompanyProductionDetailView({
     };
 
     return generateCalendarPeriods(effStart, effEnd, monthsPerPeriod, docPrefix, effectiveCal).map((sl) => {
-      const openDate = addDaysIso(sl.start, -openDaysBefore);
+      const openDate = addDaysIso(sl.end, -openDaysBefore);
       const closeDate = allowGrace ? addDaysIso(sl.end, closeDaysAfter) : sl.end;
       const activeOpening = (periodOpenings as any[]).find(
         (o) =>
