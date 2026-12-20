@@ -96,6 +96,7 @@ export function CompanyProductionAssignmentsView() {
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [editingAssignment, setEditingAssignment] = useState<CompanyProductionAssignment | null>(null);
   const [editLicenseId, setEditLicenseId] = useState("");
+  const [editItemId, setEditItemId] = useState("");
   const [editAllocationDepth, setEditAllocationDepth] = useState<string>("quarterly");
   const [editFrequencyId, setEditFrequencyId] = useState("");
   const [editDefaultUnitId, setEditDefaultUnitId] = useState("");
@@ -264,9 +265,16 @@ export function CompanyProductionAssignmentsView() {
     }
   };
 
+  const { items: editLicenseItems } = useLicenseProductionItems(
+    isEditModalOpen ? editLicenseId : undefined,
+    editItemId,
+    setEditItemId
+  );
+
   const handleOpenEditModal = (assignment: CompanyProductionAssignment) => {
     setEditingAssignment(assignment);
     setEditLicenseId(assignment.license_id || "");
+    setEditItemId(assignment.mineral_id || assignment.production_item_id || "");
     setEditAllocationDepth(assignment.target_allocation_depth || "quarterly");
     setEditFrequencyId(assignment.reporting_frequency_id || "");
     setEditDefaultUnitId(assignment.default_reporting_unit_id || "");
@@ -305,6 +313,8 @@ export function CompanyProductionAssignmentsView() {
         id: editingAssignment.assignment_id,
         data: {
           license_id: editLicenseId || null,
+          production_item_id: editItemId || undefined,
+          mineral_id: editItemId || undefined,
           reporting_frequency_id: editFrequencyId,
           target_allocation_depth: editAllocationDepth as any,
           default_reporting_unit_id: editDefaultUnitId || null,
@@ -1185,24 +1195,13 @@ export function CompanyProductionAssignmentsView() {
             )}
 
             <form onSubmit={handleUpdateAssignment} className="space-y-4 text-sm">
-              <div className="grid grid-cols-2 gap-3 bg-muted/30 p-3 rounded-lg border">
-                <div>
-                  <span className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider block">Company</span>
-                  <span className="text-xs font-semibold text-foreground flex items-center gap-1 mt-0.5">
-                    <Building2 className="h-3.5 w-3.5 text-teal-600 shrink-0" />
-                    {editingAssignment.company?.name}
-                  </span>
-                  <span className="text-[10px] font-mono text-muted-foreground">{editingAssignment.company?.code}</span>
-                </div>
-                <div>
-                  <span className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider block">Production Item</span>
-                  <span className="text-xs font-semibold text-foreground mt-0.5 block">
-                    {editingAssignment.productionItem?.name}
-                  </span>
-                  <span className="text-[10px] text-muted-foreground">
-                    Base: {editingAssignment.productionItem?.baseUnit?.name || "Standard"}
-                  </span>
-                </div>
+              <div className="bg-muted/30 p-3 rounded-lg border">
+                <span className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider block">Company</span>
+                <span className="text-xs font-semibold text-foreground flex items-center gap-1 mt-0.5">
+                  <Building2 className="h-3.5 w-3.5 text-teal-600 shrink-0" />
+                  {editingAssignment.company?.name}
+                </span>
+                <span className="text-[10px] font-mono text-muted-foreground">{editingAssignment.company?.code}</span>
               </div>
 
               <div>
@@ -1215,6 +1214,38 @@ export function CompanyProductionAssignmentsView() {
                   {editCompanyLicenses.map((lic) => (
                     <option key={lic.license_id} value={lic.license_id}>
                       {lic.license_number} — {lic.licenseType?.name || "License"} ({lic.mineral_type || "Concession"})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold mb-1">Assigned Product (Mineral / Item) *</label>
+                <select
+                  value={editItemId}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    setEditItemId(nextId);
+                    const matched = editLicenseItems.find((i) => i.production_item_id === nextId);
+                    if (matched) {
+                      setEditDefaultUnitId(matched.default_reporting_unit_id || matched.base_unit_id || "");
+                    }
+                  }}
+                  className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+                >
+                  {editingAssignment.productionItem &&
+                    !editLicenseItems.some(
+                      (i) =>
+                        i.production_item_id ===
+                        (editingAssignment.mineral_id || editingAssignment.production_item_id)
+                    ) && (
+                      <option value={editingAssignment.mineral_id || editingAssignment.production_item_id || ""}>
+                        {editingAssignment.productionItem.name} ({editingAssignment.productionItem.code})
+                      </option>
+                    )}
+                  {editLicenseItems.map((i) => (
+                    <option key={i.production_item_id} value={i.production_item_id}>
+                      {i.name} ({i.code}) — Base: {i.baseUnit?.symbol || i.baseUnit?.name || "Unit"}
                     </option>
                   ))}
                 </select>
@@ -1267,7 +1298,11 @@ export function CompanyProductionAssignmentsView() {
                           className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
                         >
                           <option value="">Standard (Base Unit)</option>
-                          {(editingAssignment.productionItem?.supportedUnits || []).map((u: any) => (
+                          {(
+                            editLicenseItems.find((i) => i.production_item_id === editItemId)?.supportedUnits ||
+                            editingAssignment.productionItem?.supportedUnits ||
+                            []
+                          ).map((u: any) => (
                             <option key={u.unit_id} value={u.unit_id}>
                               {u.measurementUnit?.name || u.unit?.name || "Unit"} ({u.measurementUnit?.symbol || u.unit?.symbol || ""})
                             </option>

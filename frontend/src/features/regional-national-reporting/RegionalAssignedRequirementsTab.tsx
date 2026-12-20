@@ -916,7 +916,7 @@ export function RegionalAssignedRequirementsTab({
                   ...columns,
                 ]}
                 data={tabularAssignments}
-                defaultPageSize={25}
+                defaultPageSize={10}
                 resetKey={`tabular-${searchQuery}-${categoryFilter}-${frequencyFilter}-${mandatoryFilter}-${progressFilter}`}
               />
             </div>

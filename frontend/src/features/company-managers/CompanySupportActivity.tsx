@@ -32,7 +32,7 @@ export function CompanySupportActivity({
   title?: string;
 }) {
   const [pageIndex, setPageIndex] = useState(0);
-  const [pageSize, setPageSize] = useState(15);
+  const [pageSize, setPageSize] = useState(10);
 
   const { data, isFetching, error } = useGetCompanySupportActivityQuery(
     { company_id: companyId, page: pageIndex + 1, limit: pageSize },

@@ -205,6 +205,7 @@ export interface CompanyProductionAssignment {
   assignment_id: string;
   company_id: string;
   license_id?: string | null;
+  mineral_id?: string | null;
   production_item_id: string;
   reporting_frequency_id: string;
   target_allocation_depth: "annual" | "semi_annual" | "quarterly" | "monthly" | "daily";
@@ -268,6 +269,7 @@ export interface CompanyProductionReport {
   company_id: string;
   assignment_id: string;
   license_id?: string | null;
+  mineral_id?: string | null;
   production_item_id: string;
   company_structure_id?: string | null;
   approved_target_version?: number | null;

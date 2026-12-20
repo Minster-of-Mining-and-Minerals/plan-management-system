@@ -99,18 +99,18 @@ export const PRIVATE_CATEGORIZED_NAVIGATION: NavCategory[] = [
             anyPermissions: ["ASM:READ", "ASM:MANAGE"],
           },
           {
-            title: "Unit Configuration",
-            url: "/admin/gold-operations/units",
-            icon: Scale,
-            anyPermissions: ["GOLD_UNITS:READ", "GOLD_UNITS:MANAGE", "UNIT_CATEGORIES:READ", "UNIT_CATEGORIES:MANAGE"],
-          },
-          {
             title: "Parameters & Standards",
             url: "/admin/gold-operations/parameters",
             icon: Sliders,
             anyPermissions: ["GOLD_OVERSIGHT:READ", "GOLD_OVERSIGHT:MANAGE"],
           },
         ],
+      },
+      {
+        title: "Unit Configuration",
+        url: "/admin/gold-operations/units",
+        icon: Scale,
+        anyPermissions: ["GOLD_UNITS:READ", "GOLD_UNITS:MANAGE", "UNIT_CATEGORIES:READ", "UNIT_CATEGORIES:MANAGE"],
       },
       {
         title: "Production",

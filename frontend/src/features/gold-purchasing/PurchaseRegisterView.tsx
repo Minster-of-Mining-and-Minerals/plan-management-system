@@ -60,7 +60,7 @@ export function PurchaseRegisterView({
   const [sellerType, setSellerType] = useState<string>("all");
   const [status, setStatus] = useState<string>("all");
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(15);
+  const [limit, setLimit] = useState(10);
   const [deleteTarget, setDeleteTarget] = useState<GoldPurchase | null>(null);
 
   const { data: purchasingCenters = [] } = useGetPurchasingCentersQuery(

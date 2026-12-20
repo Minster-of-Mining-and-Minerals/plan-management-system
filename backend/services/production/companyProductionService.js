@@ -429,6 +429,46 @@ async function updateAssignment(assignmentId, data) {
     throw err;
   }
 
+  // Allow updating assigned product (mineral_id / production_item_id)
+  const requestedItemId = data.mineral_id || data.production_item_id;
+  if (
+    requestedItemId &&
+    requestedItemId !== assignment.mineral_id &&
+    requestedItemId !== assignment.production_item_id
+  ) {
+    let resolvedMineral = await Mineral.findByPk(requestedItemId);
+    if (!resolvedMineral) {
+      resolvedMineral = await Mineral.findOne({
+        where: { legacy_production_item_id: requestedItemId },
+      });
+    }
+    if (resolvedMineral) {
+      assignment.mineral_id = resolvedMineral.mineral_id;
+      assignment.production_item_id = resolvedMineral.legacy_production_item_id || null;
+      if (!data.default_reporting_unit_id) {
+        assignment.default_reporting_unit_id =
+          resolvedMineral.default_reporting_unit_id ||
+          resolvedMineral.base_unit_id ||
+          assignment.default_reporting_unit_id;
+      }
+    } else {
+      const legacyItem = await ProductionItem.findByPk(requestedItemId);
+      if (!legacyItem) {
+        const err = new Error("The selected mineral / production item was not found.");
+        err.status = 404;
+        throw err;
+      }
+      assignment.production_item_id = legacyItem.production_item_id;
+      assignment.mineral_id = null;
+      if (!data.default_reporting_unit_id) {
+        assignment.default_reporting_unit_id =
+          legacyItem.default_reporting_unit_id ||
+          legacyItem.base_unit_id ||
+          assignment.default_reporting_unit_id;
+      }
+    }
+  }
+
   // Validate effective dates if modified
   const effFrom = data.effective_from || assignment.effective_from;
   const effTo = data.effective_to !== undefined ? data.effective_to : assignment.effective_to;
@@ -441,17 +481,27 @@ async function updateAssignment(assignmentId, data) {
   // Validate unit if modified
   if (data.default_reporting_unit_id) {
     if (data.default_reporting_unit_id !== assignment.default_reporting_unit_id) {
-      const item = await ProductionItem.findByPk(assignment.production_item_id);
-      const validUnit = await ProductionItemUnit.findOne({
-        where: {
-          production_item_id: assignment.production_item_id,
-          unit_id: data.default_reporting_unit_id,
-        },
-      });
+      const item = assignment.production_item_id
+        ? await ProductionItem.findByPk(assignment.production_item_id)
+        : null;
+      const mineral = assignment.mineral_id
+        ? await Mineral.findByPk(assignment.mineral_id)
+        : null;
+      const validUnit = assignment.production_item_id
+        ? await ProductionItemUnit.findOne({
+            where: {
+              production_item_id: assignment.production_item_id,
+              unit_id: data.default_reporting_unit_id,
+            },
+          })
+        : null;
       const isDirectItemUnit =
-        item &&
-        (item.base_unit_id === data.default_reporting_unit_id ||
-          item.default_reporting_unit_id === data.default_reporting_unit_id);
+        (item &&
+          (item.base_unit_id === data.default_reporting_unit_id ||
+            item.default_reporting_unit_id === data.default_reporting_unit_id)) ||
+        (mineral &&
+          (mineral.base_unit_id === data.default_reporting_unit_id ||
+            mineral.default_reporting_unit_id === data.default_reporting_unit_id));
       const measurementUnitExists = await GoldMeasurementUnit.findByPk(
         data.default_reporting_unit_id
       );
@@ -463,7 +513,7 @@ async function updateAssignment(assignmentId, data) {
       }
 
       // Auto-create/link in ProductionItemUnit if missing
-      if (!validUnit && (isDirectItemUnit || measurementUnitExists)) {
+      if (assignment.production_item_id && !validUnit && (isDirectItemUnit || measurementUnitExists)) {
         await ProductionItemUnit.findOrCreate({
           where: {
             production_item_id: assignment.production_item_id,
@@ -482,7 +532,7 @@ async function updateAssignment(assignmentId, data) {
   }
 
   // Ensure current assigned unit has a ProductionItemUnit record
-  if (assignment.default_reporting_unit_id) {
+  if (assignment.production_item_id && assignment.default_reporting_unit_id) {
     await ProductionItemUnit.findOrCreate({
       where: {
         production_item_id: assignment.production_item_id,

@@ -48,7 +48,7 @@ export function AsmRegistryView({
   const searchQuery = searchParams.get("search") || "";
 
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(15);
+  const [limit, setLimit] = useState(10);
   const [statusFilter, setStatusFilter] = useState("");
 
   // New ASM Registration Modal

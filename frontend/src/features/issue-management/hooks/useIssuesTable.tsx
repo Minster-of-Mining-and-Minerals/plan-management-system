@@ -38,7 +38,7 @@ export function useIssuesTable({ listScope }: UseIssuesTableOptions) {
   const [assignedToFilter, setAssignedToFilter] = useState("");
   const [dateRange, setDateRange] = useState<{ from?: string; to?: string }>({});
   const [pageIndex, setPageIndex] = useState(0);
-  const [pageSize, setPageSize] = useState(20);
+  const [pageSize, setPageSize] = useState(10);
 
   const search = searchParams.get("search") || "";
   const statusFromUrl = searchParams.get("status") || "";

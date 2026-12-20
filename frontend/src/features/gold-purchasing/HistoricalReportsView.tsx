@@ -34,7 +34,7 @@ export function HistoricalReportsView({
 
   const [status, setStatus] = useState("all");
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(15);
+  const [limit, setLimit] = useState(10);
 
   const { data, isLoading, isError, refetch } = useGetGoldHistoricalReportsQuery({
     purchasing_center_id: isFederalOversight ? undefined : activeCenterId,
