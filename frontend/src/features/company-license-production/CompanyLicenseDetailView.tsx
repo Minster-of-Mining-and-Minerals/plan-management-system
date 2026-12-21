@@ -26,9 +26,13 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from "@/components/ui/card";
 import { useGetLicenseByIdQuery } from "@/redux/api/licenseApi";
-import { useGetAssignmentsQuery } from "@/redux/api/productionApi";
+import { useGetAssignmentsQuery, useGetPeriodOpeningsQuery } from "@/redux/api/productionApi";
 import Loading01 from "@/features/template/component/Loading/Loading01";
-import { LicenseDocumentReportingPanel } from "./LicenseDocumentReportingPanel";
+import {
+  LicenseDocumentReportingPanel,
+  buildDocumentPeriodOptions,
+  resolveAssignmentCalendarSystem,
+} from "./LicenseDocumentReportingPanel";
 
 const LeafletMap = dynamic(() => import("@/components/gis/LeafletMap"), {
   ssr: false,
@@ -67,6 +71,20 @@ export function CompanyLicenseDetailView({
   const attachedProductions = useMemo(() => {
     return allAssignments.filter((a) => a.license_id === licenseId);
   }, [allAssignments, licenseId]);
+
+  const primaryAssignment = attachedProductions[0] || null;
+  const isDocMode = license?.licenseType?.reporting_mode === "document_only";
+  const { data: periodOpenings = [] } = useGetPeriodOpeningsQuery(
+    primaryAssignment?.assignment_id || "",
+    { skip: !primaryAssignment?.assignment_id || !isDocMode }
+  );
+
+  const docPeriodOptions = useMemo(() => {
+    if (!isDocMode || !primaryAssignment) return [];
+    return buildDocumentPeriodOptions(primaryAssignment, periodOpenings);
+  }, [isDocMode, primaryAssignment, periodOpenings]);
+
+  const docCalendarSystem = resolveAssignmentCalendarSystem(primaryAssignment);
 
   if (isLicenseLoading || isAssignmentsLoading) {
     return <Loading01 />;
@@ -342,6 +360,12 @@ export function CompanyLicenseDetailView({
           licenseNumber={license.license_number}
           licenseTypeName={license.licenseType?.name}
           isCurrentlyValid={!!isCurrentlyValid}
+          assignmentId={primaryAssignment?.assignment_id}
+          productionItemName={
+            (primaryAssignment as any)?.mineral?.name || primaryAssignment?.productionItem?.name
+          }
+          periodOptions={docPeriodOptions}
+          calendarSystem={docCalendarSystem}
         />
       )}
 

@@ -47,7 +47,12 @@ import {
   useUpdateLicenseDocumentReportMutation,
 } from "@/redux/api/licenseApi";
 import type { LicenseDocumentReport } from "@/redux/types/license";
-import { formatDateByCalendar, formatDateRangeByCalendar } from "@/utils/calendarUtils";
+import {
+  formatDateByCalendar,
+  formatDateRangeByCalendar,
+  generateCalendarPeriods,
+  type CalendarSystem,
+} from "@/utils/calendarUtils";
 import { toast } from "sonner";
 
 export interface DocumentPeriodOption {
@@ -64,6 +69,114 @@ export interface DocumentPeriodOption {
   openUntilDaysLeft?: number;
   openingReason?: string;
   openUntil?: string;
+}
+
+export function resolveAssignmentCalendarSystem(assignment: any): CalendarSystem {
+  const overrideCal = String(assignment?.calendar_system_override || "").trim().toUpperCase();
+  if (overrideCal === "GC" || overrideCal === "EC") return overrideCal;
+  const planCal = String(assignment?.plan?.calendar_system || "").trim().toUpperCase();
+  if (planCal === "GC" || planCal === "EC") return planCal;
+  const freqBasis = String(assignment?.reportingFrequency?.calendar_basis || "").trim().toLowerCase();
+  return freqBasis === "gregorian" ? "GC" : "EC";
+}
+
+export function buildDocumentPeriodOptions(
+  assignment: any,
+  periodOpenings: any[] = [],
+  targetDepth?: string
+): DocumentPeriodOption[] {
+  if (!assignment) return [];
+  const effStart =
+    assignment.effective_from ||
+    assignment?.plan?.start_date ||
+    `${new Date().getFullYear()}-01-01`;
+  let effEnd = assignment.effective_to || assignment?.plan?.end_date;
+  if (!effEnd) {
+    const [sY, sM, sD] = String(effStart).split("-").map(Number);
+    const nextYear = new Date(Date.UTC(sY + 1, sM - 1, sD - 1));
+    effEnd = nextYear.toISOString().split("T")[0];
+  }
+
+  const freqCode = String(assignment.reportingFrequency?.code || "").toLowerCase();
+  const depthStr = String(targetDepth || assignment.target_allocation_depth || "").toLowerCase();
+  const freqMode =
+    freqCode === "monthly" || depthStr === "monthly"
+      ? "monthly"
+      : freqCode === "semi_annual" || freqCode === "half_year" || depthStr === "semi_annual" || depthStr === "half_year"
+      ? "semi_annual"
+      : freqCode === "annual" || freqCode === "yearly" || depthStr === "annual"
+      ? "annual"
+      : "quarterly";
+
+  const effectiveCal = resolveAssignmentCalendarSystem(assignment);
+
+  const isCustom = Boolean(assignment.is_custom_reporting_window);
+  const freq = assignment.reportingFrequency as any;
+  const openDaysBefore = isCustom
+    ? Number(assignment.reporting_phase_open_days_before ?? 0)
+    : Number(freq?.reporting_phase_open_days_before ?? 0);
+  const closeDaysAfter = isCustom
+    ? Number(assignment.reporting_phase_close_days_after ?? 0)
+    : Number(freq?.reporting_phase_close_days_after ?? 0);
+  const allowGrace = isCustom
+    ? assignment.allow_grace_period !== false
+    : freq?.allow_grace_period !== false;
+
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const addDaysIso = (dateStr: string, delta: number) => {
+    const d = new Date(`${dateStr}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + delta);
+    return d.toISOString().slice(0, 10);
+  };
+  const diffDaysIso = (a: string, b: string) =>
+    Math.round((new Date(`${a}T00:00:00Z`).getTime() - new Date(`${b}T00:00:00Z`).getTime()) / 86400000);
+
+  return generateCalendarPeriods(effStart, effEnd, freqMode, effectiveCal).map((sl) => {
+    const openDate = addDaysIso(sl.end_date, -openDaysBefore);
+    const closeDate = allowGrace ? addDaysIso(sl.end_date, closeDaysAfter) : sl.end_date;
+    const activeOpening = (periodOpenings || []).find(
+      (o) =>
+        o?.is_active &&
+        !o?.revoked_at &&
+        (!o.open_until || String(o.open_until).slice(0, 10) >= todayStr) &&
+        (o.period_start_date === sl.start_date || (o.period_label && o.period_label === sl.period_label))
+    );
+
+    let status: DocumentPeriodOption["status"] = "OPEN";
+    let isAccessible = true;
+    if (activeOpening) {
+      status = "OPEN_ON_DEMAND";
+      isAccessible = true;
+    } else if (todayStr < openDate) {
+      status = "LOCKED_FUTURE";
+      isAccessible = false;
+    } else if (todayStr > closeDate) {
+      status = "LOCKED_PAST";
+      isAccessible = false;
+    } else if (todayStr > sl.end_date) {
+      status = "GRACE_PERIOD";
+      isAccessible = true;
+    }
+
+    const openUntilStr = activeOpening?.open_until ? String(activeOpening.open_until).slice(0, 10) : undefined;
+
+    return {
+      label: sl.period_label,
+      start: sl.start_date,
+      end: sl.end_date,
+      status,
+      isAccessible,
+      openDate,
+      closeDate,
+      daysUntilOpen: status === "LOCKED_FUTURE" ? Math.max(0, diffDaysIso(openDate, todayStr)) : undefined,
+      daysRemaining: status === "OPEN" ? Math.max(0, diffDaysIso(sl.end_date, todayStr)) : undefined,
+      graceDaysLeft: status === "GRACE_PERIOD" ? Math.max(0, diffDaysIso(closeDate, todayStr)) : undefined,
+      openUntilDaysLeft:
+        status === "OPEN_ON_DEMAND" && openUntilStr ? Math.max(0, diffDaysIso(openUntilStr, todayStr)) : undefined,
+      openingReason: activeOpening?.reason || undefined,
+      openUntil: openUntilStr,
+    };
+  });
 }
 
 interface LicenseDocumentReportingPanelProps {
