@@ -85,6 +85,12 @@ module.exports = (sequelize, DataTypes) => {
         as: "nationalPublishedRecords",
         onDelete: "CASCADE",
       });
+
+      Region.hasMany(models.PurchasingCenter, {
+        foreignKey: "region_id",
+        as: "purchasingCenters",
+        onDelete: "SET NULL",
+      });
     }
   }
 

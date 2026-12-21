@@ -21,7 +21,25 @@ import {
   Percent,
   Activity,
   Layers,
+  MapPin,
+  BarChart3,
+  PieChart as PieChartIcon,
 } from "lucide-react";
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  AreaChart,
+  Area,
+  PieChart,
+  Pie,
+  Cell,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Legend,
+} from "recharts";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -37,6 +55,7 @@ import {
   useGetGoldUnitsQuery,
 } from "@/redux/api/goldApi";
 import { useGetPurchasingCentersQuery } from "@/redux/api/purchasingCenterApi";
+import { useGetRegionsQuery } from "@/redux/api/regionApi";
 import Loading01 from "@/features/template/component/Loading/Loading01";
 import { KpiCard } from "@/features/plan-management/dashboard/components/KpiCard";
 import { AnalyticsPanel } from "@/features/plan-management/dashboard/components/AnalyticsPanel";
@@ -75,18 +94,30 @@ const RANGE_PRESETS: { key: string; label: string; range: () => [string, string]
 export function FederalOversightView() {
   const [dateFrom, setDateFrom] = useState(() => addisDate());
   const [dateTo, setDateTo] = useState(() => addisDate());
+  const [selectedRegionId, setSelectedRegionId] = useState<string>("all");
   const [selectedCenterId, setSelectedCenterId] = useState<string>("all");
   const [selectedUnitCode, setSelectedUnitCode] = useState<string>("GRAM");
   const [activeMetric, setActiveMetric] = useState<"volume" | "purchases" | "avg_ticket">("volume");
   const [sourcingMode, setSourcingMode] = useState<"period" | "all_time">("period");
   const [overviewDisplayMode, setOverviewDisplayMode] = useState<"period" | "cumulative">("period");
 
+  const { data: allRegions = [] } = useGetRegionsQuery();
+  const topRegions = useMemo(() => {
+    const filtered = allRegions.filter((r: any) => !r.unit_level || r.unit_level === "region");
+    return filtered.length > 0 ? filtered : allRegions;
+  }, [allRegions]);
   const { data: allCenters = [] } = useGetPurchasingCentersQuery();
+  const filteredCenterOptions = useMemo(() => {
+    if (selectedRegionId === "all") return allCenters;
+    if (selectedRegionId === "unassigned") return allCenters.filter((c) => !c.region_id);
+    return allCenters.filter((c) => c.region_id === selectedRegionId);
+  }, [allCenters, selectedRegionId]);
   const { data: dbUnits = [] } = useGetGoldUnitsQuery();
 
   const { data, isLoading, isFetching, refetch } = useGetFederalGoldOversightQuery({
     date_from: dateFrom || undefined,
     date_to: dateTo || dateFrom || undefined,
+    region_id: selectedRegionId !== "all" ? selectedRegionId : undefined,
     purchasing_center_id: selectedCenterId !== "all" ? selectedCenterId : undefined,
   });
 
@@ -203,6 +234,31 @@ export function FederalOversightView() {
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap">
+          {/* Region Filter Selector */}
+          <div className="flex items-center gap-1.5 bg-card border border-border rounded-xl px-2.5 py-1 shadow-xs">
+            <MapPin className="h-4 w-4 text-emerald-500 shrink-0" />
+            <Select
+              value={selectedRegionId}
+              onValueChange={(val) => {
+                setSelectedRegionId(val);
+                setSelectedCenterId("all");
+              }}
+            >
+              <SelectTrigger className="h-8 border-none p-0 text-xs shadow-none focus:ring-0 focus-visible:ring-0 w-[160px] sm:w-[180px]">
+                <SelectValue placeholder="All Regions" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Regions</SelectItem>
+                <SelectItem value="unassigned">Unassigned Region</SelectItem>
+                {topRegions.map((reg: any) => (
+                  <SelectItem key={reg.region_id} value={reg.region_id}>
+                    {reg.name} {reg.code ? `(${reg.code})` : ""}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
           {/* Global Center Selector Filter */}
           <div className="flex items-center gap-1.5 bg-card border border-border rounded-xl px-2.5 py-1 shadow-xs">
             <Store className="h-4 w-4 text-amber-500 shrink-0" />
@@ -212,7 +268,7 @@ export function FederalOversightView() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Purchasing Centers</SelectItem>
-                {allCenters.map((c) => (
+                {filteredCenterOptions.map((c) => (
                   <SelectItem key={c.purchasing_center_id} value={c.purchasing_center_id}>
                     {c.name} ({c.code})
                   </SelectItem>
@@ -460,6 +516,231 @@ export function FederalOversightView() {
           </div>
         )}
       </div>
+
+      {/* ----------------- VISUAL ANALYTICS: BAR GRAPHS, REGIONAL & TREND CHARTS ----------------- */}
+      {(() => {
+        const isCum = overviewDisplayMode === "cumulative";
+        const activeUnit =
+          configuredUnits.find((u) => u.code.toUpperCase() === selectedUnitCode) ||
+          configuredUnits[0];
+        const factor = activeUnit?.conversion_factor || 1;
+        const unitLabel = activeUnit?.symbol || "g";
+
+        const regionChartData = (data?.region_breakdown || []).map((r) => {
+          const rawVol = isCum ? r.total_quantity_canonical : r.today_quantity_canonical;
+          const vol = Number((rawVol / factor).toFixed(3));
+          const amt = isCum ? r.total_amount : r.today_amount;
+          const count = isCum ? r.total_purchases : r.today_purchases;
+          return {
+            name: r.region_name,
+            volume: vol,
+            amountM: Number((amt / 1_000_000).toFixed(3)),
+            purchases: count,
+            centers: r.centers_count,
+          };
+        });
+
+        const centerChartData = (data?.centers || [])
+          .map((c) => {
+            const rawVol = isCum ? c.total_quantity_canonical : c.today_quantity_canonical;
+            return {
+              name: c.code || c.name,
+              fullName: c.name,
+              region: c.region_name || "Unassigned",
+              volume: Number((rawVol / factor).toFixed(3)),
+              purchases: isCum ? c.total_purchases : c.today_purchases,
+            };
+          })
+          .sort((a, b) => b.volume - a.volume)
+          .slice(0, 12);
+
+        const trendChartData = (data?.daily_trend || []).map((d) => ({
+          date: d.date.slice(5),
+          company: Number((d.company_quantity / factor).toFixed(3)),
+          asm: Number((d.asm_quantity / factor).toFixed(3)),
+          total: Number((d.canonical_quantity / factor).toFixed(3)),
+          purchases: d.purchases_count,
+        }));
+
+        const PIE_COLORS = [
+          "#f59e0b",
+          "#10b981",
+          "#3b82f6",
+          "#8b5cf6",
+          "#ef4444",
+          "#06b6d4",
+          "#ec4899",
+          "#84cc16",
+        ];
+
+        const nonZeroRegionPie = regionChartData.filter((r) => r.volume > 0);
+
+        return (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* Chart 1: Regional Gold Volume Bar Graph */}
+            <AnalyticsPanel
+              title={`Gold Volume by Region (${unitLabel})`}
+              description={`${isCum ? "Cumulative all-time" : "Selected period"} volume across regions`}
+            >
+              {regionChartData.length === 0 ? (
+                <div className="h-[260px] flex items-center justify-center text-xs text-muted-foreground">
+                  No regional gold data available.
+                </div>
+              ) : (
+                <div className="h-[260px] w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={regionChartData} margin={{ top: 10, right: 16, left: 0, bottom: 10 }}>
+                      <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+                      <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+                      <YAxis tick={{ fontSize: 11 }} />
+                      <Tooltip
+                        formatter={(val: any, name: string) =>
+                          name === "volume"
+                            ? [`${Number(val).toLocaleString()} ${unitLabel}`, `Volume (${unitLabel})`]
+                            : [val, name]
+                        }
+                      />
+                      <Legend />
+                      <Bar
+                        dataKey="volume"
+                        name={`Volume (${unitLabel})`}
+                        fill="#f59e0b"
+                        radius={[6, 6, 0, 0]}
+                      />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+            </AnalyticsPanel>
+
+            {/* Chart 2: Regional Share Donut Chart */}
+            <AnalyticsPanel
+              title="Regional Gold Share"
+              description={`Share of total ${isCum ? "cumulative" : "period"} volume by region`}
+            >
+              {nonZeroRegionPie.length === 0 ? (
+                <div className="h-[260px] flex items-center justify-center text-xs text-muted-foreground">
+                  No regional volume recorded for the selected scope.
+                </div>
+              ) : (
+                <div className="h-[260px] w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={nonZeroRegionPie}
+                        dataKey="volume"
+                        nameKey="name"
+                        cx="50%"
+                        cy="50%"
+                        innerRadius={55}
+                        outerRadius={90}
+                        paddingAngle={3}
+                      >
+                        {nonZeroRegionPie.map((_, idx) => (
+                          <Cell key={idx} fill={PIE_COLORS[idx % PIE_COLORS.length]} />
+                        ))}
+                      </Pie>
+                      <Tooltip
+                        formatter={(val: any) => [`${Number(val).toLocaleString()} ${unitLabel}`, "Volume"]}
+                      />
+                      <Legend wrapperStyle={{ fontSize: "11px" }} />
+                    </PieChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+            </AnalyticsPanel>
+
+            {/* Chart 3: Purchasing Center Performance Bar Chart */}
+            <AnalyticsPanel
+              title={`Purchasing Center Comparison (${unitLabel})`}
+              description="Top purchasing centers ranked by acquired gold volume"
+            >
+              {centerChartData.length === 0 ? (
+                <div className="h-[260px] flex items-center justify-center text-xs text-muted-foreground">
+                  No purchasing center activity for this filter.
+                </div>
+              ) : (
+                <div className="h-[260px] w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={centerChartData} margin={{ top: 10, right: 16, left: 0, bottom: 10 }}>
+                      <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+                      <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+                      <YAxis tick={{ fontSize: 11 }} />
+                      <Tooltip
+                        formatter={(val: any, name: string) =>
+                          name === "volume"
+                            ? [`${Number(val).toLocaleString()} ${unitLabel}`, `Volume (${unitLabel})`]
+                            : [val, "Transactions"]
+                        }
+                      />
+                      <Legend />
+                      <Bar
+                        dataKey="volume"
+                        name={`Volume (${unitLabel})`}
+                        fill="#10b981"
+                        radius={[6, 6, 0, 0]}
+                      />
+                      <Bar
+                        dataKey="purchases"
+                        name="Purchases"
+                        fill="#3b82f6"
+                        radius={[6, 6, 0, 0]}
+                      />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+            </AnalyticsPanel>
+
+            {/* Chart 4: Daily Sourcing Trend (Company vs ASM) */}
+            <AnalyticsPanel
+              title={`Daily Gold Sourcing Trend (${unitLabel})`}
+              description="Company vs ASM volume across the selected date range"
+            >
+              {trendChartData.length === 0 ? (
+                <div className="h-[260px] flex items-center justify-center text-xs text-muted-foreground">
+                  No daily trend data in this range.
+                </div>
+              ) : (
+                <div className="h-[260px] w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={trendChartData} margin={{ top: 10, right: 16, left: 0, bottom: 10 }}>
+                      <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+                      <XAxis dataKey="date" tick={{ fontSize: 11 }} />
+                      <YAxis tick={{ fontSize: 11 }} />
+                      <Tooltip
+                        formatter={(val: any, name: string) => [
+                          `${Number(val).toLocaleString()} ${unitLabel}`,
+                          name,
+                        ]}
+                      />
+                      <Legend />
+                      <Area
+                        type="monotone"
+                        dataKey="company"
+                        name={`Company (${unitLabel})`}
+                        stackId="1"
+                        stroke="#3b82f6"
+                        fill="#3b82f6"
+                        fillOpacity={0.35}
+                      />
+                      <Area
+                        type="monotone"
+                        dataKey="asm"
+                        name={`ASM (${unitLabel})`}
+                        stackId="1"
+                        stroke="#f59e0b"
+                        fill="#f59e0b"
+                        fillOpacity={0.35}
+                      />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+            </AnalyticsPanel>
+          </div>
+        );
+      })()}
 
       {/* ----------------- QUICK NAVIGATION & OVERSIGHT REGISTERS ----------------- */}
       <AnalyticsPanel

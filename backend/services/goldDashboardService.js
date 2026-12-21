@@ -6,6 +6,7 @@ const {
   GoldPurchase,
   GoldDailyReport,
   PurchasingCenter,
+  Region,
   GoldMeasurementUnit,
   GoldPriceConfiguration,
   Company,
@@ -425,24 +426,43 @@ async function getFederalOversightDashboard(query = {}) {
     Boolean(businessDate) && businessDate >= rangeFrom && businessDate <= rangeTo;
   const today = rangeFrom;
 
-  // 1. Purchasing centers count (optionally scoped to a single purchasing center)
+  // 1. Purchasing centers count (optionally scoped to region or a single purchasing center)
   const centerCountWhere = {};
+  if (query.region_id && query.region_id !== "all") {
+    centerCountWhere.region_id = query.region_id === "unassigned" ? null : query.region_id;
+  }
   if (query.purchasing_center_id && query.purchasing_center_id !== "all") {
     centerCountWhere.purchasing_center_id = query.purchasing_center_id;
   }
-  const [totalCenters, activeCenters, allUnits] = await Promise.all([
-    PurchasingCenter.count({ where: centerCountWhere }),
-    PurchasingCenter.count({ where: { ...centerCountWhere, is_active: true } }),
+  const [centers, allUnits] = await Promise.all([
+    PurchasingCenter.findAll({
+      where: centerCountWhere,
+      attributes: ["purchasing_center_id", "name", "code", "description", "region_id", "is_active"],
+      include: [
+        {
+          model: Region,
+          as: "region",
+          attributes: ["region_id", "name", "code"],
+          required: false,
+        },
+      ],
+      order: [["name", "ASC"]],
+    }),
     GoldMeasurementUnit.findAll({
       where: { is_active: true },
       order: [["is_canonical_base", "DESC"], ["name", "ASC"]],
     }),
   ]);
+  const totalCenters = centers.length;
+  const activeCenters = centers.filter((c) => c.is_active).length;
+  const scopedCenterIds = centers.map((c) => c.purchasing_center_id);
 
-  // 2. All-time completed purchases aggregates (optionally scoped to a single purchasing center)
+  // 2. All-time completed purchases aggregates (scoped by region/center)
   const purchaseWhere = { status: "completed" };
   if (query.purchasing_center_id && query.purchasing_center_id !== "all") {
     purchaseWhere.purchasing_center_id = query.purchasing_center_id;
+  } else if (query.region_id && query.region_id !== "all") {
+    purchaseWhere.purchasing_center_id = { [Op.in]: scopedCenterIds };
   }
 
   const allPurchases = await GoldPurchase.findAll({
@@ -485,9 +505,20 @@ async function getFederalOversightDashboard(query = {}) {
   let todayAsmQuantity = 0;
   let todayAsmAmount = 0;
 
-  // Center-level aggregates map
+  // Center-level aggregates map & daily trend map
   const centerAggMap = new Map();
   const unitBreakdownMap = new Map();
+  const dailyTrendMap = new Map();
+  for (const d of rangeDates) {
+    dailyTrendMap.set(d, {
+      date: d,
+      purchases_count: 0,
+      canonical_quantity: 0,
+      amount: 0,
+      company_quantity: 0,
+      asm_quantity: 0,
+    });
+  }
 
   for (const p of allPurchases) {
     const canonical = parseFloat(p.quantity_in_canonical_unit) || 0;
@@ -511,6 +542,18 @@ async function getFederalOversightDashboard(query = {}) {
       todayPurchasesCount += 1;
       todayCanonicalQuantity += canonical;
       todayAmount += amt;
+
+      const dEntry = dailyTrendMap.get(p.business_date);
+      if (dEntry) {
+        dEntry.purchases_count += 1;
+        dEntry.canonical_quantity = parseFloat((dEntry.canonical_quantity + canonical).toFixed(4));
+        dEntry.amount = parseFloat((dEntry.amount + amt).toFixed(2));
+        if (p.seller_type === "company") {
+          dEntry.company_quantity = parseFloat((dEntry.company_quantity + canonical).toFixed(4));
+        } else {
+          dEntry.asm_quantity = parseFloat((dEntry.asm_quantity + canonical).toFixed(4));
+        }
+      }
 
       if (p.seller_type === "company") {
         todayCompanyCount += 1;
@@ -569,6 +612,8 @@ async function getFederalOversightDashboard(query = {}) {
   const reportWhere = { business_date: { [Op.between]: [rangeFrom, rangeTo] } };
   if (query.purchasing_center_id && query.purchasing_center_id !== "all") {
     reportWhere.purchasing_center_id = query.purchasing_center_id;
+  } else if (query.region_id && query.region_id !== "all") {
+    reportWhere.purchasing_center_id = { [Op.in]: scopedCenterIds };
   }
   const reportsInRange = await GoldDailyReport.findAll({
     where: reportWhere,
@@ -581,14 +626,8 @@ async function getFederalOversightDashboard(query = {}) {
     reportsByCenter.get(r.purchasing_center_id).push(r);
   }
 
-  // 4. Center list with enriched statistics (optionally scoped)
-  const centers = await PurchasingCenter.findAll({
-    where: centerCountWhere,
-    attributes: ["purchasing_center_id", "name", "code", "description", "is_active"],
-    order: [["name", "ASC"]],
-  });
-
   let submittedReportsCount = 0;
+  const regionAggMap = new Map();
   const centerSummaries = centers.map((c) => {
     const agg = centerAggMap.get(c.purchasing_center_id) || {
       purchases_count: 0,
@@ -627,10 +666,38 @@ async function getFederalOversightDashboard(query = {}) {
       .sort((a, b) => new Date(b) - new Date(a))[0];
     const rep = latestSubmittedAt ? { submitted_at: latestSubmittedAt } : null;
 
+    const regionKey = c.region_id || "unassigned";
+    const regionName = c.region?.name || "Unassigned Region";
+    if (!regionAggMap.has(regionKey)) {
+      regionAggMap.set(regionKey, {
+        region_id: c.region_id || null,
+        region_name: regionName,
+        centers_count: 0,
+        active_centers_count: 0,
+        total_purchases: 0,
+        total_quantity_canonical: 0,
+        total_amount: 0,
+        today_purchases: 0,
+        today_quantity_canonical: 0,
+        today_amount: 0,
+      });
+    }
+    const rAgg = regionAggMap.get(regionKey);
+    rAgg.centers_count += 1;
+    if (c.is_active) rAgg.active_centers_count += 1;
+    rAgg.total_purchases += agg.purchases_count;
+    rAgg.total_quantity_canonical = parseFloat((rAgg.total_quantity_canonical + agg.canonical_quantity).toFixed(4));
+    rAgg.total_amount = parseFloat((rAgg.total_amount + agg.total_amount).toFixed(2));
+    rAgg.today_purchases += agg.today_purchases_count;
+    rAgg.today_quantity_canonical = parseFloat((rAgg.today_quantity_canonical + agg.today_canonical_quantity).toFixed(4));
+    rAgg.today_amount = parseFloat((rAgg.today_amount + agg.today_amount).toFixed(2));
+
     return {
       purchasing_center_id: c.purchasing_center_id,
       name: c.name,
       code: c.code,
+      region_id: c.region_id || null,
+      region_name: c.region?.name || null,
       location: c.location,
       is_active: c.is_active,
       total_purchases: agg.purchases_count,
@@ -652,8 +719,15 @@ async function getFederalOversightDashboard(query = {}) {
     ? parseFloat((Math.min(1, submittedReportsCount / expectedReports) * 100).toFixed(1))
     : 0;
 
-  // 5. Recent 10 purchases across all centers
+  // 5. Recent 10 purchases across scoped centers
+  const recentWhere = {};
+  if (query.purchasing_center_id && query.purchasing_center_id !== "all") {
+    recentWhere.purchasing_center_id = query.purchasing_center_id;
+  } else if (query.region_id && query.region_id !== "all") {
+    recentWhere.purchasing_center_id = { [Op.in]: scopedCenterIds };
+  }
   const recentPurchases = await GoldPurchase.findAll({
+    where: recentWhere,
     include: [
       {
         model: PurchasingCenter,
@@ -717,6 +791,10 @@ async function getFederalOversightDashboard(query = {}) {
       },
     },
     centers: centerSummaries,
+    region_breakdown: Array.from(regionAggMap.values()).sort(
+      (a, b) => b.total_quantity_canonical - a.total_quantity_canonical
+    ),
+    daily_trend: Array.from(dailyTrendMap.values()),
     unit_breakdown: Array.from(unitBreakdownMap.values()),
     configured_units: (allUnits || []).map((u) => ({
       unit_id: u.unit_id,

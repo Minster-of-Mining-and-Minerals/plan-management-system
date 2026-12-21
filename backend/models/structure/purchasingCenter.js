@@ -43,6 +43,12 @@ module.exports = (sequelize, DataTypes) => {
         foreignKey: "purchasing_center_id",
         as: "dailyReports",
       });
+
+      // 📍 A purchasing center belongs to a region
+      PurchasingCenter.belongsTo(models.Region, {
+        foreignKey: "region_id",
+        as: "region",
+      });
     }
   }
 
@@ -69,6 +75,10 @@ module.exports = (sequelize, DataTypes) => {
       },
       logo_path: {
         type: DataTypes.STRING(500),
+        allowNull: true,
+      },
+      region_id: {
+        type: DataTypes.UUID,
         allowNull: true,
       },
       is_active: {

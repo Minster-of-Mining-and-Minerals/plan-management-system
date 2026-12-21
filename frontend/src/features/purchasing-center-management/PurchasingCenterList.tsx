@@ -27,6 +27,7 @@ import { TableLayout } from "@/features/template/component/tableList/TableLayout
 import { ActiveStatusBadge } from "@/components/ui/active-status-badge";
 import { matchesActiveInactiveFilter } from "@/utils/tableUtils";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import {
   Dialog,
@@ -44,6 +45,7 @@ import {
   useDeletePurchasingCenterMutation,
   useGetPurchasingCenterRolesQuery,
 } from "@/redux/api/purchasingCenterApi";
+import { useGetRegionsQuery } from "@/redux/api/regionApi";
 import {
   useGetUsersQuery,
   useCreateUserMutation,
@@ -75,6 +77,7 @@ export function PurchasingCenterList() {
   const [code, setCode] = useState("");
   const [description, setDescription] = useState("");
   const [logoPath, setLogoPath] = useState("");
+  const [regionId, setRegionId] = useState("");
 
   // Initial Administrator Account states (during registration)
   const [createAdminAccount, setCreateAdminAccount] = useState(true);
@@ -107,6 +110,11 @@ export function PurchasingCenterList() {
   const { data: centers = [], isLoading, refetch } = useGetPurchasingCentersQuery({
     search: searchQuery || undefined,
   });
+  const { data: allRegions = [] } = useGetRegionsQuery();
+  const topRegions = useMemo(() => {
+    const filtered = allRegions.filter((r: any) => !r.unit_level || r.unit_level === "region");
+    return filtered.length > 0 ? filtered : allRegions;
+  }, [allRegions]);
   const [createCenter, { isLoading: isCreating }] = useCreatePurchasingCenterMutation();
   const [updateCenter, { isLoading: isUpdating }] = useUpdatePurchasingCenterMutation();
   const [toggleStatus] = useTogglePurchasingCenterStatusMutation();
@@ -134,6 +142,7 @@ export function PurchasingCenterList() {
     setCode("");
     setDescription("");
     setLogoPath("");
+    setRegionId("");
     setCreateAdminAccount(true);
     setAdminFullName("");
     setAdminEmail("");
@@ -152,6 +161,7 @@ export function PurchasingCenterList() {
     setCode(center.code);
     setDescription(center.description || "");
     setLogoPath(center.logo_path || "");
+    setRegionId(center.region_id || "");
     setIsModalOpen(true);
   };
 
@@ -178,6 +188,7 @@ export function PurchasingCenterList() {
             code: code.trim().toUpperCase(),
             description: description.trim() || undefined,
             logo_path: logoPath.trim() || undefined,
+            region_id: regionId || null,
           },
         }).unwrap();
         actionFeedback.success(`Purchasing center '${name}' updated successfully.`);
@@ -187,6 +198,7 @@ export function PurchasingCenterList() {
           code: code.trim().toUpperCase(),
           description: description.trim() || undefined,
           logo_path: logoPath.trim() || undefined,
+          region_id: regionId || null,
           ...(createAdminAccount && adminFullName.trim() && adminEmail.trim()
             ? {
                 admin_full_name: adminFullName.trim(),
@@ -536,6 +548,18 @@ export function PurchasingCenterList() {
       ),
     },
     {
+      id: "region",
+      header: "Region",
+      cell: ({ row }) =>
+        row.original.region ? (
+          <Badge variant="outline" className="text-xs font-medium">
+            {row.original.region.name}
+          </Badge>
+        ) : (
+          <span className="text-xs text-muted-foreground italic">Unassigned</span>
+        ),
+    },
+    {
       accessorKey: "active_users_count",
       header: "Active Accounts",
       cell: ({ row }) => (
@@ -753,6 +777,25 @@ export function PurchasingCenterList() {
               />
               <span className="text-xs text-muted-foreground mt-0.5 block">
                 Unique identifier used across transactions and administrative records.
+              </span>
+            </div>
+
+            <div>
+              <label className="text-sm font-medium mb-1 block">Region</label>
+              <select
+                value={regionId}
+                onChange={(e) => setRegionId(e.target.value)}
+                className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+              >
+                <option value="">-- Select Region (Optional) --</option>
+                {topRegions.map((reg: any) => (
+                  <option key={reg.region_id} value={reg.region_id}>
+                    {reg.name} {reg.code ? `(${reg.code})` : ""}
+                  </option>
+                ))}
+              </select>
+              <span className="text-xs text-muted-foreground mt-0.5 block">
+                Regional state where this purchasing center is located.
               </span>
             </div>
 

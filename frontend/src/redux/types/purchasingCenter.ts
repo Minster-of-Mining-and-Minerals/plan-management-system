@@ -46,6 +46,13 @@ export interface PurchasingCenter {
   code: string;
   description?: string | null;
   logo_path?: string | null;
+  region_id?: string | null;
+  region?: {
+    region_id: string;
+    name: string;
+    code?: string;
+    unit_level?: string;
+  } | null;
   is_active: boolean;
   created_at: string;
   updated_at: string;
@@ -58,6 +65,7 @@ export interface CreatePurchasingCenterPayload {
   code: string;
   description?: string;
   logo_path?: string;
+  region_id?: string | null;
   admin_full_name?: string;
   admin_email?: string;
   admin_phone_number?: string;
@@ -69,6 +77,7 @@ export interface UpdatePurchasingCenterPayload {
   code?: string;
   description?: string;
   logo_path?: string;
+  region_id?: string | null;
   is_active?: boolean;
 }
 

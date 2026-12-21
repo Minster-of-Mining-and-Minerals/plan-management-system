@@ -414,7 +414,27 @@ export interface FederalOversightDashboardData {
     company: { count: number; canonical_quantity: number; amount: number };
     asm: { count: number; canonical_quantity: number; amount: number };
   };
-  centers: CenterOversightSummary[];
+  centers: Array<CenterOversightSummary & { region_id?: string | null; region_name?: string | null }>;
+  region_breakdown?: Array<{
+    region_id: string | null;
+    region_name: string;
+    centers_count: number;
+    active_centers_count: number;
+    total_purchases: number;
+    total_quantity_canonical: number;
+    total_amount: number;
+    today_purchases: number;
+    today_quantity_canonical: number;
+    today_amount: number;
+  }>;
+  daily_trend?: Array<{
+    date: string;
+    purchases_count: number;
+    canonical_quantity: number;
+    amount: number;
+    company_quantity: number;
+    asm_quantity: number;
+  }>;
   unit_breakdown?: UnitBreakdownItem[];
   configured_units?: Array<{
     unit_id?: string;

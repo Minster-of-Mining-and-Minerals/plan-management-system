@@ -5,6 +5,7 @@ const { v4: uuidv4 } = require("uuid");
 const {
   PurchasingCenter,
   PurchasingCenterBrandingSetting,
+  Region,
   User,
   Role,
   UserRoles,
@@ -16,6 +17,10 @@ async function listPurchasingCenters(query = {}) {
 
   if (query.is_active !== undefined && query.is_active !== "") {
     where.is_active = query.is_active === "true" || query.is_active === true;
+  }
+
+  if (query.region_id && query.region_id !== "all") {
+    where.region_id = query.region_id;
   }
 
   if (query.search && query.search.trim()) {
@@ -31,6 +36,12 @@ async function listPurchasingCenters(query = {}) {
     where,
     order: [["name", "ASC"]],
     include: [
+      {
+        model: Region,
+        as: "region",
+        attributes: ["region_id", "name", "code", "unit_level"],
+        required: false,
+      },
       {
         model: PurchasingCenterBrandingSetting,
         as: "branding",
@@ -75,6 +86,12 @@ async function getPurchasingCenterById(purchasingCenterId) {
   const center = await PurchasingCenter.findByPk(purchasingCenterId, {
     include: [
       {
+        model: Region,
+        as: "region",
+        attributes: ["region_id", "name", "code", "unit_level"],
+        required: false,
+      },
+      {
         model: PurchasingCenterBrandingSetting,
         as: "branding",
       },
@@ -104,6 +121,7 @@ async function createPurchasingCenter(payload) {
     code,
     description,
     logo_path,
+    region_id,
     admin_full_name,
     admin_email,
     admin_phone_number,
@@ -158,6 +176,17 @@ async function createPurchasingCenter(payload) {
     }
   }
 
+  let resolvedRegionId = null;
+  if (region_id) {
+    const reg = await Region.findByPk(region_id, { attributes: ["region_id"] });
+    if (!reg) {
+      const error = new Error("Selected region was not found.");
+      error.status = 400;
+      throw error;
+    }
+    resolvedRegionId = reg.region_id;
+  }
+
   const t = await sequelize.transaction();
   try {
     const createdCenter = await PurchasingCenter.create(
@@ -166,6 +195,7 @@ async function createPurchasingCenter(payload) {
         code: trimmedCode,
         description: description?.trim() || null,
         logo_path: logo_path || null,
+        region_id: resolvedRegionId,
         is_active: true,
       },
       { transaction: t }
@@ -264,7 +294,7 @@ async function updatePurchasingCenter(purchasingCenterId, payload) {
     throw error;
   }
 
-  const { name, code, description, logo_path } = payload;
+  const { name, code, description, logo_path, region_id } = payload;
   const updates = {};
 
   if (name !== undefined) {
@@ -315,6 +345,20 @@ async function updatePurchasingCenter(purchasingCenterId, payload) {
 
   if (logo_path !== undefined) {
     updates.logo_path = logo_path || null;
+  }
+
+  if (region_id !== undefined) {
+    if (region_id === null || region_id === "") {
+      updates.region_id = null;
+    } else {
+      const reg = await Region.findByPk(region_id, { attributes: ["region_id"] });
+      if (!reg) {
+        const error = new Error("Selected region was not found.");
+        error.status = 400;
+        throw error;
+      }
+      updates.region_id = reg.region_id;
+    }
   }
 
   await center.update(updates);
