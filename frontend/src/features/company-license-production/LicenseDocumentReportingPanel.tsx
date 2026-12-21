@@ -58,6 +58,10 @@ export interface DocumentPeriodOption {
   isAccessible?: boolean;
   openDate?: string;
   closeDate?: string;
+  daysUntilOpen?: number;
+  daysRemaining?: number;
+  graceDaysLeft?: number;
+  openUntilDaysLeft?: number;
   openingReason?: string;
   openUntil?: string;
 }
@@ -296,17 +300,29 @@ export function LicenseDocumentReportingPanel({
                         {p.status === "OPEN_ON_DEMAND" ? (
                           <Badge className="bg-indigo-500/15 text-indigo-700 border-indigo-500/30 text-[10px] gap-1 shrink-0">
                             <Unlock className="h-2.5 w-2.5" />
-                            Opened On-Demand
+                            {p.openUntilDaysLeft !== undefined
+                              ? p.openUntilDaysLeft === 0
+                                ? "On-Demand (Closes today)"
+                                : `On-Demand (${p.openUntilDaysLeft}d left)`
+                              : "Opened On-Demand"}
                           </Badge>
                         ) : p.status === "GRACE_PERIOD" ? (
                           <Badge className="bg-amber-500/15 text-amber-700 border-amber-500/30 text-[10px] gap-1 shrink-0">
                             <Clock className="h-2.5 w-2.5" />
-                            Grace Period
+                            {p.graceDaysLeft !== undefined
+                              ? p.graceDaysLeft === 0
+                                ? "Grace (Closes today)"
+                                : `Grace (${p.graceDaysLeft}d left)`
+                              : "Grace Period"}
                           </Badge>
                         ) : p.status === "LOCKED_FUTURE" ? (
                           <Badge variant="outline" className="text-[10px] text-slate-500 gap-1 shrink-0">
                             <Lock className="h-2.5 w-2.5" />
-                            Locked Future
+                            {p.daysUntilOpen !== undefined
+                              ? p.daysUntilOpen === 0
+                                ? "Opens today"
+                                : `Opens in ${p.daysUntilOpen}d`
+                              : "Locked Future"}
                           </Badge>
                         ) : p.status === "LOCKED_PAST" ? (
                           <Badge variant="outline" className="text-[10px] text-destructive border-destructive/30 gap-1 shrink-0">
@@ -316,10 +332,29 @@ export function LicenseDocumentReportingPanel({
                         ) : (
                           <Badge className="bg-emerald-500/15 text-emerald-700 border-emerald-500/30 text-[10px] gap-1 shrink-0">
                             <Unlock className="h-2.5 w-2.5" />
-                            Open
+                            {p.daysRemaining !== undefined
+                              ? p.daysRemaining === 0
+                                ? "Open (Ends today)"
+                                : `Open (${p.daysRemaining}d left)`
+                              : "Open"}
                           </Badge>
                         )}
                       </div>
+                      {p.status === "LOCKED_FUTURE" && p.openDate && (
+                        <div className="text-[10px] text-muted-foreground">
+                          Window opens {formatDateByCalendar(p.openDate, calendarSystem, { showSuffix: true })}
+                        </div>
+                      )}
+                      {p.status === "OPEN" && p.end && (
+                        <div className="text-[10px] text-emerald-700 dark:text-emerald-400">
+                          Window ends {formatDateByCalendar(p.end, calendarSystem, { showSuffix: true })}
+                        </div>
+                      )}
+                      {p.status === "GRACE_PERIOD" && p.closeDate && (
+                        <div className="text-[10px] text-amber-700 dark:text-amber-400">
+                          Grace closes {formatDateByCalendar(p.closeDate, calendarSystem, { showSuffix: true })}
+                        </div>
+                      )}
                       {p.openingReason && (
                         <div className="text-[10px] text-indigo-600 dark:text-indigo-400">
                           Reopened{p.openUntil ? ` until ${formatDateByCalendar(p.openUntil, calendarSystem, { showSuffix: true })}` : ""}: {p.openingReason}

@@ -775,6 +775,9 @@ export function CompanyProductionDetailView({
       return d.toISOString().slice(0, 10);
     };
 
+    const diffDaysIso = (a: string, b: string) =>
+      Math.round((new Date(`${a}T00:00:00Z`).getTime() - new Date(`${b}T00:00:00Z`).getTime()) / 86400000);
+
     return generateCalendarPeriods(effStart, effEnd, monthsPerPeriod, docPrefix, effectiveCal).map((sl) => {
       const openDate = addDaysIso(sl.end, -openDaysBefore);
       const closeDate = allowGrace ? addDaysIso(sl.end, closeDaysAfter) : sl.end;
@@ -801,6 +804,8 @@ export function CompanyProductionDetailView({
         isAccessible = true;
       }
 
+      const openUntilStr = activeOpening?.open_until ? String(activeOpening.open_until).slice(0, 10) : undefined;
+
       return {
         label: sl.label,
         start: sl.start,
@@ -809,8 +814,13 @@ export function CompanyProductionDetailView({
         isAccessible,
         openDate,
         closeDate,
+        daysUntilOpen: status === "LOCKED_FUTURE" ? Math.max(0, diffDaysIso(openDate, todayStr)) : undefined,
+        daysRemaining: status === "OPEN" ? Math.max(0, diffDaysIso(sl.end, todayStr)) : undefined,
+        graceDaysLeft: status === "GRACE_PERIOD" ? Math.max(0, diffDaysIso(closeDate, todayStr)) : undefined,
+        openUntilDaysLeft:
+          status === "OPEN_ON_DEMAND" && openUntilStr ? Math.max(0, diffDaysIso(openUntilStr, todayStr)) : undefined,
         openingReason: activeOpening?.reason || undefined,
-        openUntil: activeOpening?.open_until ? String(activeOpening.open_until).slice(0, 10) : undefined,
+        openUntil: openUntilStr,
       };
     });
   }, [isDocumentOnly, assignment, targetDepth, periodOpenings]);
