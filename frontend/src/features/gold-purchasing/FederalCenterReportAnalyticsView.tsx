@@ -568,30 +568,6 @@ export function FederalCenterReportAnalyticsView() {
       )}
 
       <AnalyticsPanel
-        title="Company Summary per Production Variance"
-        description="Summary comparing company production targets, reported production, gold sold to center, and variance"
-      >
-        <DataTable
-          columns={varianceColumns}
-          data={company_variance_summary}
-          isLoading={isFetching}
-          onRetry={refetch}
-        />
-      </AnalyticsPanel>
-
-      <AnalyticsPanel
-        title="Company Production Reporting Detail"
-        description={`Detailed company production reports submitted for ${data.business_date}`}
-      >
-        <DataTable
-          columns={reportDetailColumns}
-          data={company_production_reports}
-          isLoading={isFetching}
-          onRetry={refetch}
-        />
-      </AnalyticsPanel>
-
-      <AnalyticsPanel
         title="Center Daily Purchase Transactions (Read-Only Oversight)"
         description={`Itemized gold purchases recorded at ${center.name} on ${data.business_date}`}
       >
