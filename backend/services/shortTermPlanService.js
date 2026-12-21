@@ -369,12 +369,12 @@ class ShortTermPlanService {
 
         let currentPeriodAchSum = 0;
         let currentPeriodAchCount = 0;
-        const planDefaultFreq = normalizeFrequency(pJson.default_frequency || "weekly");
+        const planDefaultFreq = normalizeFrequency(item.default_frequency || "weekly");
         const currentPeriodScope = planDefaultFreq === "weekly" ? "current_week" : "current_month";
         const currentPeriodLabel = planDefaultFreq === "weekly" ? "Current Week" : "Current Month";
 
         kpis.forEach((k) => {
-          const kFreq = normalizeFrequency(k.reporting_frequency || pJson.default_frequency);
+          const kFreq = normalizeFrequency(k.reporting_frequency || item.default_frequency);
           (k.assignments || []).forEach((a) => {
             totalAssignments += 1;
             const reps = (a.reports || []).filter(isReportCountable);
@@ -390,10 +390,10 @@ class ShortTermPlanService {
 
             const effFreq = normalizeFrequency(a.reporting_frequency_override || kFreq);
             const divs = generateShortTermDivisions(
-              pJson.start_date,
-              pJson.end_date,
+              item.start_date,
+              item.end_date,
               effFreq,
-              pJson.calendar_system
+              item.calendar_system
             );
             const { summary: curSummary } = summarizeAssignmentByPeriodScope(
               k,
