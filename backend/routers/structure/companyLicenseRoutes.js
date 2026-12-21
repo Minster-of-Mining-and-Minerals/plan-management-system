@@ -31,6 +31,10 @@ const licenseManageAccess = checkAnyPermission([
   { resource: "companies", action: "manage" },
 ]);
 
+const licenseDeleteAccess = checkAnyPermission([
+  { resource: "company_licenses", action: "delete" },
+]);
+
 router.use(authenticateToken);
 
 // Document-only license reporting (must precede /:id)
@@ -44,6 +48,6 @@ router.post("/:id/document-reports", docReportWriteAccess, licenseDocumentReport
 router.get("/:id", licenseReadAccess, companyLicenseController.getLicenseById);
 router.post("/", licenseManageAccess, companyLicenseController.createLicense);
 router.put("/:id", licenseManageAccess, companyLicenseController.updateLicense);
-router.delete("/:id", licenseManageAccess, companyLicenseController.deleteLicense);
+router.delete("/:id", licenseDeleteAccess, companyLicenseController.deleteLicense);
 
 module.exports = router;

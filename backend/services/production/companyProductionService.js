@@ -16,6 +16,8 @@ const {
   CompanyProductionTarget,
   CompanyProductionTargetAmendment,
   CompanyProductionReport,
+  LicenseDocumentReport,
+  UserFavoriteCompanyAssignment,
   CompanyProductionTargetApprovalHistory,
   CompanyProductionReportingAssignment,
   CompanyStructure,
@@ -132,14 +134,111 @@ async function listAssignments(query = {}) {
     order: [["created_at", "DESC"]],
   });
 
+  const assignmentIds = rows.map((r) => r.assignment_id).filter(Boolean);
+  const licenseIds = [...new Set(rows.map((r) => r.license_id).filter(Boolean))];
+
+  const [prodReports, docReports] = await Promise.all([
+    assignmentIds.length
+      ? CompanyProductionReport.findAll({
+          where: {
+            assignment_id: { [Op.in]: assignmentIds },
+            status: { [Op.notIn]: ["rejected", "superseded"] },
+          },
+          attributes: ["assignment_id", "report_date", "status", "period_label", "reporting_period_key"],
+          raw: true,
+        })
+      : [],
+    licenseIds.length
+      ? LicenseDocumentReport.findAll({
+          where: {
+            license_id: { [Op.in]: licenseIds },
+            status: { [Op.notIn]: ["rejected"] },
+          },
+          attributes: ["license_id", "report_date", "status", "reporting_period_label"],
+          raw: true,
+        })
+      : [],
+  ]);
+
+  const prodReportsByAssignment = new Map();
+  for (const r of prodReports) {
+    if (!prodReportsByAssignment.has(r.assignment_id)) {
+      prodReportsByAssignment.set(r.assignment_id, []);
+    }
+    prodReportsByAssignment.get(r.assignment_id).push({
+      report_date: r.report_date,
+      status: r.status,
+      period_label: r.period_label || r.reporting_period_key || null,
+    });
+  }
+
+  const docReportsByLicense = new Map();
+  for (const r of docReports) {
+    if (!docReportsByLicense.has(r.license_id)) {
+      docReportsByLicense.set(r.license_id, []);
+    }
+    docReportsByLicense.get(r.license_id).push({
+      report_date: r.report_date,
+      status: r.status,
+      period_label: r.reporting_period_label || null,
+    });
+  }
+
   return rows.map((row) => {
     const plain = row.toJSON();
     plain.effective_phase_config = resolveEffectiveCompanyPhaseConfig(
       plain.reportingFrequency,
       plain
     );
+    const isDocOnly = plain.license?.licenseType?.reporting_mode === "document_only";
+    const summaryReports = isDocOnly
+      ? docReportsByLicense.get(plain.license_id) || []
+      : prodReportsByAssignment.get(plain.assignment_id) || [];
+    plain.reports_summary = {
+      total_reports: summaryReports.length,
+      reports: summaryReports,
+    };
     return plain;
   });
+}
+
+async function getUserFavoriteAssignments(userId) {
+  if (!userId) return [];
+  const rows = await UserFavoriteCompanyAssignment.findAll({
+    where: { user_id: userId },
+    attributes: ["assignment_id"],
+    raw: true,
+  });
+  return rows.map((r) => r.assignment_id);
+}
+
+async function toggleUserFavoriteAssignment(userId, assignmentId) {
+  if (!userId) {
+    const err = new Error("User context is required.");
+    err.status = 401;
+    throw err;
+  }
+  const assignment = await CompanyProductionAssignment.findByPk(assignmentId, {
+    attributes: ["assignment_id"],
+  });
+  if (!assignment) {
+    const err = new Error("Company production assignment not found.");
+    err.status = 404;
+    throw err;
+  }
+
+  const existing = await UserFavoriteCompanyAssignment.findOne({
+    where: { user_id: userId, assignment_id: assignmentId },
+  });
+  if (existing) {
+    await existing.destroy();
+    return { assignment_id: assignmentId, is_favorite: false };
+  }
+  await UserFavoriteCompanyAssignment.create({
+    user_id: userId,
+    assignment_id: assignmentId,
+  });
+  return { assignment_id: assignmentId, is_favorite: true };
 }
 
 /**
@@ -4047,6 +4146,8 @@ module.exports = {
   closeCompanyPlan,
   extendCompanyPlan,
   listAssignments,
+  getUserFavoriteAssignments,
+  toggleUserFavoriteAssignment,
   getAssignmentById,
   createAssignment,
   updateAssignment,

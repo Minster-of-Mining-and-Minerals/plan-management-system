@@ -117,6 +117,8 @@ router.post("/plans/:id/extend", planExtendAccess, companyProductionController.e
 
 // 2. Company Assignments & Target Hierarchies
 // -------------------------------------------------------------
+router.get("/assignments/favorites", assignmentReadAccess, companyProductionController.getFavoriteAssignmentsHandler);
+router.post("/assignments/:id/favorite", assignmentReadAccess, companyProductionController.toggleFavoriteAssignmentHandler);
 router.get("/assignments", assignmentReadAccess, companyProductionController.listAssignmentsHandler);
 router.post("/assignments", assignmentManageAccess, companyProductionController.createAssignmentHandler);
 router.get("/assignments/:id", assignmentReadAccess, companyProductionController.getAssignmentByIdHandler);

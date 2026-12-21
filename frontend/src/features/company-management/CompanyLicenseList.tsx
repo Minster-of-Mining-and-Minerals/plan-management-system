@@ -43,7 +43,9 @@ import {
   useGetCompanyLicensesQuery,
   useGetLicenseTypesQuery,
   useCreateLicenseMutation,
+  useDeleteLicenseMutation,
 } from "@/redux/api/licenseApi";
+import { usePermissions } from "@/hooks/usePermissions";
 import type { CompanyLicense, CreateLicensePayload } from "@/redux/types/license";
 import { actionFeedback } from "@/components/action-feedback";
 import Loading01 from "@/features/template/component/Loading/Loading01";
@@ -82,9 +84,23 @@ export function CompanyLicenseList({
   onViewOnMap,
 }: CompanyLicenseListProps) {
   const router = useRouter();
+  const { can } = usePermissions();
+  const canDeleteLicense = can("COMPANY_LICENSES:DELETE");
   const { data: licenses = [], isLoading, refetch } = useGetCompanyLicensesQuery(companyId);
   const { data: licenseTypes = [] } = useGetLicenseTypesQuery();
   const [createLicense, { isLoading: isCreating }] = useCreateLicenseMutation();
+  const [deleteLicense, { isLoading: isDeleting }] = useDeleteLicenseMutation();
+
+  const handleDeleteLicense = async (lic: CompanyLicense) => {
+    if (!window.confirm(`Delete license "${lic.license_number}" from ${companyName}?`)) return;
+    try {
+      await deleteLicense(lic.license_id).unwrap();
+      actionFeedback.success(`License ${lic.license_number} deleted.`);
+      refetch();
+    } catch (err: any) {
+      actionFeedback.error(err?.data?.message || err?.message || "Failed to delete license.");
+    }
+  };
 
   const [statusFilter, setStatusFilter] = useState<string>("");
   const [typeFilter, setTypeFilter] = useState<string>("");
@@ -375,12 +391,25 @@ export function CompanyLicenseList({
                   <MapIcon className="w-4 h-4" />
                 </Button>
               )}
+
+              {canDeleteLicense && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={isDeleting}
+                  onClick={() => handleDeleteLicense(lic)}
+                  className="h-8 w-8 p-0 text-rose-600 hover:text-rose-700 hover:bg-rose-50"
+                  title="Delete License"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </Button>
+              )}
             </div>
           );
         },
       },
     ];
-  }, [router, onViewOnMap]);
+  }, [router, onViewOnMap, canDeleteLicense, isDeleting]);
 
   const stats = useMemo(() => {
     const compLicenses = licenses.filter((l) => l.company_id === companyId);

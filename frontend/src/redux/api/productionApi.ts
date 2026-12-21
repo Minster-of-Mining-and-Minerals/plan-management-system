@@ -314,6 +314,30 @@ export const productionApi = baseApi.injectEndpoints({
           : [{ type: "CompanyProductionAssignments", id: "LIST" }],
     }),
 
+    getFavoriteAssignments: builder.query<string[], void>({
+      query: () => ({
+        url: "/production/company/assignments/favorites",
+        method: "GET",
+      }),
+      transformResponse: (response: { success: boolean; data: string[] }) => response.data || [],
+      providesTags: [{ type: "CompanyProductionAssignments", id: "FAVORITES" }],
+    }),
+
+    toggleFavoriteAssignment: builder.mutation<
+      { assignment_id: string; is_favorite: boolean },
+      string
+    >({
+      query: (id) => ({
+        url: `/production/company/assignments/${id}/favorite`,
+        method: "POST",
+      }),
+      transformResponse: (response: {
+        success: boolean;
+        data: { assignment_id: string; is_favorite: boolean };
+      }) => response.data,
+      invalidatesTags: [{ type: "CompanyProductionAssignments", id: "FAVORITES" }],
+    }),
+
     getAssignmentById: builder.query<CompanyProductionAssignment, string>({
       query: (id) => ({
         url: `/production/company/assignments/${id}`,
@@ -936,6 +960,8 @@ export const {
   useCloseCompanyPlanMutation,
   useExtendCompanyPlanMutation,
   useGetAssignmentsQuery,
+  useGetFavoriteAssignmentsQuery,
+  useToggleFavoriteAssignmentMutation,
   useGetAssignmentByIdQuery,
   useCreateAssignmentMutation,
   useUpdateAssignmentMutation,

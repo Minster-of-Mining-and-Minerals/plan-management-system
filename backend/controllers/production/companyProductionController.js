@@ -963,6 +963,30 @@ async function duplicateCompanyPlanHandler(req, res, next) {
   }
 }
 
+async function getFavoriteAssignmentsHandler(req, res, next) {
+  try {
+    const favorites = await companyProductionService.getUserFavoriteAssignments(
+      req.user?.user_id || null
+    );
+    return res.status(200).json({ success: true, data: favorites });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function toggleFavoriteAssignmentHandler(req, res, next) {
+  try {
+    if (!(await ensureCompanyOwnsAssignment(req, res, req.params.id))) return;
+    const result = await companyProductionService.toggleUserFavoriteAssignment(
+      req.user?.user_id || null,
+      req.params.id
+    );
+    return res.status(200).json({ success: true, data: result });
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   listCompanyPlansHandler,
   createCompanyPlanHandler,
@@ -973,6 +997,8 @@ module.exports = {
   closeCompanyPlanHandler,
   extendCompanyPlanHandler,
   listAssignmentsHandler,
+  getFavoriteAssignmentsHandler,
+  toggleFavoriteAssignmentHandler,
   getAssignmentByIdHandler,
   createAssignmentHandler,
   updateAssignmentHandler,

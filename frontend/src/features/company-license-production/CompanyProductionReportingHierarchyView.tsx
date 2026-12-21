@@ -363,19 +363,26 @@ export function CompanyProductionReportingHierarchyView({
             const isDaily = node.requiresDailyMatrix;
             const isCompleted = node.targetQuantity > 0 && (node.achievementPct || 0) >= 100;
             const isOpenNow = node.classification.isAccessible;
-            const isGrace = node.classification.status === "GRACE_PERIOD";
+            const status = node.classification.status;
+            const isGrace = status === "GRACE_PERIOD";
+            const isFuture = status === "LOCKED_FUTURE";
+            const isPastLocked = status === "LOCKED_PAST" || (!isOpenNow && !isFuture);
 
             return (
               <Card
                 key={node.id}
-                className={`rounded-xl transition-all duration-200 flex flex-col justify-between shadow-sm hover:shadow-md ${
+                className={`rounded-xl transition-all duration-200 flex flex-col justify-between hover:shadow-lg ${
                   isCompleted
-                    ? "border-emerald-500/45 bg-gradient-to-b from-emerald-50/40 to-card dark:from-emerald-950/15"
+                    ? "border-emerald-500/50 bg-gradient-to-b from-emerald-50/50 to-card dark:from-emerald-950/20 shadow-md shadow-emerald-500/10"
                     : isGrace
-                    ? "border-amber-500/45 bg-gradient-to-b from-amber-50/40 to-card dark:from-amber-950/15"
+                    ? "border-amber-500/50 bg-gradient-to-b from-amber-50/50 to-card dark:from-amber-950/20 shadow-md shadow-amber-500/10"
                     : isOpenNow
-                    ? "border-emerald-500/40 bg-gradient-to-b from-emerald-50/35 to-card dark:from-emerald-950/15"
-                    : "border-border/70 bg-muted/20 opacity-85"
+                    ? "border-emerald-500/45 bg-gradient-to-b from-emerald-50/45 to-card dark:from-emerald-950/20 shadow-md shadow-emerald-500/10"
+                    : isFuture
+                    ? "border-indigo-300/80 dark:border-indigo-800/60 bg-gradient-to-b from-indigo-50/50 via-slate-50/30 to-card dark:from-indigo-950/25 shadow-md shadow-indigo-500/10"
+                    : isPastLocked
+                    ? "border-rose-300/80 dark:border-rose-800/60 bg-gradient-to-b from-rose-50/55 via-rose-50/20 to-card dark:from-rose-950/25 shadow-md shadow-rose-500/10"
+                    : "border-border/70 bg-muted/20 shadow-sm"
                 }`}
               >
                 <CardHeader className="p-3 pb-2 border-b bg-muted/10 space-y-1">

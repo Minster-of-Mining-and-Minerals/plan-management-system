@@ -391,14 +391,16 @@ export function LicenseDocumentReportingPanel({
                   return (
                     <div
                       key={p.label}
-                      className={`rounded-xl border p-3.5 flex flex-col justify-between gap-2.5 text-xs shadow-sm hover:shadow-md transition-all duration-200 ${
+                      className={`rounded-xl border p-3.5 flex flex-col justify-between gap-2.5 text-xs hover:shadow-lg transition-all duration-200 ${
                         p.status === "OPEN_ON_DEMAND"
-                          ? "bg-gradient-to-b from-indigo-50/50 to-card dark:from-indigo-950/20 border-indigo-500/40"
+                          ? "bg-gradient-to-b from-indigo-50/55 to-card dark:from-indigo-950/25 border-indigo-500/50 shadow-md shadow-indigo-500/10"
                           : p.status === "GRACE_PERIOD"
-                          ? "bg-gradient-to-b from-amber-50/50 to-card dark:from-amber-950/20 border-amber-500/40"
+                          ? "bg-gradient-to-b from-amber-50/55 to-card dark:from-amber-950/25 border-amber-500/50 shadow-md shadow-amber-500/10"
                           : isAccessible
-                          ? "bg-gradient-to-b from-emerald-50/50 to-card dark:from-emerald-950/20 border-emerald-500/40"
-                          : "bg-muted/25 border-border/70 opacity-85"
+                          ? "bg-gradient-to-b from-emerald-50/55 to-card dark:from-emerald-950/25 border-emerald-500/50 shadow-md shadow-emerald-500/10"
+                          : p.status === "LOCKED_FUTURE"
+                          ? "bg-gradient-to-b from-indigo-50/50 via-slate-50/30 to-card dark:from-indigo-950/25 border-indigo-300/80 dark:border-indigo-800/60 shadow-md shadow-indigo-500/10"
+                          : "bg-gradient-to-b from-rose-50/55 via-rose-50/20 to-card dark:from-rose-950/25 border-rose-300/80 dark:border-rose-800/60 shadow-md shadow-rose-500/10"
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">

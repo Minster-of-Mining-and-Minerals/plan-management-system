@@ -22,6 +22,7 @@ import {
   Plus,
   Eye,
   Edit,
+  Trash2,
   CheckCircle2,
 } from "lucide-react";
 import { DataTable } from "@/features/template/component/tableList/DataTable";
@@ -29,7 +30,13 @@ import { TableLayout } from "@/features/template/component/tableList/TableLayout
 import { ActiveStatusBadge } from "@/components/ui/active-status-badge";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { useGetLicensesQuery, useGetLicenseTypesQuery } from "@/redux/api/licenseApi";
+import {
+  useGetLicensesQuery,
+  useGetLicenseTypesQuery,
+  useDeleteLicenseMutation,
+} from "@/redux/api/licenseApi";
+import { usePermissions } from "@/hooks/usePermissions";
+import { actionFeedback } from "@/components/action-feedback";
 import type { CompanyLicense } from "@/redux/types/license";
 import type { FilterField, ActionButton } from "@/types/tableLayout";
 import Loading01 from "@/features/template/component/Loading/Loading01";
@@ -78,10 +85,25 @@ export function LicenseDirectoryView() {
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [productionLicense, setProductionLicense] = useState<CompanyLicense | null>(null);
 
+  const { can } = usePermissions();
+  const canDeleteLicense = can("COMPANY_LICENSES:DELETE");
+
   const { data: licenseTypes = [] } = useGetLicenseTypesQuery();
   const { data: licenses = [], isLoading, refetch } = useGetLicensesQuery({
     search: searchQuery || undefined,
   });
+  const [deleteLicense, { isLoading: isDeleting }] = useDeleteLicenseMutation();
+
+  const handleDeleteLicense = async (lic: CompanyLicense) => {
+    if (!window.confirm(`Delete license "${lic.license_number}"? This action cannot be undone.`)) return;
+    try {
+      await deleteLicense(lic.license_id).unwrap();
+      actionFeedback.success(`License ${lic.license_number} deleted.`);
+      refetch();
+    } catch (err: any) {
+      actionFeedback.error(err?.data?.message || err?.message || "Failed to delete license.");
+    }
+  };
 
   const openEdit = (lic: CompanyLicense) => {
     setEditingLicense(lic);
@@ -314,12 +336,25 @@ export function LicenseDirectoryView() {
               >
                 <Factory className="w-4 h-4" />
               </Button>
+
+              {canDeleteLicense && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={isDeleting}
+                  onClick={() => handleDeleteLicense(lic)}
+                  className="h-8 w-8 p-0 text-rose-600 hover:text-rose-700 hover:bg-rose-50"
+                  title="Delete License"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </Button>
+              )}
             </div>
           );
         },
       },
     ];
-  }, [router]);
+  }, [router, canDeleteLicense, isDeleting]);
 
   const stats = useMemo(() => {
     return [

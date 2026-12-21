@@ -17,6 +17,7 @@ import {
   Calendar,
   Lock,
   ArrowLeft,
+  Star,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -38,10 +39,17 @@ import { useSearchParams } from "next/navigation";
 import { matchesSearchQuery } from "@/utils/tableUtils";
 import { CalendarSystemSelector } from "@/components/ui/calendar-system-selector";
 import { DualCalendarDatePicker } from "@/components/ui/dual-calendar-date-picker";
-import { calculateCalendarAnnualEndDate, formatDateByCalendar, type CalendarSystem } from "@/utils/calendarUtils";
+import {
+  calculateCalendarAnnualEndDate,
+  formatDateByCalendar,
+  generateCalendarPeriods,
+  type CalendarSystem,
+} from "@/utils/calendarUtils";
 
 import {
   useGetAssignmentsQuery,
+  useGetFavoriteAssignmentsQuery,
+  useToggleFavoriteAssignmentMutation,
   useCreateAssignmentMutation,
   useUpdateAssignmentMutation,
   useSaveTargetHierarchyMutation,
@@ -82,6 +90,34 @@ function CompanyProductionAssignmentsInner({
   const searchParams = useSearchParams();
   const searchQuery = searchParams.get("search") || "";
   const [companyFilter, setCompanyFilter] = useState("all");
+  const [reportingStatusFilter, setReportingStatusFilter] = useState("all");
+  const [periodFilter, setPeriodFilter] = useState("all");
+
+  const { data: favoriteAssignmentIds = [] } = useGetFavoriteAssignmentsQuery();
+  const [toggleFavoriteAssignment] = useToggleFavoriteAssignmentMutation();
+  const favoriteSet = useMemo(() => new Set(favoriteAssignmentIds), [favoriteAssignmentIds]);
+
+  const planMonthPeriods = useMemo(() => {
+    const cal = (String(activePlan.calendar_system || "EC").toUpperCase() === "GC" ? "GC" : "EC") as CalendarSystem;
+    return generateCalendarPeriods(activePlan.start_date, activePlan.end_date, "monthly", cal);
+  }, [activePlan.start_date, activePlan.end_date, activePlan.calendar_system]);
+
+  const resolvedPeriodRange = useMemo(() => {
+    if (periodFilter === "all") return null;
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const currentIdx = planMonthPeriods.findIndex(
+      (p) => todayStr >= p.start_date && todayStr <= p.end_date
+    );
+    if (periodFilter === "current_month") {
+      return currentIdx >= 0 ? planMonthPeriods[currentIdx] : null;
+    }
+    if (periodFilter === "past_month") {
+      if (currentIdx > 0) return planMonthPeriods[currentIdx - 1];
+      const pastPeriods = planMonthPeriods.filter((p) => p.end_date < todayStr);
+      return pastPeriods.length ? pastPeriods[pastPeriods.length - 1] : null;
+    }
+    return planMonthPeriods.find((p) => p.start_date === periodFilter) || null;
+  }, [periodFilter, planMonthPeriods]);
 
   // Assignment Modal
   const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
@@ -209,7 +245,7 @@ function CompanyProductionAssignmentsInner({
   }, [assignments, pendingAmendmentsMap]);
 
   const filteredAssignments = useMemo(() => {
-    return assignments.filter((a) => {
+    const list = assignments.filter((a) => {
       const companyName = a.company?.name || "";
       const itemName = a.productionItem?.name || "";
       const matchesSearch = matchesSearchQuery(searchQuery, [companyName, itemName, a.company?.code || ""]);
@@ -217,9 +253,35 @@ function CompanyProductionAssignmentsInner({
 
       if (!matchesSearch || !matchesCompany) return false;
 
-      if (statusCategoryFilter === "all") return true;
+      // Reporting Status & Period filtering
+      const reportsList = a.reports_summary?.reports || [];
+      const periodReports = resolvedPeriodRange
+        ? reportsList.filter(
+            (r) =>
+              (r.report_date >= resolvedPeriodRange.start_date &&
+                r.report_date <= resolvedPeriodRange.end_date) ||
+              (r.period_label && r.period_label === resolvedPeriodRange.period_label)
+          )
+        : reportsList;
 
       const rootTarget = a.targets?.find((t) => t.target_period_type === "year");
+      const isDocOnly = a.license?.licenseType?.reporting_mode === "document_only";
+
+      if (reportingStatusFilter === "reported") {
+        if (periodReports.length === 0) return false;
+      } else if (reportingStatusFilter === "not_reported") {
+        if (periodReports.length > 0) return false;
+      } else if (reportingStatusFilter === "not_started") {
+        const hasAnyReport = (a.reports_summary?.total_reports ?? 0) > 0;
+        const hasApprovedTarget =
+          isDocOnly || rootTarget?.status === "approved" || rootTarget?.status === "published";
+        if (hasAnyReport || (hasApprovedTarget && !isDocOnly)) return false;
+      } else if (resolvedPeriodRange) {
+        // When a specific period is picked with "all" status, keep all assignments
+      }
+
+      if (statusCategoryFilter === "all") return true;
+
       const hasPendingAmd = pendingAmendmentsMap.has(a.assignment_id);
 
       if (statusCategoryFilter === "amendments") return hasPendingAmd;
@@ -230,7 +292,23 @@ function CompanyProductionAssignmentsInner({
 
       return true;
     });
-  }, [assignments, searchQuery, companyFilter, statusCategoryFilter, pendingAmendmentsMap]);
+
+    // User-specific favorite pinning: pinned rows always appear on top
+    return [...list].sort((a, b) => {
+      const aFav = favoriteSet.has(a.assignment_id) ? 1 : 0;
+      const bFav = favoriteSet.has(b.assignment_id) ? 1 : 0;
+      return bFav - aFav;
+    });
+  }, [
+    assignments,
+    searchQuery,
+    companyFilter,
+    reportingStatusFilter,
+    resolvedPeriodRange,
+    statusCategoryFilter,
+    pendingAmendmentsMap,
+    favoriteSet,
+  ]);
 
   // Synchronize assign license default when company or its licenses load
   useEffect(() => {
@@ -463,6 +541,37 @@ function CompanyProductionAssignmentsInner({
   };
 
   const columns: ColumnDef<CompanyProductionAssignment>[] = [
+    {
+      id: "favoritePin",
+      header: "",
+      cell: ({ row }) => {
+        const isFav = favoriteSet.has(row.original.assignment_id);
+        return (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-7 w-7"
+            title={isFav ? "Unpin from top (only for your account)" : "Pin to top (only for your account)"}
+            onClick={async () => {
+              try {
+                await toggleFavoriteAssignment(row.original.assignment_id).unwrap();
+              } catch (err: any) {
+                toast.error(err?.data?.message || "Failed to update favorite pin.");
+              }
+            }}
+          >
+            <Star
+              className={`h-4 w-4 transition-colors ${
+                isFav
+                  ? "fill-amber-400 text-amber-500"
+                  : "text-muted-foreground/50 hover:text-amber-500"
+              }`}
+            />
+          </Button>
+        );
+      },
+    },
     {
       accessorKey: "company",
       header: "Company",
@@ -738,6 +847,37 @@ function CompanyProductionAssignmentsInner({
           },
         ]
       : []),
+    {
+      key: "reportingStatus",
+      label: "Reporting Status",
+      type: "select" as const,
+      placeholder: "All Statuses",
+      value: reportingStatusFilter,
+      onChange: setReportingStatusFilter,
+      options: [
+        { label: "All Reporting Statuses", value: "all" },
+        { label: "Reported / Submitted", value: "reported" },
+        { label: "Not Reported", value: "not_reported" },
+        { label: "Not Yet Started", value: "not_started" },
+      ],
+    },
+    {
+      key: "reportingPeriod",
+      label: `Reporting Period (${activePlan.calendar_system || "EC"})`,
+      type: "select" as const,
+      placeholder: "All Periods",
+      value: periodFilter,
+      onChange: setPeriodFilter,
+      options: [
+        { label: "All Periods", value: "all" },
+        { label: "This Month (Current)", value: "current_month" },
+        { label: "Past Month (Previous)", value: "past_month" },
+        ...planMonthPeriods.map((p) => ({
+          label: `${p.period_label} (${formatDateByCalendar(p.start_date, (activePlan.calendar_system || "EC") as CalendarSystem, { showSuffix: false })})`,
+          value: p.start_date,
+        })),
+      ],
+    },
   ];
 
   const actions: ActionButton[] = [
@@ -762,7 +902,7 @@ function CompanyProductionAssignmentsInner({
         description={`Company product assignments & target hierarchies (${activePlan.calendar_system}: ${activePlan.start_date} → ${activePlan.end_date}).`}
         actions={actions}
         filters={filters}
-        filterColumnsPerRow={1}
+        filterColumnsPerRow={3}
       >
         {/* Review Category Filter Pills */}
         <div className="flex flex-wrap items-center gap-2 mb-4 pb-2 border-b text-xs">
@@ -884,143 +1024,145 @@ function CompanyProductionAssignmentsInner({
       {/* Modal 1: Assign Production Item */}
       {isAssignModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-3 sm:p-4">
-          <div className="w-full max-w-lg max-h-[min(80dvh,calc(100vh-2rem))] flex flex-col overflow-hidden rounded-2xl bg-card border shadow-2xl text-foreground animate-in fade-in zoom-in-95 duration-150">
-            <div className="px-4 sm:px-6 pt-5 pb-3 border-b shrink-0">
-              <h2 className="text-lg sm:text-xl font-bold mb-1">Assign Production Item to Company</h2>
-              <p className="text-xs text-muted-foreground">
+          <div className="w-full max-w-3xl rounded-2xl bg-card border shadow-2xl text-foreground animate-in fade-in zoom-in-95 duration-150">
+            <div className="px-6 pt-5 pb-3 border-b">
+              <h2 className="text-lg sm:text-xl font-bold">Assign Production Item to Company</h2>
+              <p className="text-xs text-muted-foreground mt-0.5">
                 Authorize a company to report production and establish their reporting schedule.
               </p>
             </div>
 
-            <form onSubmit={handleCreateAssignment} className="flex flex-col min-h-0 flex-1">
-              <div className="flex-1 overflow-y-auto overscroll-contain px-4 sm:px-6 py-4 space-y-4 text-sm">
+            <form onSubmit={handleCreateAssignment}>
+              <div className="px-6 py-4 space-y-3.5 text-sm">
                 {assignError && (
-                  <div className="rounded-lg bg-destructive/10 border border-destructive/20 p-3 text-xs text-destructive">
+                  <div className="rounded-lg bg-destructive/10 border border-destructive/20 p-2.5 text-xs text-destructive">
                     {assignError}
                   </div>
                 )}
-              <div>
-                <label className="block text-xs font-semibold mb-1">Company *</label>
-                <select
-                  value={selectedCompanyId}
-                  onChange={(e) => setSelectedCompanyId(e.target.value)}
-                  className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
-                >
-                  {companies.map((c) => (
-                    <option key={c.company_id} value={c.company_id}>
-                      {c.name} ({c.code})
-                    </option>
-                  ))}
-                </select>
-              </div>
 
-              <div>
-                <label className="block text-xs font-semibold mb-1">Company Mining License *</label>
-                {assignCompanyLicenses.length === 0 ? (
-                  <div className="rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 p-2.5 text-xs text-amber-800 dark:text-amber-300">
-                    This company has no registered licenses. Please register a mining license first before assigning production reporting.
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">Company *</label>
+                    <select
+                      value={selectedCompanyId}
+                      onChange={(e) => setSelectedCompanyId(e.target.value)}
+                      className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+                    >
+                      {companies.map((c) => (
+                        <option key={c.company_id} value={c.company_id}>
+                          {c.name} ({c.code})
+                        </option>
+                      ))}
+                    </select>
                   </div>
-                ) : (
-                  <select
-                    value={selectedLicenseId}
-                    onChange={(e) => {
-                      const licId = e.target.value;
-                      setSelectedLicenseId(licId);
-                      const matched = assignCompanyLicenses.find((l) => l.license_id === licId);
-                      if (matched?.effective_start_date) setEffectiveFrom(matched.effective_start_date);
-                      if (matched?.effective_end_date) setEffectiveTo(matched.effective_end_date);
-                    }}
-                    className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
-                  >
-                    {assignCompanyLicenses.map((lic) => (
-                      <option key={lic.license_id} value={lic.license_id}>
-                        {lic.license_number} — {lic.licenseType?.name || "License"} ({lic.mineral_type || "Concession"})
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </div>
 
-              <div>
-                <label className="block text-xs font-semibold mb-1">Production Item *</label>
-                <select
-                  value={selectedItemId}
-                  onChange={(e) => setSelectedItemId(e.target.value)}
-                  className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
-                >
-                  {licenseItems.map((i) => (
-                    <option key={i.production_item_id} value={i.production_item_id}>
-                      {i.name} ({i.code}) — Base: {i.baseUnit?.symbol || i.baseUnit?.name}
-                    </option>
-                  ))}
-                </select>
-                {selectedLicenseId && !licenseItemsLoading && licenseItems.length === 0 && (
-                  <p className="mt-1 text-[11px] text-amber-700">{NO_LICENSE_ITEMS_MESSAGE}</p>
-                )}
-              </div>
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">Company Mining License *</label>
+                    {assignCompanyLicenses.length === 0 ? (
+                      <div className="rounded-md bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
+                        No registered licenses found for this company.
+                      </div>
+                    ) : (
+                      <select
+                        value={selectedLicenseId}
+                        onChange={(e) => {
+                          const licId = e.target.value;
+                          setSelectedLicenseId(licId);
+                          const matched = assignCompanyLicenses.find((l) => l.license_id === licId);
+                          if (matched?.effective_start_date) setEffectiveFrom(matched.effective_start_date);
+                          if (matched?.effective_end_date) setEffectiveTo(matched.effective_end_date);
+                        }}
+                        className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+                      >
+                        {assignCompanyLicenses.map((lic) => (
+                          <option key={lic.license_id} value={lic.license_id}>
+                            {lic.license_number} — {lic.licenseType?.name || "License"} ({lic.mineral_type || "Concession"})
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium mb-1">Reporting Frequency *</label>
-                  <select
-                    value={selectedFrequencyId}
-                    onChange={(e) => setSelectedFrequencyId(e.target.value)}
-                    className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
-                  >
-                    {frequencies.map((f) => (
-                      <option key={f.frequency_id} value={f.frequency_id}>
-                        {f.name} ({f.code})
-                      </option>
-                    ))}
-                  </select>
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">Production Item *</label>
+                    <select
+                      value={selectedItemId}
+                      onChange={(e) => setSelectedItemId(e.target.value)}
+                      className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+                    >
+                      {licenseItems.map((i) => (
+                        <option key={i.production_item_id} value={i.production_item_id}>
+                          {i.name} ({i.code}) — Base: {i.baseUnit?.symbol || i.baseUnit?.name}
+                        </option>
+                      ))}
+                    </select>
+                    {selectedLicenseId && !licenseItemsLoading && licenseItems.length === 0 && (
+                      <p className="mt-1 text-[11px] text-amber-700">{NO_LICENSE_ITEMS_MESSAGE}</p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">Reporting Frequency *</label>
+                    <select
+                      value={selectedFrequencyId}
+                      onChange={(e) => setSelectedFrequencyId(e.target.value)}
+                      className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+                    >
+                      {frequencies.map((f) => (
+                        <option key={f.frequency_id} value={f.frequency_id}>
+                          {f.name} ({f.code})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">Target Allocation Depth *</label>
+                    <select
+                      value={allocationDepth}
+                      onChange={(e) => setAllocationDepth(e.target.value)}
+                      className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+                    >
+                      <option value="annual">Annual Target Only</option>
+                      <option value="semi_annual">Annual → Semiannual</option>
+                      <option value="quarterly">Annual → Quarterly</option>
+                      <option value="monthly">Annual → Monthly</option>
+                    </select>
+                  </div>
+
+                  <div className="flex flex-col justify-end">
+                    <div className="rounded-md border bg-blue-50/50 dark:bg-blue-950/20 border-blue-200 dark:border-blue-900 px-3 py-2 text-xs text-blue-800 dark:text-blue-200">
+                      <strong>Plan Schedule:</strong> {activePlan.title} ({activePlan.calendar_system}: {activePlan.start_date} &rarr; {activePlan.end_date})
+                    </div>
+                  </div>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-medium mb-1">Target Allocation Depth *</label>
-                  <select
-                    value={allocationDepth}
-                    onChange={(e) => setAllocationDepth(e.target.value)}
-                    className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
-                  >
-                    <option value="annual">Annual Target Only</option>
-                    <option value="semi_annual">Annual → Semiannual</option>
-                    <option value="quarterly">Annual → Quarterly</option>
-                    <option value="monthly">Annual → Monthly</option>
-                  </select>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 items-center pt-1">
+                  <div className="flex items-center gap-2 rounded-md border bg-muted/20 px-3 py-2">
+                    <input
+                      type="checkbox"
+                      id="requiresReviewCheck"
+                      checked={requiresReview}
+                      onChange={(e) => setRequiresReview(e.target.checked)}
+                      className="rounded text-teal-600 focus:ring-teal-500"
+                    />
+                    <label htmlFor="requiresReviewCheck" className="text-xs font-medium cursor-pointer">
+                      Require Federal Review &amp; Approval for Daily Reports
+                    </label>
+                  </div>
+
+                  <div>
+                    <Input
+                      placeholder="Optional administrative notes..."
+                      value={notes}
+                      onChange={(e) => setNotes(e.target.value)}
+                      className="h-9 text-sm"
+                    />
+                  </div>
                 </div>
               </div>
 
-              <div className="rounded-lg border bg-blue-50/50 dark:bg-blue-950/20 border-blue-200 dark:border-blue-900 p-2.5 text-xs text-blue-800 dark:text-blue-200">
-                <strong>Plan Schedule:</strong> {activePlan.title} ({activePlan.calendar_system}: {activePlan.start_date} &rarr; {activePlan.end_date}). Effective dates are inherited automatically.
-              </div>
-
-              <div className="flex items-center gap-2 pt-1">
-                <input
-                  type="checkbox"
-                  id="requiresReviewCheck"
-                  checked={requiresReview}
-                  onChange={(e) => setRequiresReview(e.target.checked)}
-                  className="rounded text-teal-600 focus:ring-teal-500"
-                />
-                <label htmlFor="requiresReviewCheck" className="text-xs cursor-pointer">
-                  Require Federal Review & Approval for Daily Reports
-                </label>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium mb-1">Administrative Notes</label>
-                <textarea
-                  rows={2}
-                  className="w-full rounded-md border bg-background p-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
-                  placeholder="Optional assignment instructions..."
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                />
-              </div>
-
-              </div>
-
-              <div className="px-4 sm:px-6 py-3 border-t bg-card shrink-0 flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+              <div className="px-6 py-3 border-t bg-muted/10 flex flex-col-reverse sm:flex-row sm:justify-end gap-2 rounded-b-2xl">
                 <Button
                   type="button"
                   variant="outline"

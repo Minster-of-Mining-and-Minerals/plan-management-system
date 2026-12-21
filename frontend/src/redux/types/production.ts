@@ -248,6 +248,14 @@ export interface CompanyProductionAssignment {
   allow_report_updates?: boolean;
   is_active: boolean;
   notes?: string | null;
+  reports_summary?: {
+    total_reports: number;
+    reports: Array<{
+      report_date: string;
+      status: string;
+      period_label?: string | null;
+    }>;
+  };
   company?: {
     company_id: string;
     name: string;
