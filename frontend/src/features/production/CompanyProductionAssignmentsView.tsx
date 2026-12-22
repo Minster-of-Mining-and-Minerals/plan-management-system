@@ -18,6 +18,8 @@ import {
   Lock,
   ArrowLeft,
   Star,
+  ChevronDown,
+  ChevronRight,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -92,6 +94,7 @@ function CompanyProductionAssignmentsInner({
   const [companyFilter, setCompanyFilter] = useState("all");
   const [reportingStatusFilter, setReportingStatusFilter] = useState("all");
   const [periodFilter, setPeriodFilter] = useState("all");
+  const [collapsedCompanies, setCollapsedCompanies] = useState<Record<string, boolean>>({});
 
   const { data: favoriteAssignmentIds = [] } = useGetFavoriteAssignmentsQuery();
   const [toggleFavoriteAssignment] = useToggleFavoriteAssignmentMutation();
@@ -309,6 +312,51 @@ function CompanyProductionAssignmentsInner({
     pendingAmendmentsMap,
     favoriteSet,
   ]);
+
+  const groupedCompanies = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        company_id: string;
+        company_name: string;
+        company_code: string;
+        hasFavorite: boolean;
+        assignments: CompanyProductionAssignment[];
+      }
+    >();
+
+    for (const a of filteredAssignments) {
+      const cId = a.company_id || "unknown";
+      if (!map.has(cId)) {
+        map.set(cId, {
+          company_id: cId,
+          company_name: a.company?.name || "Unknown Company",
+          company_code: a.company?.code || "",
+          hasFavorite: false,
+          assignments: [],
+        });
+      }
+      const grp = map.get(cId)!;
+      if (favoriteSet.has(a.assignment_id)) grp.hasFavorite = true;
+      grp.assignments.push(a);
+    }
+
+    return Array.from(map.values()).sort((a, b) => {
+      if (a.hasFavorite !== b.hasFavorite) return a.hasFavorite ? -1 : 1;
+      return a.company_name.localeCompare(b.company_name);
+    });
+  }, [filteredAssignments, favoriteSet]);
+
+  const isCompanyExpanded = (companyIdKey: string) => !collapsedCompanies[companyIdKey];
+  const toggleCompany = (companyIdKey: string) => {
+    setCollapsedCompanies((prev) => ({ ...prev, [companyIdKey]: !prev[companyIdKey] }));
+  };
+  const expandAllCompanies = () => setCollapsedCompanies({});
+  const collapseAllCompanies = () => {
+    const next: Record<string, boolean> = {};
+    for (const g of groupedCompanies) next[g.company_id] = true;
+    setCollapsedCompanies(next);
+  };
 
   // Synchronize assign license default when company or its licenses load
   useEffect(() => {
@@ -760,10 +808,22 @@ function CompanyProductionAssignmentsInner({
       cell: ({ row }) => {
         const rootTarget = row.original.targets?.find((t) => t.target_period_type === "year");
         const isDocOnly = row.original.license?.licenseType?.reporting_mode === "document_only";
+        const hasPendingAmendment = pendingAmendmentsMap.has(row.original.assignment_id);
+        const isTargetSubmitted =
+          rootTarget?.status === "submitted" ||
+          rootTarget?.status === "under_review" ||
+          rootTarget?.status === "revision_requested" ||
+          rootTarget?.status === "approved" ||
+          rootTarget?.status === "published" ||
+          rootTarget?.status === "rejected";
+        const isTargetApproved =
+          rootTarget?.status === "approved" || rootTarget?.status === "published";
+        const canManageWindows = isDocOnly || isTargetApproved;
+
         return (
           <div className="text-right flex items-center justify-end gap-2">
             {!isDocOnly && (
-              pendingAmendmentsMap.has(row.original.assignment_id) ? (
+              hasPendingAmendment ? (
                 <Button
                   variant="default"
                   size="sm"
@@ -776,7 +836,7 @@ function CompanyProductionAssignmentsInner({
                   <Scale className="h-3.5 w-3.5" />
                   Review Amendment
                 </Button>
-              ) : (
+              ) : isTargetSubmitted ? (
                 <Button
                   variant="default"
                   size="sm"
@@ -789,16 +849,36 @@ function CompanyProductionAssignmentsInner({
                   <ShieldCheck className="h-3.5 w-3.5" />
                   Review Targets
                 </Button>
+              ) : (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled
+                  title="Target has not been submitted by the company yet"
+                  className="h-8 text-xs flex items-center gap-1.5 text-muted-foreground opacity-70 cursor-not-allowed"
+                >
+                  <Clock className="h-3.5 w-3.5" />
+                  Target Not Submitted
+                </Button>
               )
             )}
             <Button
               variant="outline"
               size="sm"
+              disabled={!canManageWindows}
               onClick={() => setLockedWindowAssignment(row.original)}
-              className="text-xs h-8 px-2 border-amber-300 text-amber-800 dark:text-amber-400 dark:border-amber-700 hover:bg-amber-50 dark:hover:bg-amber-950 flex items-center gap-1"
-              title="Manage Period Windows & Locks"
+              className={`text-xs h-8 px-2 flex items-center gap-1 ${
+                canManageWindows
+                  ? "border-amber-300 text-amber-800 dark:text-amber-400 dark:border-amber-700 hover:bg-amber-50 dark:hover:bg-amber-950"
+                  : "opacity-60 cursor-not-allowed text-muted-foreground"
+              }`}
+              title={
+                canManageWindows
+                  ? "Manage Period Windows & Locks"
+                  : "Windows / Lock is available once the production target is approved"
+              }
             >
-              <Lock className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+              <Lock className={`h-3.5 w-3.5 ${canManageWindows ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground"}`} />
               Windows / Lock
             </Button>
             <Button
@@ -1010,15 +1090,108 @@ function CompanyProductionAssignmentsInner({
           </button>
         </div>
 
-        <DataTable
-          columns={columns}
-          data={filteredAssignments}
-          isLoading={isLoading}
-          isError={isError}
-          errorMessage="Failed to load company production assignments."
-          onRetry={refetch}
-          resetKey={`${searchQuery}-${companyFilter}`}
-        />
+        {/* Collapsible Company-Grouped Assignments */}
+        {isLoading ? (
+          <DataTable
+            columns={columns}
+            data={[]}
+            isLoading={true}
+          />
+        ) : isError ? (
+          <DataTable
+            columns={columns}
+            data={[]}
+            isError={true}
+            errorMessage="Failed to load company production assignments."
+            onRetry={refetch}
+          />
+        ) : groupedCompanies.length === 0 ? (
+          <div className="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">
+            No company production assignments match the current filters.
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>
+                Showing <strong className="text-foreground">{groupedCompanies.length}</strong>{" "}
+                {groupedCompanies.length === 1 ? "company" : "companies"} ({filteredAssignments.length} assignments)
+              </span>
+              <div className="flex items-center gap-2">
+                <Button type="button" variant="outline" size="sm" className="h-7 text-xs" onClick={expandAllCompanies}>
+                  Expand All
+                </Button>
+                <Button type="button" variant="outline" size="sm" className="h-7 text-xs" onClick={collapseAllCompanies}>
+                  Collapse All
+                </Button>
+              </div>
+            </div>
+
+            {groupedCompanies.map((group) => {
+              const isExpanded = isCompanyExpanded(group.company_id);
+              return (
+                <div
+                  key={group.company_id}
+                  className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden bg-white dark:bg-slate-900 shadow-sm transition-all"
+                >
+                  <div
+                    onClick={() => toggleCompany(group.company_id)}
+                    className="w-full flex items-center justify-between p-3.5 bg-slate-50/90 hover:bg-slate-100 dark:bg-slate-800/60 dark:hover:bg-slate-800 transition-colors cursor-pointer select-none border-b border-slate-200/80 dark:border-slate-800"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="p-1 rounded-md bg-white dark:bg-slate-700 shadow-xs text-slate-500 shrink-0">
+                        {isExpanded ? (
+                          <ChevronDown className="h-4 w-4" />
+                        ) : (
+                          <ChevronRight className="h-4 w-4" />
+                        )}
+                      </div>
+                      <Building2 className="h-5 w-5 text-teal-600 shrink-0" />
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="font-semibold text-sm sm:text-base text-slate-900 dark:text-slate-100 truncate">
+                            {group.company_name}
+                          </h3>
+                          {group.company_code && (
+                            <Badge variant="outline" className="text-[11px] font-mono">
+                              {group.company_code}
+                            </Badge>
+                          )}
+                          <Badge
+                            variant="secondary"
+                            className="text-[11px] font-mono px-2 py-0.5 bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 shrink-0"
+                          >
+                            {group.assignments.length}{" "}
+                            {group.assignments.length === 1 ? "Item" : "Items"}
+                          </Badge>
+                          {group.hasFavorite && (
+                            <Badge
+                              variant="outline"
+                              className="text-[10px] bg-amber-50 text-amber-700 border-amber-300 dark:bg-amber-950/40 dark:text-amber-300 gap-1"
+                            >
+                              <Star className="h-2.5 w-2.5 fill-amber-400 text-amber-500" />
+                              Pinned
+                            </Badge>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {isExpanded && (
+                    <div className="p-2 sm:p-4 bg-white dark:bg-slate-900 border-t border-slate-100 dark:border-slate-800">
+                      <DataTable
+                        columns={columns}
+                        data={group.assignments}
+                        defaultPageSize={10}
+                        resetKey={`${searchQuery}-${companyFilter}-${reportingStatusFilter}-${periodFilter}-${group.company_id}`}
+                      />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </TableLayout>
 
       {/* Modal 1: Assign Production Item */}
