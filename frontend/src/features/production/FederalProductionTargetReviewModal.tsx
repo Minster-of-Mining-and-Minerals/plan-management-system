@@ -564,7 +564,19 @@ export function FederalProductionTargetReviewModal({
               </div>
             )}
 
-            {/* Decision Comments & Action Buttons */}
+            {/* Decision Comments & Action Buttons (hidden if proposal is already approved) */}
+            {effectiveMode !== "amendment" &&
+            (proposal?.status === "approved" || proposal?.status === "published") ? (
+              <div className="border-t pt-4 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2 text-xs text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 rounded-lg px-3 py-2 flex-1">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>This production target has already been approved and is active.</span>
+                </div>
+                <Button variant="outline" size="sm" onClick={onClose}>
+                  Close
+                </Button>
+              </div>
+            ) : (
             <div className="border-t pt-4 space-y-3">
               <label className="block text-xs font-bold text-foreground">
                 Federal Reviewer Feedback / Justification Comments
@@ -665,6 +677,7 @@ export function FederalProductionTargetReviewModal({
                 )}
               </div>
             </div>
+            )}
           </div>
         )}
       </div>
