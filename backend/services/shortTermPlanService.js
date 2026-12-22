@@ -1352,8 +1352,15 @@ class ShortTermPlanService {
     const sectorMap = new Map();
     const assigneeMap = new Map();
     const kpiProgress = [];
+    const reportStatusItems = [];
     const evalModeBreakdown = { number: 0, percentage: 0, frequency: 0 };
     const sectorKpiIds = new Map();
+    const viewCaps = resolveActorViewCapabilities(currentUser, filters.view_scope);
+    const isApprover = Boolean(
+      (viewCaps.hasApprove && currentUser?.internal_structure_id) ||
+        (viewCaps.hasValidate &&
+          (currentUser?.government_structure_id || currentUser?.internal_structure_id))
+    );
 
     let totalKpis = 0;
     let totalAssignments = 0;
@@ -1387,8 +1394,6 @@ class ShortTermPlanService {
       const isOwnerPlan =
         effectiveSectorSet === null ||
         Boolean(pJson.government_structure_id && effectiveSectorSet.has(pJson.government_structure_id));
-
-      const viewCaps = resolveActorViewCapabilities(currentUser, filters.view_scope);
 
       let planHasVisibleAssignment = false;
       const kpisWithVisibleAssignments = [];
@@ -1449,7 +1454,7 @@ class ShortTermPlanService {
             }
           }
 
-          const { summary } = summarizeAssignmentByPeriodScope(
+          const { divisions: scopedDivisions, summary } = summarizeAssignmentByPeriodScope(
             kpi,
             a,
             divisions,
@@ -1512,6 +1517,36 @@ class ShortTermPlanService {
           }
           const asgEntry = assigneeMap.get(assigneeKey);
           asgEntry.assigned_kpis += 1;
+
+          for (const div of scopedDivisions || []) {
+            const rep = div.report || null;
+            let statusBucket = "not_reported";
+            if (rep) {
+              if (!rep.review_status || rep.review_status === "approved") {
+                statusBucket = "approved";
+              } else if (rep.review_status === "rejected") {
+                statusBucket = "rejected";
+              } else {
+                statusBucket = "reported";
+              }
+            }
+            reportStatusItems.push({
+              id: `${a.assignment_id}:${div.period_label}`,
+              short_term_kpi_id: kpi.short_term_kpi_id,
+              code: kpi.code,
+              title: kpi.title,
+              unit: kpi.unit,
+              sector_name: sName,
+              assignee_name: assigneeName,
+              period_label: div.period_label,
+              status: statusBucket,
+              review_status: rep?.review_status || null,
+              actual_value: rep?.actual_value ?? null,
+              planned_target: div.planned_target ?? null,
+              submitted_at: rep?.submitted_at || null,
+              review_comment: rep?.review_comment || null,
+            });
+          }
           asgEntry.total_reports += summary.reported_count;
           asgEntry.numeric_reports += summary.numeric_reports_count;
           asgEntry.narrative_only_reports += summary.narrative_only_count;
@@ -1582,6 +1617,7 @@ class ShortTermPlanService {
         total_kpis: totalKpis,
         total_assignments: totalAssignments,
         total_reports: totalReports,
+        is_approver: isApprover,
         // Not yet counted: waiting at an approval gate, or returned to the reporter.
         pending_approval_reports: pendingApprovalReports,
         rejected_reports: rejectedReports,
@@ -1598,6 +1634,7 @@ class ShortTermPlanService {
       bySector,
       byAssignee,
       kpiProgress,
+      reportStatusItems,
     };
   }
 

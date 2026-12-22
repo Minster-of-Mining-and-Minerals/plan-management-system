@@ -232,6 +232,7 @@ export interface ShortTermDashboardAnalytics {
     total_kpis: number;
     total_assignments: number;
     total_reports: number;
+    is_approver?: boolean;
     /** Reports waiting at an approval gate (not counted yet). */
     pending_approval_reports?: number;
     /** Reports returned to the reporter (not counted). */
@@ -281,4 +282,22 @@ export interface ShortTermDashboardAnalytics {
     achievement_percent: number | null;
     reports_count: number;
   }>;
+  reportStatusItems?: ShortTermReportStatusItem[];
+}
+
+export interface ShortTermReportStatusItem {
+  id: string;
+  short_term_kpi_id: string;
+  code: string;
+  title: string;
+  unit: string;
+  sector_name: string;
+  assignee_name: string;
+  period_label: string;
+  status: "reported" | "approved" | "rejected" | "not_reported";
+  review_status: string | null;
+  actual_value: number | null;
+  planned_target: number | null;
+  submitted_at: string | null;
+  review_comment: string | null;
 }

@@ -3,6 +3,7 @@
 import { Link } from "@/i18n/navigation";
 import React, { useMemo, useState } from "react";
 import { useGetShortTermAnalyticsQuery } from "@/redux/api/shortTermPlanApi";
+import type { ShortTermReportStatusItem } from "@/redux/types/shortTermPlan";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -32,7 +33,13 @@ import {
   Building2,
   Users,
   Search,
+  Clock,
+  XCircle,
+  AlertCircle,
 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { SortableTableHead } from "@/components/common/SortableTableHead";
+import { useTableSorting } from "@/utils/tableSortUtils";
 
 interface ShortTermDashboardTabProps {
   planId?: string;
@@ -86,6 +93,12 @@ export function ShortTermDashboardTab({
 
   const [assigneeSearch, setAssigneeSearch] = useState("");
   const [internalKpiSearch, setInternalKpiSearch] = useState("");
+  const [statusCardTab, setStatusCardTab] = useState<"reported" | "approved" | "rejected" | "not_reported">("reported");
+  const {
+    sortState: statusSortState,
+    toggleSort: toggleStatusSort,
+    sortRows: sortStatusRows,
+  } = useTableSorting<ShortTermReportStatusItem>();
 
   const effectiveKpiSearch = (nameFilter || internalKpiSearch).trim().toLowerCase();
 
@@ -117,6 +130,31 @@ export function ShortTermDashboardTab({
     return list;
   }, [analytics?.kpiProgress, effectiveKpiSearch, performanceFilter]);
 
+  const filteredReportStatusItems = useMemo(() => {
+    const items = analytics?.reportStatusItems || [];
+    const allowedKpiIds =
+      performanceFilter && performanceFilter !== "all"
+        ? new Set(filteredKpiProgress.map((k) => k.short_term_kpi_id))
+        : null;
+    const q = effectiveKpiSearch;
+    return items.filter((item) => {
+      if (allowedKpiIds && !allowedKpiIds.has(item.short_term_kpi_id)) return false;
+      if (q) {
+        const hay = `${item.code} ${item.title} ${item.sector_name} ${item.assignee_name} ${item.period_label}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [analytics?.reportStatusItems, filteredKpiProgress, performanceFilter, effectiveKpiSearch]);
+
+  const statusBuckets = useMemo(() => {
+    const reported = filteredReportStatusItems.filter((i) => i.status === "reported");
+    const approved = filteredReportStatusItems.filter((i) => i.status === "approved");
+    const rejected = filteredReportStatusItems.filter((i) => i.status === "rejected");
+    const not_reported = filteredReportStatusItems.filter((i) => i.status === "not_reported");
+    return { reported, approved, rejected, not_reported };
+  }, [filteredReportStatusItems]);
+
   if (isLoading) {
     return (
       <Card>
@@ -144,8 +182,8 @@ export function ShortTermDashboardTab({
 
   return (
     <div className="space-y-6">
-      {/* Reports not yet counted (approval gate) */}
-      {(pendingReports > 0 || returnedReports > 0) && (
+      {/* Reports not yet counted (approval gate) — shown to approvers only */}
+      {Boolean(overview.is_approver) && (pendingReports > 0 || returnedReports > 0) && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           <span>
             Figures include <strong>approved reports only</strong>.{" "}
@@ -457,6 +495,137 @@ export function ShortTermDashboardTab({
                       </TableRow>
                     );
                   })
+                )}
+              </TableBody>
+            </Table>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Unified Report Status Breakdown Card (Reported, Approved, Rejected, Not Reported) */}
+      <Card>
+        <CardHeader className="pb-3">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div>
+              <CardTitle className="text-base">Report Status Breakdown</CardTitle>
+              <CardDescription className="text-xs">
+                Filtered view of Reported (pending review), Approved, Rejected, and Not Reported KPIs ({formatPeriodScopeLabel(periodScope)})
+              </CardDescription>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button
+                type="button"
+                size="sm"
+                variant={statusCardTab === "reported" ? "default" : "outline"}
+                className="h-8 text-xs gap-1.5"
+                onClick={() => setStatusCardTab("reported")}
+              >
+                <Clock className="h-3.5 w-3.5" />
+                Reported ({statusBuckets.reported.length})
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={statusCardTab === "approved" ? "default" : "outline"}
+                className="h-8 text-xs gap-1.5"
+                onClick={() => setStatusCardTab("approved")}
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                Approved ({statusBuckets.approved.length})
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={statusCardTab === "rejected" ? "default" : "outline"}
+                className="h-8 text-xs gap-1.5"
+                onClick={() => setStatusCardTab("rejected")}
+              >
+                <XCircle className="h-3.5 w-3.5" />
+                Rejected ({statusBuckets.rejected.length})
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={statusCardTab === "not_reported" ? "default" : "outline"}
+                className="h-8 text-xs gap-1.5"
+                onClick={() => setStatusCardTab("not_reported")}
+              >
+                <AlertCircle className="h-3.5 w-3.5" />
+                Not Reported ({statusBuckets.not_reported.length})
+              </Button>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <div className="rounded-md border overflow-x-auto max-h-[360px] overflow-y-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <SortableTableHead sortKey="code" sortMode="alphabet" sortState={statusSortState} onSort={toggleStatusSort}>Code</SortableTableHead>
+                  <SortableTableHead sortKey="title" sortMode="alphabet" sortState={statusSortState} onSort={toggleStatusSort}>KPI Title</SortableTableHead>
+                  <SortableTableHead sortKey="assignee_name" sortMode="alphabet" sortState={statusSortState} onSort={toggleStatusSort}>Sector / Assignee</SortableTableHead>
+                  <SortableTableHead sortKey="period_label" sortMode="alphabet" sortState={statusSortState} onSort={toggleStatusSort}>Period</SortableTableHead>
+                  <SortableTableHead sortKey="actual_value" sortMode="numeric" sortState={statusSortState} onSort={toggleStatusSort} align="right">Reported / Target</SortableTableHead>
+                  <SortableTableHead sortKey="submitted_at" sortMode="date" sortState={statusSortState} onSort={toggleStatusSort}>Submitted</SortableTableHead>
+                  <TableHead className="text-right">Status</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {statusBuckets[statusCardTab].length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={7} className="text-center text-xs text-muted-foreground py-6">
+                      No items in this category for the selected filters.
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  sortStatusRows(statusBuckets[statusCardTab], (item, key) => {
+                    switch (key) {
+                      case "code": return item.code;
+                      case "title": return item.title;
+                      case "assignee_name": return item.assignee_name || item.sector_name;
+                      case "period_label": return item.period_label;
+                      case "actual_value": return item.actual_value;
+                      case "submitted_at": return item.submitted_at;
+                      default: return "";
+                    }
+                  }).slice(0, 100).map((item) => (
+                    <TableRow key={item.id}>
+                      <TableCell className="font-mono text-xs">
+                        <Link href={`/short-term-plan/kpis/${item.short_term_kpi_id}`} className="text-primary hover:underline">
+                          {item.code}
+                        </Link>
+                      </TableCell>
+                      <TableCell className="text-xs max-w-xs truncate" title={item.title}>
+                        {item.title}
+                      </TableCell>
+                      <TableCell className="text-xs">
+                        <div className="font-medium">{item.assignee_name}</div>
+                        <div className="text-[11px] text-muted-foreground">{item.sector_name}</div>
+                      </TableCell>
+                      <TableCell className="text-xs whitespace-nowrap">{item.period_label}</TableCell>
+                      <TableCell className="text-right text-xs font-mono">
+                        {item.actual_value !== null ? item.actual_value : "—"} / {item.planned_target ?? "—"} ({item.unit})
+                      </TableCell>
+                      <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
+                        {item.submitted_at ? new Date(item.submitted_at).toLocaleDateString() : "—"}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {item.status === "approved" ? (
+                          <Badge className="bg-emerald-100 text-emerald-800 border-0 text-[10px]">Approved</Badge>
+                        ) : item.status === "reported" ? (
+                          <Badge className="bg-amber-100 text-amber-800 border-0 text-[10px]">
+                            {item.review_status === "pending_validation" ? "Pending Validation" : "Pending Approval"}
+                          </Badge>
+                        ) : item.status === "rejected" ? (
+                          <Badge className="bg-rose-100 text-rose-800 border-0 text-[10px]" title={item.review_comment || ""}>
+                            Rejected
+                          </Badge>
+                        ) : (
+                          <Badge variant="outline" className="text-[10px] text-muted-foreground">Not Reported</Badge>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))
                 )}
               </TableBody>
             </Table>
