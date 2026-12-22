@@ -313,6 +313,29 @@ function CompanyProductionAssignmentsInner({
     favoriteSet,
   ]);
 
+  const activeDisplayPeriod = useMemo(() => {
+    if (resolvedPeriodRange) return resolvedPeriodRange;
+    const todayStr = new Date().toISOString().slice(0, 10);
+    return (
+      planMonthPeriods.find((p) => todayStr >= p.start_date && todayStr <= p.end_date) ||
+      planMonthPeriods[0] ||
+      null
+    );
+  }, [resolvedPeriodRange, planMonthPeriods]);
+
+  const countReportsInPeriod = (
+    a: CompanyProductionAssignment,
+    period: { period_label: string; start_date: string; end_date: string } | null
+  ) => {
+    const reportsList = a.reports_summary?.reports || [];
+    if (!period) return reportsList.length;
+    return reportsList.filter(
+      (r) =>
+        (r.report_date >= period.start_date && r.report_date <= period.end_date) ||
+        (r.period_label && r.period_label === period.period_label)
+    ).length;
+  };
+
   const groupedCompanies = useMemo(() => {
     const map = new Map<
       string,
@@ -803,6 +826,36 @@ function CompanyProductionAssignmentsInner({
       },
     },
     {
+      id: "periodReportingStatus",
+      header: activeDisplayPeriod
+        ? `Reporting (${activeDisplayPeriod.period_label})`
+        : "Period Reporting",
+      cell: ({ row }) => {
+        const count = countReportsInPeriod(row.original, activeDisplayPeriod);
+        const periodDesc = activeDisplayPeriod
+          ? `${activeDisplayPeriod.period_label}: ${activeDisplayPeriod.start_date} → ${activeDisplayPeriod.end_date}`
+          : "All periods";
+        return count > 0 ? (
+          <Badge
+            variant="outline"
+            title={periodDesc}
+            className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 text-[10px] gap-1"
+          >
+            <CheckCircle2 className="h-2.5 w-2.5" />
+            Reported ({count})
+          </Badge>
+        ) : (
+          <Badge
+            variant="outline"
+            title={periodDesc}
+            className="bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 border-rose-300 dark:border-rose-800 text-[10px]"
+          >
+            Not Reported
+          </Badge>
+        );
+      },
+    },
+    {
       id: "actions",
       header: "Actions",
       cell: ({ row }) => {
@@ -1128,6 +1181,12 @@ function CompanyProductionAssignmentsInner({
 
             {groupedCompanies.map((group) => {
               const isExpanded = isCompanyExpanded(group.company_id);
+              const reportedInGroup = group.assignments.filter(
+                (a) => countReportsInPeriod(a, activeDisplayPeriod) > 0
+              ).length;
+              const totalInGroup = group.assignments.length;
+              const allReported = totalInGroup > 0 && reportedInGroup === totalInGroup;
+              const noneReported = reportedInGroup === 0;
               return (
                 <div
                   key={group.company_id}
@@ -1162,6 +1221,19 @@ function CompanyProductionAssignmentsInner({
                           >
                             {group.assignments.length}{" "}
                             {group.assignments.length === 1 ? "Item" : "Items"}
+                          </Badge>
+                          <Badge
+                            variant="outline"
+                            className={`text-[11px] font-mono px-2 py-0.5 shrink-0 ${
+                              allReported
+                                ? "bg-emerald-500/15 text-emerald-700 border-emerald-500/30"
+                                : noneReported
+                                ? "bg-rose-50 text-rose-700 border-rose-300 dark:bg-rose-950/40 dark:text-rose-300"
+                                : "bg-amber-50 text-amber-700 border-amber-300 dark:bg-amber-950/40 dark:text-amber-300"
+                            }`}
+                          >
+                            {reportedInGroup}/{totalInGroup} Reported
+                            {activeDisplayPeriod ? ` (${activeDisplayPeriod.period_label})` : ""}
                           </Badge>
                           {group.hasFavorite && (
                             <Badge

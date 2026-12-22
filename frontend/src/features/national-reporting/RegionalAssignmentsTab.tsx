@@ -6,6 +6,7 @@ import {
   useUpdateNationalAssignmentMutation,
   useDeleteNationalAssignmentMutation,
   useGetNationalCategoriesQuery,
+  useGetPeriodConfigsQuery,
 } from "@/redux/api/nationalReportingApi";
 import { useReportingTargetUnits } from "./useReportingTargetUnits";
 import { NationalReportingAssignment } from "@/redux/types/nationalReporting";
@@ -58,6 +59,8 @@ export function RegionalAssignmentsTab() {
   const [regionFilter, setRegionFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [mandatoryFilter, setMandatoryFilter] = useState("all");
+  const [periodFilter, setPeriodFilter] = useState("current_month");
+  const [reportingStatusFilter, setReportingStatusFilter] = useState("all");
 
   const [editingAssignment, setEditingAssignment] = useState<NationalReportingAssignment | null>(null);
   const [statusDraft, setStatusDraft] = useState<"active" | "suspended" | "withdrawn">("active");
@@ -86,8 +89,59 @@ export function RegionalAssignmentsTab() {
 
   const { data: regions = [] } = useReportingTargetUnits();
   const { data: customCategories = [] } = useGetNationalCategoriesQuery();
+  const { data: periodConfigs = [] } = useGetPeriodConfigsQuery();
   const [updateAssignment, { isLoading: isUpdating }] = useUpdateNationalAssignmentMutation();
   const [deleteAssignment, { isLoading: isDeleting }] = useDeleteNationalAssignmentMutation();
+
+  const todayStr = useMemo(() => new Date().toISOString().slice(0, 10), []);
+
+  const periodCustomNameMap = useMemo(() => {
+    const map: Record<string, string> = {};
+    const monthlyCfg = (periodConfigs || []).find((c) => c.frequency === "monthly");
+    (monthlyCfg?.divisions || []).forEach((d) => {
+      if (d.custom_name) {
+        map[d.default_name] = d.custom_name;
+        map[d.division_key] = d.custom_name;
+      }
+    });
+    return map;
+  }, [periodConfigs]);
+
+  const availablePeriodOptions = useMemo(() => {
+    const seen = new Map<string, { label: string; start_date: string; end_date: string }>();
+    for (const a of assignments) {
+      for (const p of a.recurringPeriods || []) {
+        if (!seen.has(p.period_label)) {
+          seen.set(p.period_label, {
+            label: p.period_label,
+            start_date: p.start_date,
+            end_date: p.end_date,
+          });
+        }
+      }
+    }
+    return Array.from(seen.values());
+  }, [assignments]);
+
+  const resolvePeriodForAssignment = React.useCallback(
+    (a: NationalReportingAssignment) => {
+      const periods = a.recurringPeriods || [];
+      if (!periods.length) return null;
+      const curIdx = periods.findIndex(
+        (p) => todayStr >= p.start_date && todayStr <= p.end_date
+      );
+      if (periodFilter === "current_month") {
+        return curIdx >= 0 ? periods[curIdx] : periods[0];
+      }
+      if (periodFilter === "past_month") {
+        if (curIdx > 0) return periods[curIdx - 1];
+        const past = periods.filter((p) => p.end_date < todayStr);
+        return past.length ? past[past.length - 1] : null;
+      }
+      return periods.find((p) => p.period_label === periodFilter) || null;
+    },
+    [periodFilter, todayStr]
+  );
 
   const categoryMap = useMemo(() => {
     const map = new Map<string, { code: string; label: string; icon?: string }>();
@@ -165,7 +219,7 @@ export function RegionalAssignmentsTab() {
   };
 
   // Filtered dataset
-  const filteredData = useMemo(() => {
+  const baseFilteredData = useMemo(() => {
     return assignments.filter((a) => {
       if (regionFilter !== "all" && a.region_id !== regionFilter) return false;
       if (statusFilter !== "all" && a.status !== statusFilter) return false;
@@ -184,6 +238,26 @@ export function RegionalAssignmentsTab() {
       ]);
     });
   }, [assignments, regionFilter, statusFilter, mandatoryFilter, searchQuery, categoryMap]);
+
+  const reportingSummary = useMemo(() => {
+    let reported = 0;
+    let notReported = 0;
+    for (const a of baseFilteredData) {
+      const p = resolvePeriodForAssignment(a);
+      if (p?.status === "published") reported += 1;
+      else notReported += 1;
+    }
+    return { reported, notReported };
+  }, [baseFilteredData, resolvePeriodForAssignment]);
+
+  const filteredData = useMemo(() => {
+    if (reportingStatusFilter === "all") return baseFilteredData;
+    return baseFilteredData.filter((a) => {
+      const p = resolvePeriodForAssignment(a);
+      const isReported = p?.status === "published";
+      return reportingStatusFilter === "reported" ? isReported : !isReported;
+    });
+  }, [baseFilteredData, reportingStatusFilter, resolvePeriodForAssignment]);
 
   // Columns definition
   const columns: ColumnDef<NationalReportingAssignment>[] = useMemo(
@@ -365,6 +439,42 @@ export function RegionalAssignmentsTab() {
       },
     },
     {
+      id: "period_reporting_status",
+      header: "Period Reporting",
+      cell: ({ row }) => {
+        const p = resolvePeriodForAssignment(row.original);
+        if (!p) {
+          return <span className="text-xs text-muted-foreground italic">No schedule</span>;
+        }
+        const isReported = p.status === "published";
+        const customName = periodCustomNameMap[p.period_label];
+        const pTitle = `${customName ? `${p.period_label} (${customName})` : p.period_label}: ${p.start_date} → ${p.end_date}`;
+        return isReported ? (
+          <div className="space-y-0.5" title={pTitle}>
+            <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 text-[11px] gap-1">
+              <CheckCircle className="h-3 w-3" />
+              Reported
+            </Badge>
+            <div className="text-[10px] text-muted-foreground font-mono">
+              {customName || p.period_label}
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-0.5" title={pTitle}>
+            <Badge
+              variant="outline"
+              className="bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 border-rose-300 dark:border-rose-800 text-[11px]"
+            >
+              Not Reported
+            </Badge>
+            <div className="text-[10px] text-muted-foreground font-mono">
+              {customName || p.period_label}
+            </div>
+          </div>
+        );
+      },
+    },
+    {
       id: "actions",
       header: "Actions",
       cell: ({ row }) => {
@@ -465,7 +575,7 @@ export function RegionalAssignmentsTab() {
         );
       },
     },
-  ], [categoryMap]);
+  ], [categoryMap, resolvePeriodForAssignment, periodCustomNameMap]);
 
   // Filters for TableLayout
   const filters: FilterField[] = [
@@ -479,6 +589,35 @@ export function RegionalAssignmentsTab() {
       options: [
         { label: "All Regional States", value: "all" },
         ...regions.map((r) => ({ label: r.name, value: r.region_id })),
+      ],
+    },
+    {
+      key: "reportingPeriod",
+      label: "Reporting Month",
+      type: "select",
+      placeholder: "This Month (Current)",
+      value: periodFilter,
+      onChange: setPeriodFilter,
+      options: [
+        { label: "This Month (Current)", value: "current_month" },
+        { label: "Past Month (Previous)", value: "past_month" },
+        ...availablePeriodOptions.map((p) => ({
+          label: `${periodCustomNameMap[p.label] ? `${p.label} — ${periodCustomNameMap[p.label]}` : p.label} (${p.start_date})`,
+          value: p.label,
+        })),
+      ],
+    },
+    {
+      key: "reportingStatus",
+      label: "Reporting Status",
+      type: "select",
+      placeholder: "All Reporting Statuses",
+      value: reportingStatusFilter,
+      onChange: setReportingStatusFilter,
+      options: [
+        { label: "All Reporting Statuses", value: "all" },
+        { label: "Reported", value: "reported" },
+        { label: "Not Reported", value: "not_reported" },
       ],
     },
     {
@@ -518,6 +657,29 @@ export function RegionalAssignmentsTab() {
         filters={filters}
         filterColumnsPerRow={3}
       >
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3 text-xs">
+          <div className="flex items-center gap-2">
+            <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 text-xs">
+              Reported: {reportingSummary.reported}
+            </Badge>
+            <Badge
+              variant="outline"
+              className="bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 border-rose-300 text-xs"
+            >
+              Not Reported: {reportingSummary.notReported}
+            </Badge>
+          </div>
+          <span className="text-[11px] text-muted-foreground">
+            Showing monthly submission status for{" "}
+            <strong className="text-foreground">
+              {periodFilter === "current_month"
+                ? "Current Month"
+                : periodFilter === "past_month"
+                ? "Previous Month"
+                : periodCustomNameMap[periodFilter] || periodFilter}
+            </strong>
+          </span>
+        </div>
         <DataTable
           columns={columns}
           data={filteredData}
@@ -525,7 +687,7 @@ export function RegionalAssignmentsTab() {
           isError={isError}
           errorMessage="Failed to load regional assignments."
           onRetry={refetch}
-          resetKey={`${searchQuery}-${regionFilter}-${statusFilter}-${mandatoryFilter}`}
+          resetKey={`${searchQuery}-${regionFilter}-${statusFilter}-${mandatoryFilter}-${periodFilter}-${reportingStatusFilter}`}
         />
       </TableLayout>
 
