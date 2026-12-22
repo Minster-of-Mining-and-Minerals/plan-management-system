@@ -101,8 +101,8 @@ function resolveActorViewCapabilities(currentUser, requestedScope = null) {
     hasManage ||
     perms.has("short_term_plan:view_own") ||
     perms.has("short_term_plan:view");
-  const hasApprove = hasManage || perms.has("short_term_plan:approve");
-  const hasValidate = hasManage || perms.has("short_term_plan:validate");
+  const hasApprove = perms.has("short_term_plan:approve");
+  const hasValidate = perms.has("short_term_plan:validate");
   const hasReviewAccess = hasApprove || hasValidate;
   const canReportPerm = hasManage || perms.has("short_term_plan:report");
 
@@ -127,9 +127,8 @@ function resolveActorViewCapabilities(currentUser, requestedScope = null) {
   };
 }
 
-function assignmentMatchesApprovalScope(assignment, subtreeDeptIds, currentUser, isSuperAdmin, viewCaps = {}) {
-  if (isSuperAdmin) return true;
-  if (viewCaps?.hasValidate) {
+function assignmentMatchesApprovalScope(assignment, subtreeDeptIds, currentUser, _isSuperAdmin, viewCaps = {}) {
+  if (viewCaps?.hasValidate && (currentUser?.government_structure_id || currentUser?.internal_structure_id)) {
     const hasPendingValidation = (assignment.reports || []).some(
       (r) => r.review_status === "pending_validation" || r.validated_by === currentUser?.user_id
     );

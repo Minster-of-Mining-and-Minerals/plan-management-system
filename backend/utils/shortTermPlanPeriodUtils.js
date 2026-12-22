@@ -209,15 +209,17 @@ function resolveReportReviewFlags(report, actorContext = null) {
   if (!report || !actorContext) {
     return { can_approve: false, can_validate: false };
   }
-  const { currentUser, isSuperAdmin, hasApprove, hasValidate } = actorContext;
+  const { currentUser, hasApprove, hasValidate } = actorContext;
   const can_approve =
     report.review_status === "pending_approval" &&
     Boolean(hasApprove) &&
-    (Boolean(isSuperAdmin) ||
-      (Boolean(report.approver_structure_id) &&
-        currentUser?.internal_structure_id === report.approver_structure_id));
+    Boolean(report.approver_structure_id) &&
+    Boolean(currentUser?.internal_structure_id) &&
+    currentUser.internal_structure_id === report.approver_structure_id;
   const can_validate =
-    report.review_status === "pending_validation" && Boolean(hasValidate);
+    report.review_status === "pending_validation" &&
+    Boolean(hasValidate) &&
+    Boolean(currentUser?.government_structure_id || currentUser?.internal_structure_id);
   return { can_approve, can_validate };
 }
 

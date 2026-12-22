@@ -52,16 +52,31 @@ function userCanValidatePermission(user) {
 }
 
 /**
- * The department a report belongs to: the assignment's department, else the
- * assigned user's department, else the submitter's department.
+ * The department a report belongs to:
+ * 1. If the submitter's department is one of the assignment's departments or a
+ *    descendant of one, use the submitter's department so the gate walks up from
+ *    child -> parent.
+ * 2. Otherwise fall back to the assignment's department, assigned user's
+ *    department, or submitter's department.
  */
 async function resolveReporterDepartmentId(assignment, submitter, transaction = null) {
-  const deptIds = Array.isArray(assignment?.internal_structure_ids)
-    ? assignment.internal_structure_ids.filter(Boolean)
-    : [];
-  if (submitter?.internal_structure_id && deptIds.includes(submitter.internal_structure_id)) {
-    return submitter.internal_structure_id;
+  const deptIds = [
+    assignment?.internal_structure_id,
+    ...(Array.isArray(assignment?.internal_structure_ids) ? assignment.internal_structure_ids : []),
+  ].filter(Boolean);
+
+  if (submitter?.internal_structure_id) {
+    if (deptIds.length === 0 || deptIds.includes(submitter.internal_structure_id)) {
+      return submitter.internal_structure_id;
+    }
+    for (const parentDeptId of deptIds) {
+      const subtree = await collectDepartmentSubtreeIds(parentDeptId, transaction);
+      if (subtree.has(submitter.internal_structure_id)) {
+        return submitter.internal_structure_id;
+      }
+    }
   }
+
   if (assignment?.internal_structure_id) return assignment.internal_structure_id;
   if (deptIds.length > 0) return deptIds[0];
   if (assignment?.assigned_user_id) {
@@ -178,24 +193,28 @@ async function collectDepartmentSubtreeIds(rootDeptId, transaction = null) {
 }
 
 /**
- * Walk up from `departmentId` to the top of the organogram.
+ * Walk up from `departmentId` to the top of the organogram within the sector.
  * Returns { departmentId, approvers } for the nearest department with approvers,
  * or null when nobody in the chain can approve.
  */
-async function resolveApprovalGate(departmentId, transaction = null) {
+async function resolveApprovalGate(departmentId, transaction = null, expectedSectorId = null) {
   const visited = new Set();
   let currentId = departmentId;
   while (currentId && !visited.has(currentId)) {
     visited.add(currentId);
+    const dept = await InternalStructure.findByPk(currentId, {
+      attributes: ["internal_structure_id", "parent_id", "government_structure_id"],
+      transaction,
+    });
+    if (!dept) break;
+    if (expectedSectorId && dept.government_structure_id && dept.government_structure_id !== expectedSectorId) {
+      break;
+    }
     const approvers = await loadDepartmentApprovers(currentId, transaction);
     if (approvers.length) {
       return { departmentId: currentId, approvers };
     }
-    const dept = await InternalStructure.findByPk(currentId, {
-      attributes: ["internal_structure_id", "parent_id"],
-      transaction,
-    });
-    currentId = dept?.parent_id || null;
+    currentId = dept.parent_id || null;
   }
   return null;
 }
@@ -226,12 +245,27 @@ function approvalsLink() {
  * when neither exists.
  */
 async function applyGateOnSubmit({ report, assignment, kpi, submitter, io = null, transaction = null }) {
+  const sectorId = await resolveSectorIdForReport(assignment, submitter, kpi, transaction);
   const reporterDeptId = await resolveReporterDepartmentId(assignment, submitter, transaction);
-  const gate = reporterDeptId ? await resolveApprovalGate(reporterDeptId, transaction) : null;
+  let gate = reporterDeptId ? await resolveApprovalGate(reporterDeptId, transaction, sectorId) : null;
+  if (!gate && !reporterDeptId && sectorId) {
+    // Sector-level assignment without a department: check top-level departments in the sector organogram
+    const topDepts = await InternalStructure.findAll({
+      where: { government_structure_id: sectorId, parent_id: { [Op.is]: null } },
+      attributes: ["internal_structure_id"],
+      transaction,
+    });
+    for (const td of topDepts) {
+      const approvers = await loadDepartmentApprovers(td.internal_structure_id, transaction);
+      if (approvers.length > 0) {
+        gate = { departmentId: td.internal_structure_id, approvers };
+        break;
+      }
+    }
+  }
   const actorId = submitter?.user_id || null;
 
   if (!gate) {
-    const sectorId = await resolveSectorIdForReport(assignment, submitter, kpi, transaction);
     const validators = sectorId ? await loadSectorValidators(sectorId, transaction) : [];
 
     if (validators.length > 0) {
@@ -327,19 +361,33 @@ async function applyGateOnSubmit({ report, assignment, kpi, submitter, io = null
   return { status: REVIEW_STATUS.PENDING, gate: { department_id: gate.departmentId, approver_count: gate.approvers.length } };
 }
 
-/** Super Admin, or an approver who belongs to the report's gate department. */
-function canUserReviewReport(user, report, req = null) {
-  if (req ? isSuperAdminActor(req) : isSuperAdminActor({ user })) return true;
-  if (!userCanApprovePermission(user)) return false;
-  return Boolean(report.approver_structure_id) && user.internal_structure_id === report.approver_structure_id;
+/**
+ * Only an approver who holds `short_term_plan:approve` AND belongs to the
+ * report's gate department in the sector organogram may approve/reject it.
+ * System Administrators outside the sector organogram are NOT permitted.
+ */
+async function canUserReviewReport(user, report) {
+  if (!user || !userCanApprovePermission(user)) return false;
+  if (!report.approver_structure_id || !user.internal_structure_id) return false;
+  if (user.internal_structure_id !== report.approver_structure_id) return false;
+
+  const reportSectorId = await resolveSectorIdForReport(report.assignment, report.submittedByUser, report.kpi);
+  if (reportSectorId) {
+    const gateDept = await InternalStructure.findByPk(report.approver_structure_id, {
+      attributes: ["government_structure_id"],
+    });
+    if (gateDept?.government_structure_id && gateDept.government_structure_id !== reportSectorId) {
+      return false;
+    }
+  }
+  return true;
 }
 
-/** Super Admin, or a validator in the report's sector (at any department depth/branch). */
-async function canUserValidateReport(user, report, req = null) {
-  if (req ? isSuperAdminActor(req) : isSuperAdminActor({ user })) return true;
-  if (!userCanValidatePermission(user)) return false;
+/** Only a validator in the report's sector organogram (with `short_term_plan:validate`) may validate. */
+async function canUserValidateReport(user, report) {
+  if (!user || !userCanValidatePermission(user)) return false;
   const reportSectorId = await resolveSectorIdForReport(report.assignment, report.submittedByUser, report.kpi);
-  if (!reportSectorId) return true;
+  if (!reportSectorId) return false;
   const userSectorId = user.government_structure_id || null;
   if (userSectorId && userSectorId === reportSectorId) return true;
   if (user.internal_structure_id) {
@@ -380,7 +428,7 @@ async function reviewReport(reportId, decision, { user, req = null, comment = nu
     if (decision !== REVIEW_STATUS.REJECTED) {
       throw Object.assign(new Error("This report is awaiting validation."), { status: 409 });
     }
-    if (!(await canUserValidateReport(user, report, req))) {
+    if (!(await canUserValidateReport(user, report))) {
       throw Object.assign(new Error("You are not authorized to validate or return this report."), { status: 403 });
     }
     if (!trimmed) {
@@ -424,8 +472,8 @@ async function reviewReport(reportId, decision, { user, req = null, comment = nu
   if (report.review_status !== REVIEW_STATUS.PENDING) {
     throw Object.assign(new Error("Only reports awaiting approval can be reviewed."), { status: 409 });
   }
-  if (!canUserReviewReport(user, report, req)) {
-    throw Object.assign(new Error("You are not an approver for this report's department."), { status: 403 });
+  if (!(await canUserReviewReport(user, report))) {
+    throw Object.assign(new Error("You are not an approver in this report's sector organogram."), { status: 403 });
   }
   const currentGateId = report.approver_structure_id || null;
   if (decision === REVIEW_STATUS.REJECTED && !trimmed) {
@@ -438,8 +486,9 @@ async function reviewReport(reportId, decision, { user, req = null, comment = nu
           attributes: ["internal_structure_id", "parent_id", "name"],
         })
       : null;
+    const sectorIdForNext = await resolveSectorIdForReport(report.assignment, report.submittedByUser, report.kpi);
     const nextGate = currentGateDept?.parent_id
-      ? await resolveApprovalGate(currentGateDept.parent_id)
+      ? await resolveApprovalGate(currentGateDept.parent_id, null, sectorIdForNext)
       : null;
 
     if (nextGate) {
@@ -568,7 +617,7 @@ async function validateReport(reportId, { user, req = null, comment = null, io =
   if (report.review_status !== REVIEW_STATUS.PENDING_VALIDATION) {
     throw Object.assign(new Error("Only reports awaiting validation can be validated."), { status: 409 });
   }
-  if (!(await canUserValidateReport(user, report, req))) {
+  if (!(await canUserValidateReport(user, report))) {
     throw Object.assign(new Error("You are not authorized to validate this report."), { status: 403 });
   }
 
@@ -616,10 +665,19 @@ async function validateReport(reportId, { user, req = null, comment = null, io =
  * status: pending_approval (default, includes pending_validation for validators) | approved | rejected | all
  */
 async function listApprovals(user, req, filters = {}) {
-  const superAdmin = isSuperAdminActor(req);
-  const isApprover = userCanApprovePermission(user);
+  const isApprover = userCanApprovePermission(user) && Boolean(user?.internal_structure_id);
   const isValidator = userCanValidatePermission(user);
-  if (!superAdmin && !isApprover && !isValidator) {
+
+  let userSectorId = user?.government_structure_id || null;
+  if (!userSectorId && user?.internal_structure_id) {
+    const dept = await InternalStructure.findByPk(user.internal_structure_id, {
+      attributes: ["government_structure_id"],
+    });
+    userSectorId = dept?.government_structure_id || null;
+  }
+
+  const canValidateInSector = isValidator && Boolean(userSectorId);
+  if (!isApprover && !canValidateInSector) {
     return {
       can_approve: false,
       can_validate: false,
@@ -628,33 +686,21 @@ async function listApprovals(user, req, filters = {}) {
     };
   }
 
-  let userSectorId = user?.government_structure_id || null;
-  if (!superAdmin && !userSectorId && user?.internal_structure_id) {
-    const dept = await InternalStructure.findByPk(user.internal_structure_id, {
-      attributes: ["government_structure_id"],
-    });
-    userSectorId = dept?.government_structure_id || null;
-  }
-
   const status = filters.status || REVIEW_STATUS.PENDING;
   const where = {};
 
   if (status === REVIEW_STATUS.PENDING || status === REVIEW_STATUS.PENDING_VALIDATION) {
     const orClauses = [];
-    if (status === REVIEW_STATUS.PENDING) {
-      if (superAdmin) {
-        orClauses.push({ review_status: REVIEW_STATUS.PENDING, approver_structure_id: { [Op.ne]: null } });
-      } else if (isApprover && user?.internal_structure_id) {
-        orClauses.push({ review_status: REVIEW_STATUS.PENDING, approver_structure_id: user.internal_structure_id });
-      }
+    if (status === REVIEW_STATUS.PENDING && isApprover) {
+      orClauses.push({ review_status: REVIEW_STATUS.PENDING, approver_structure_id: user.internal_structure_id });
     }
-    if (superAdmin || isValidator) {
+    if (canValidateInSector) {
       orClauses.push({ review_status: REVIEW_STATUS.PENDING_VALIDATION });
     }
     if (orClauses.length === 0) {
       return {
-        can_approve: superAdmin || (isApprover && Boolean(user?.internal_structure_id)),
-        can_validate: superAdmin || isValidator,
+        can_approve: isApprover,
+        can_validate: canValidateInSector,
         reports: [],
         counts: { pending_approval: 0, pending_validation: 0 },
       };
@@ -662,33 +708,25 @@ async function listApprovals(user, req, filters = {}) {
     where[Op.or] = orClauses;
   } else {
     if (status !== "all") where.review_status = status;
-    if (!superAdmin) {
-      const scopeClauses = [];
-      if (isApprover && user?.internal_structure_id) {
-        scopeClauses.push({ approver_structure_id: user.internal_structure_id });
-      }
-      if (isValidator && userSectorId) {
-        scopeClauses.push({ validated_by: user.user_id });
-        scopeClauses.push({ reviewed_by: user.user_id });
-        scopeClauses.push({ "$kpi.plan.government_structure_id$": userSectorId });
-        scopeClauses.push({ "$assignment.government_structure_id$": userSectorId });
-      }
-      if (scopeClauses.length === 0) {
-        return {
-          can_approve: false,
-          can_validate: isValidator,
-          reports: [],
-          counts: { pending_approval: 0, pending_validation: 0 },
-        };
-      }
-      where[Op.or] = scopeClauses;
-    } else {
-      where[Op.or] = [
-        { approver_structure_id: { [Op.ne]: null } },
-        { validated_by: { [Op.ne]: null } },
-        { review_status: REVIEW_STATUS.PENDING_VALIDATION },
-      ];
+    const scopeClauses = [];
+    if (isApprover) {
+      scopeClauses.push({ approver_structure_id: user.internal_structure_id });
     }
+    if (canValidateInSector) {
+      scopeClauses.push({ validated_by: user.user_id });
+      scopeClauses.push({ reviewed_by: user.user_id });
+      scopeClauses.push({ "$kpi.plan.government_structure_id$": userSectorId });
+      scopeClauses.push({ "$assignment.government_structure_id$": userSectorId });
+    }
+    if (scopeClauses.length === 0) {
+      return {
+        can_approve: false,
+        can_validate: canValidateInSector,
+        reports: [],
+        counts: { pending_approval: 0, pending_validation: 0 },
+      };
+    }
+    where[Op.or] = scopeClauses;
   }
 
   const rawReports = await ShortTermPeriodReport.findAll({
@@ -728,9 +766,8 @@ async function listApprovals(user, req, filters = {}) {
     ],
   });
 
-  // For non-super-admin validators, scope pending_validation rows to their own sector
+  // Scope pending_validation rows strictly to the validator's own sector
   const reports = rawReports.filter((r) => {
-    if (superAdmin) return true;
     if (r.review_status !== REVIEW_STATUS.PENDING_VALIDATION) return true;
     const reportSectorId =
       r.assignment?.government_structure_id ||
@@ -738,22 +775,18 @@ async function listApprovals(user, req, filters = {}) {
       r.kpi?.plan?.government_structure_id ||
       r.submittedByUser?.government_structure_id ||
       null;
-    return !userSectorId || !reportSectorId || reportSectorId === userSectorId;
+    return Boolean(userSectorId) && Boolean(reportSectorId) && reportSectorId === userSectorId;
   });
 
   let pendingApprovalCount = 0;
-  if (superAdmin) {
-    pendingApprovalCount = await ShortTermPeriodReport.count({
-      where: { review_status: REVIEW_STATUS.PENDING, approver_structure_id: { [Op.ne]: null } },
-    });
-  } else if (isApprover && user?.internal_structure_id) {
+  if (isApprover) {
     pendingApprovalCount = await ShortTermPeriodReport.count({
       where: { review_status: REVIEW_STATUS.PENDING, approver_structure_id: user.internal_structure_id },
     });
   }
 
   let pendingValidationCount = 0;
-  if (superAdmin || isValidator) {
+  if (canValidateInSector) {
     const pvRows = await ShortTermPeriodReport.findAll({
       where: { review_status: REVIEW_STATUS.PENDING_VALIDATION },
       attributes: ["report_id"],
@@ -774,20 +807,19 @@ async function listApprovals(user, req, filters = {}) {
       ],
     });
     pendingValidationCount = pvRows.filter((r) => {
-      if (superAdmin) return true;
       const reportSectorId =
         r.assignment?.government_structure_id ||
         r.assignment?.department?.government_structure_id ||
         r.kpi?.plan?.government_structure_id ||
         r.submittedByUser?.government_structure_id ||
         null;
-      return !userSectorId || !reportSectorId || reportSectorId === userSectorId;
+      return Boolean(userSectorId) && Boolean(reportSectorId) && reportSectorId === userSectorId;
     }).length;
   }
 
   return {
-    can_approve: superAdmin || (isApprover && Boolean(user?.internal_structure_id)),
-    can_validate: superAdmin || isValidator,
+    can_approve: isApprover,
+    can_validate: canValidateInSector,
     reports,
     counts: {
       pending_approval: pendingApprovalCount + pendingValidationCount,
