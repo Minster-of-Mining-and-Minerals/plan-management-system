@@ -72,6 +72,7 @@ export function FederalReportMonitoringView() {
     {
       id: "today_quantity_canonical",
       header: "Gold Volume (g)",
+      accessorFn: (row) => Number(row.today_quantity_canonical ?? 0),
       cell: ({ row }) => (
         <span className="font-mono font-bold text-amber-600 dark:text-amber-400 text-xs">
           {parseFloat(String(row.original.today_quantity_canonical)).toLocaleString(undefined, {
@@ -85,6 +86,7 @@ export function FederalReportMonitoringView() {
     {
       id: "today_report_status",
       header: "Reporting Status",
+      accessorFn: (row) => row.today_report_status || "",
       cell: ({ row }) => {
         const s = row.original.today_report_status;
         return (

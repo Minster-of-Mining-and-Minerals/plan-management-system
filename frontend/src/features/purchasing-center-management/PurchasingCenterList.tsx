@@ -550,6 +550,7 @@ export function PurchasingCenterList() {
     {
       id: "region",
       header: "Region",
+      accessorFn: (row) => row.region?.name || "",
       cell: ({ row }) =>
         row.original.region ? (
           <Badge variant="outline" className="text-xs font-medium">

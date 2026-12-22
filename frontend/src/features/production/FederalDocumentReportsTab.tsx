@@ -130,6 +130,7 @@ export function FederalDocumentReportsTab() {
     {
       id: "company_license",
       header: "Company & License",
+      accessorFn: (rep) => rep.company?.name || "",
       cell: ({ row }) => {
         const rep = row.original;
         return (
@@ -196,6 +197,7 @@ export function FederalDocumentReportsTab() {
     {
       id: "attachments",
       header: "Attachments",
+      accessorFn: (rep) => (rep.attachments || []).length,
       cell: ({ row }) => {
         const rep = row.original;
         return (

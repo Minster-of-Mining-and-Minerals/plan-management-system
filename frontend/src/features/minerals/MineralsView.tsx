@@ -421,6 +421,7 @@ export function MineralsView() {
     {
       id: "licenseTypes",
       header: "License Types",
+      accessorFn: (row) => (row.licenseTypes || []).map((lt) => lt.name).join(", "),
       cell: ({ row }) => {
         const types = row.original.licenseTypes || [];
         return types.length ? (
@@ -443,6 +444,7 @@ export function MineralsView() {
     {
       id: "unit",
       header: "Unit Config",
+      accessorFn: (row) => row.baseUnit?.name || "",
       cell: ({ row }) =>
         row.original.baseUnit ? (
           <div className="text-xs">
@@ -458,11 +460,13 @@ export function MineralsView() {
     {
       id: "licenses",
       header: "Licenses",
+      accessorFn: (row) => row.license_count || 0,
       cell: ({ row }) => <span className="text-sm tabular-nums">{row.original.license_count || 0}</span>,
     },
     {
       id: "status",
       header: "Status",
+      accessorFn: (row) => row.is_active,
       cell: ({ row }) => <ActiveStatusBadge isActive={row.original.is_active} />,
     },
     ...(canWrite

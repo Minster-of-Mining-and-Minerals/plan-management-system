@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ColumnDef,
+  SortingState,
   flexRender,
   getCoreRowModel,
   getPaginationRowModel,
+  getSortedRowModel,
   useReactTable,
 } from "@tanstack/react-table";
 import {
@@ -17,7 +19,14 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
-import { ChevronLeftIcon, ChevronRightIcon, Loader2 } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  Loader2,
+} from "lucide-react";
 import {
   Select,
   SelectContent,
@@ -30,6 +39,14 @@ import {
   DoubleArrowRightIcon,
 } from "@radix-ui/react-icons";
 import { getPageCount, getPaginationRange } from "@/utils/tableUtils";
+import {
+  inferSortMode,
+  isEmptySortValue,
+  smartTanStackSortingFn,
+  type SortDirection,
+  type SortOption,
+} from "@/utils/tableSortUtils";
+import { TableSortBar } from "@/components/common/TableSortBar";
 import { cn } from "@/lib/utils";
 
 const PAGE_SIZE_OPTIONS = [10, 20, 30, 40, 50, 100] as const;
@@ -46,6 +63,14 @@ interface DataTableBaseProps<TData, TValue> {
   defaultPageSize?: number;
   tableClassName?: string;
   getRowClassName?: (row: TData) => string | undefined;
+  /** Enable/disable sorting UI & behavior (defaults to true) */
+  enableSorting?: boolean;
+  /** Optional custom sort options for the Sort Bar */
+  sortOptions?: SortOption[];
+  /** Optional server-side sorting state & callback */
+  sortBy?: string | null;
+  sortOrder?: SortDirection;
+  onSortChange?: (sortBy: string | null, sortOrder: SortDirection) => void;
 }
 
 interface ClientDataTableProps<TData, TValue> extends DataTableBaseProps<TData, TValue> {
@@ -76,12 +101,25 @@ export function DataTable<TData, TValue>(props: DataTableProps<TData, TValue>) {
     defaultPageSize = 10,
     tableClassName,
     getRowClassName,
+    enableSorting = true,
+    sortOptions: customSortOptions,
+    sortBy: controlledSortBy,
+    sortOrder: controlledSortOrder = "asc",
+    onSortChange,
   } = props;
 
   const isServerMode = props.paginationMode === "server";
+  const isManualSorting = Boolean(isServerMode && onSortChange);
 
   const [clientPageIndex, setClientPageIndex] = useState(0);
   const [clientPageSize, setClientPageSize] = useState(defaultPageSize);
+  const [clientSorting, setClientSorting] = useState<SortingState>([]);
+
+  const sorting: SortingState = isManualSorting
+    ? controlledSortBy
+      ? [{ id: controlledSortBy, desc: controlledSortOrder === "desc" }]
+      : []
+    : clientSorting;
 
   const pageIndex = isServerMode ? props.pageIndex : clientPageIndex;
   const pageSize = isServerMode ? props.pageSize : clientPageSize;
@@ -113,18 +151,61 @@ export function DataTable<TData, TValue>(props: DataTableProps<TData, TValue>) {
     }
   };
 
+  const normalizedColumns = useMemo<ColumnDef<TData, TValue>[]>(() => {
+    return columns.map((col) => {
+      const colId =
+        col.id ??
+        ("accessorKey" in col && typeof col.accessorKey === "string"
+          ? col.accessorKey
+          : undefined);
+      const isNonDataCol =
+        colId === "actions" || colId === "action" || colId === "select" || colId === "index";
+      const hasAccessor =
+        ("accessorKey" in col && Boolean(col.accessorKey)) ||
+        ("accessorFn" in col && Boolean(col.accessorFn));
+      const canSort =
+        enableSorting &&
+        col.enableSorting !== false &&
+        !isNonDataCol &&
+        hasAccessor;
+
+      return {
+        ...col,
+        enableSorting: canSort,
+        sortingFn: col.sortingFn ?? smartTanStackSortingFn,
+      };
+    });
+  }, [columns, enableSorting]);
+
   const table = useReactTable({
     data,
-    columns,
+    columns: normalizedColumns,
     getCoreRowModel: getCoreRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
+    ...(enableSorting && !isManualSorting
+      ? { getSortedRowModel: getSortedRowModel() }
+      : {}),
     manualPagination: isServerMode,
+    manualSorting: isManualSorting,
+    enableSorting,
     pageCount: isServerMode ? pageCount : undefined,
     state: {
       pagination: {
         pageIndex,
         pageSize,
       },
+      sorting,
+    },
+    onSortingChange: (updater) => {
+      const nextSorting =
+        typeof updater === "function" ? updater(sorting) : updater;
+      if (isManualSorting && onSortChange) {
+        const first = nextSorting[0];
+        onSortChange(first ? first.id : null, first?.desc ? "desc" : "asc");
+      } else {
+        setClientSorting(nextSorting);
+        setClientPageIndex(0);
+      }
     },
     onPaginationChange: (updater) => {
       const nextState =
@@ -135,6 +216,42 @@ export function DataTable<TData, TValue>(props: DataTableProps<TData, TValue>) {
       setPagination(nextState.pageIndex, nextState.pageSize);
     },
   });
+
+  const derivedSortOptions = useMemo<SortOption[]>(() => {
+    if (!enableSorting) return [];
+    if (customSortOptions && customSortOptions.length > 0) {
+      return customSortOptions;
+    }
+    const coreRows = table.getCoreRowModel().rows;
+    return table
+      .getAllLeafColumns()
+      .filter((col) => col.getCanSort())
+      .map((col) => {
+        const headerVal = col.columnDef.header;
+        const label =
+          typeof headerVal === "string" && headerVal.trim()
+            ? headerVal.trim()
+            : col.id
+                .replace(/_/g, " ")
+                .replace(/\b\w/g, (c) => c.toUpperCase());
+        let sample: unknown = undefined;
+        for (let i = 0; i < Math.min(coreRows.length, 10); i++) {
+          const v = coreRows[i]?.getValue(col.id);
+          if (!isEmptySortValue(v)) {
+            sample = v;
+            break;
+          }
+        }
+        return {
+          id: col.id,
+          label,
+          mode: inferSortMode(sample, `${col.id} ${label}`),
+        };
+      });
+  }, [enableSorting, customSortOptions, table, data]);
+
+  const activeSortBy = sorting[0]?.id ?? null;
+  const activeSortOrder: SortDirection = sorting[0]?.desc ? "desc" : "asc";
 
   const { from, to } = getPaginationRange(pageIndex, pageSize, totalRows);
   const rows = table.getPaginationRowModel().rows;
@@ -154,6 +271,23 @@ export function DataTable<TData, TValue>(props: DataTableProps<TData, TValue>) {
 
   return (
     <div className="overflow-auto w-full">
+      {enableSorting && derivedSortOptions.length > 0 && (
+        <TableSortBar
+          options={derivedSortOptions}
+          sortBy={activeSortBy}
+          sortOrder={activeSortOrder}
+          onSortChange={(nextKey, nextOrder) => {
+            if (isManualSorting && onSortChange) {
+              onSortChange(nextKey, nextOrder);
+            } else {
+              setClientSorting(
+                nextKey ? [{ id: nextKey, desc: nextOrder === "desc" }] : []
+              );
+              setClientPageIndex(0);
+            }
+          }}
+        />
+      )}
       <Table className={cn("border-separate border-spacing-y-2.5 min-w-full", tableClassName)}>
         <TableHeader>
           {table.getHeaderGroups().map((headerGroup) => (
@@ -161,22 +295,55 @@ export function DataTable<TData, TValue>(props: DataTableProps<TData, TValue>) {
               key={headerGroup.id}
               className="bg-table-header hover:bg-table-header-hover rounded-md overflow-clip"
             >
-              {headerGroup.headers.map((header) => (
-                <TableHead
-                  key={header.id}
-                  className={cn(
-                    "text-table-header-foreground font-bold first:rounded-l-md last:rounded-r-md py-5",
-                    header.column.columnDef.meta?.headerClassName
-                  )}
-                >
-                  {header.isPlaceholder
-                    ? null
-                    : flexRender(
+              {headerGroup.headers.map((header) => {
+                const canSort = header.column.getCanSort();
+                const sorted = header.column.getIsSorted();
+                return (
+                  <TableHead
+                    key={header.id}
+                    onClick={
+                      canSort
+                        ? header.column.getToggleSortingHandler()
+                        : undefined
+                    }
+                    aria-sort={
+                      sorted === "asc"
+                        ? "ascending"
+                        : sorted === "desc"
+                        ? "descending"
+                        : canSort
+                        ? "none"
+                        : undefined
+                    }
+                    className={cn(
+                      "text-table-header-foreground font-bold first:rounded-l-md last:rounded-r-md py-5",
+                      canSort && "cursor-pointer select-none",
+                      header.column.columnDef.meta?.headerClassName
+                    )}
+                  >
+                    {header.isPlaceholder ? null : canSort ? (
+                      <div className="inline-flex items-center gap-1.5">
+                        {flexRender(
+                          header.column.columnDef.header,
+                          header.getContext()
+                        )}
+                        {sorted === "asc" ? (
+                          <ArrowUp className="h-3.5 w-3.5 shrink-0" />
+                        ) : sorted === "desc" ? (
+                          <ArrowDown className="h-3.5 w-3.5 shrink-0" />
+                        ) : (
+                          <ArrowUpDown className="h-3.5 w-3.5 shrink-0 opacity-50" />
+                        )}
+                      </div>
+                    ) : (
+                      flexRender(
                         header.column.columnDef.header,
                         header.getContext()
-                      )}
-                </TableHead>
-              ))}
+                      )
+                    )}
+                  </TableHead>
+                );
+              })}
             </TableRow>
           ))}
         </TableHeader>

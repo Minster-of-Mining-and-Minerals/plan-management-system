@@ -6,6 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { SortableTableHead } from "@/components/common/SortableTableHead";
+import { TableSortBar } from "@/components/common/TableSortBar";
+import { useTableSorting } from "@/utils/tableSortUtils";
 import { actionFeedback } from "@/components/action-feedback";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useGetAdminSessionsQuery, useTerminateAdminSessionMutation } from "@/redux/api/sessionApi";
@@ -26,6 +29,7 @@ export function CompanySupportSessions({ companyId }: { companyId: string }) {
   );
   const [terminate, { isLoading }] = useTerminateAdminSessionMutation();
   const rows = data?.data || [];
+  const { sortState, toggleSort, setSort, sortRows } = useTableSorting<(typeof rows)[number]>();
 
   const end = async (sessionId: string, name?: string) => {
     if (!confirm(`End this session${name ? ` for ${name}` : ""}? They will have to log in again.`)) return;
@@ -56,14 +60,26 @@ export function CompanySupportSessions({ companyId }: { companyId: string }) {
         </div>
       </CardHeader>
       <CardContent>
+        <TableSortBar
+          options={[
+            { id: "user", label: "User", mode: "alphabet" },
+            { id: "device", label: "Device", mode: "alphabet" },
+            { id: "ip_address", label: "IP address", mode: "alphabet" },
+            { id: "last_activity_at", label: "Last activity", mode: "date" },
+            { id: "status", label: "Status", mode: "status" },
+          ]}
+          sortBy={sortState.key}
+          sortOrder={sortState.direction}
+          onSortChange={(k, d, m) => setSort(k, d, m)}
+        />
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>User</TableHead>
-              <TableHead>Device</TableHead>
-              <TableHead>IP address</TableHead>
-              <TableHead>Last activity</TableHead>
-              <TableHead>Status</TableHead>
+              <SortableTableHead sortKey="user" sortMode="alphabet" sortState={sortState} onSort={toggleSort}>User</SortableTableHead>
+              <SortableTableHead sortKey="device" sortMode="alphabet" sortState={sortState} onSort={toggleSort}>Device</SortableTableHead>
+              <SortableTableHead sortKey="ip_address" sortMode="alphabet" sortState={sortState} onSort={toggleSort}>IP address</SortableTableHead>
+              <SortableTableHead sortKey="last_activity_at" sortMode="date" sortState={sortState} onSort={toggleSort}>Last activity</SortableTableHead>
+              <SortableTableHead sortKey="status" sortMode="status" sortState={sortState} onSort={toggleSort}>Status</SortableTableHead>
               {canEnd && <TableHead className="text-right">Actions</TableHead>}
             </TableRow>
           </TableHeader>
@@ -81,7 +97,16 @@ export function CompanySupportSessions({ companyId }: { companyId: string }) {
                 </TableCell>
               </TableRow>
             ) : (
-              rows.map((s) => (
+              sortRows(rows, (s, key) => {
+                switch (key) {
+                  case "user": return s.user?.full_name || s.user?.email || "";
+                  case "device": return s.device_name || s.device_type || "";
+                  case "ip_address": return s.ip_address || "";
+                  case "last_activity_at": return s.last_activity_at || "";
+                  case "status": return s.status || "";
+                  default: return "";
+                }
+              }).map((s) => (
                 <TableRow key={s.session_id}>
                   <TableCell>
                     <div className="font-medium">{s.user?.full_name || "—"}</div>

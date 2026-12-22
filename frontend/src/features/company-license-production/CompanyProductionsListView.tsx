@@ -106,6 +106,7 @@ export function CompanyProductionsListView({ overrideCompanyId }: { overrideComp
       {
         id: "license_info",
         header: "Associated License",
+        accessorFn: (row) => row.license?.license_number || "",
         cell: ({ row }) => {
           const lic = row.original.license;
           if (!lic) {
@@ -130,6 +131,7 @@ export function CompanyProductionsListView({ overrideCompanyId }: { overrideComp
       {
         id: "mineral_type",
         header: "Mineral Type",
+        accessorFn: (row) => row.license?.mineral_type || row.productionItem?.category || "",
         cell: ({ row }) => (
           <div className="flex items-center gap-1.5 text-xs font-medium">
             <Gem className="h-3.5 w-3.5 text-indigo-500 shrink-0" />
@@ -140,6 +142,7 @@ export function CompanyProductionsListView({ overrideCompanyId }: { overrideComp
       {
         id: "unit",
         header: "Unit",
+        accessorFn: (row) => row.defaultReportingUnit?.name || "",
         cell: ({ row }) => (
           <span className="text-xs font-mono font-medium">
             {row.original.defaultReportingUnit?.name || "Standard Unit"} (
@@ -150,6 +153,7 @@ export function CompanyProductionsListView({ overrideCompanyId }: { overrideComp
       {
         id: "reporting_frequency",
         header: "Frequency",
+        accessorFn: (row) => row.reportingFrequency?.name || "Monthly",
         cell: ({ row }) => (
           <Badge variant="outline" className="text-xs capitalize">
             {row.original.reportingFrequency?.name || "Monthly"}
@@ -168,6 +172,12 @@ export function CompanyProductionsListView({ overrideCompanyId }: { overrideComp
       {
         id: "target_status",
         header: "Target Status",
+        accessorFn: (row) => {
+          if (row.license?.licenseType?.reporting_mode === "document_only") return "document_only";
+          const targets = row.targets || [];
+          const latest = [...targets].sort((a, b) => b.version_number - a.version_number)[0];
+          return latest ? latest.status : "not_proposed";
+        },
         cell: ({ row }) => {
           if (row.original.license?.licenseType?.reporting_mode === "document_only") {
             return (
@@ -201,6 +211,14 @@ export function CompanyProductionsListView({ overrideCompanyId }: { overrideComp
       {
         id: "reporting_status",
         header: "Reporting Status",
+        accessorFn: (row) => {
+          const isDocOnly = row.license?.licenseType?.reporting_mode === "document_only";
+          const targets = row.targets || [];
+          const hasApprovedTarget = targets.some((t) => t.status === "approved" || t.status === "published");
+          const licStatus = (row.license?.status || "active").toLowerCase();
+          const licActive = !row.license || (licStatus !== "suspended" && licStatus !== "terminated" && licStatus !== "inactive");
+          return (isDocOnly || hasApprovedTarget) && licActive ? "open" : "locked";
+        },
         cell: ({ row }) => {
           const isDocOnly = row.original.license?.licenseType?.reporting_mode === "document_only";
           const targets = row.original.targets || [];
@@ -226,6 +244,10 @@ export function CompanyProductionsListView({ overrideCompanyId }: { overrideComp
       {
         id: "assigned_responsibility",
         header: "Assigned To",
+        accessorFn: (row) => {
+          const r = (row.responsibilities || [])[0];
+          return r?.department?.name || r?.user?.full_name || r?.role?.name || "Company HQ";
+        },
         cell: ({ row }) => {
           const responsibilities = row.original.responsibilities || [];
           if (responsibilities.length === 0) {
@@ -249,6 +271,7 @@ export function CompanyProductionsListView({ overrideCompanyId }: { overrideComp
       {
         id: "last_report_date",
         header: "Last Report Date",
+        accessorFn: (row) => lastReportDateByAssignment[row.assignment_id] || "",
         cell: ({ row }) => {
           const date = lastReportDateByAssignment[row.original.assignment_id];
           return (

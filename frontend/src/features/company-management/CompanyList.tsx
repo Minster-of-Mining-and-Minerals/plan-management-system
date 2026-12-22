@@ -266,6 +266,10 @@ export function CompanyList() {
       {
         id: "license_types",
         header: "License Type",
+        accessorFn: (row) =>
+          Array.from(new Set((row.license_types || []).map((t) => t.toLowerCase())))
+            .sort()
+            .join(", "),
         cell: ({ row }) => {
           const types = row.original.license_types || [];
           const unique = Array.from(new Set(types.map((t) => t.toLowerCase())));

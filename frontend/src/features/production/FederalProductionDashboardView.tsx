@@ -139,6 +139,7 @@ export function FederalProductionDashboardView() {
     {
       id: "company",
       header: "Company",
+      accessorFn: (row) => row.company?.name || "",
       cell: ({ row }) => (
         <span className="font-medium text-foreground text-xs">{row.original.company?.name}</span>
       ),
@@ -146,6 +147,7 @@ export function FederalProductionDashboardView() {
     {
       id: "item",
       header: "Item",
+      accessorFn: (row) => row.productionItem?.name || "",
       cell: ({ row }) => (
         <span className="text-xs">{row.original.productionItem?.name}</span>
       ),
@@ -153,6 +155,7 @@ export function FederalProductionDashboardView() {
     {
       id: "quantity_reported",
       header: "Reported Quantity",
+      accessorFn: (row) => Number(row.quantity_reported ?? 0),
       cell: ({ row }) => (
         <span className="font-mono font-bold text-xs">
           {Number(row.original.quantity_reported).toLocaleString()}{" "}
@@ -163,6 +166,7 @@ export function FederalProductionDashboardView() {
     {
       id: "normalized_quantity",
       header: "Normalized Base",
+      accessorFn: (row) => Number(row.normalized_quantity ?? 0),
       cell: ({ row }) => (
         <span className="font-mono text-muted-foreground text-xs">
           {Number(row.original.normalized_quantity).toLocaleString()} base

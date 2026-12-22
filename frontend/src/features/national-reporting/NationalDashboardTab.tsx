@@ -343,6 +343,7 @@ export function NationalDashboardTab() {
       {
         id: "region",
         header: "Regional State",
+        accessorFn: (r) => r.regionName || "",
         cell: ({ row }) => {
           const r = row.original;
           return (
@@ -361,6 +362,7 @@ export function NationalDashboardTab() {
       {
         id: "assigned",
         header: "Assigned KPIs",
+        accessorFn: (r) => Number(r.assignedRequirementsCount ?? 0),
         cell: ({ row }) => (
           <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">
             {row.original.assignedRequirementsCount}
@@ -370,6 +372,7 @@ export function NationalDashboardTab() {
       {
         id: "submitted",
         header: "Submitted",
+        accessorFn: (r) => Number(r.publishedSubmissionsCount ?? 0),
         cell: ({ row }) => (
           <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
             {row.original.publishedSubmissionsCount}
@@ -379,6 +382,7 @@ export function NationalDashboardTab() {
       {
         id: "missing",
         header: "Missing",
+        accessorFn: (r) => Number(r.missingSubmissionsCount ?? 0),
         cell: ({ row }) => (
           <span
             className={`font-mono font-medium ${
@@ -392,6 +396,7 @@ export function NationalDashboardTab() {
       {
         id: "regionTarget",
         header: "Set Target",
+        accessorFn: (r) => (r.totalTarget != null ? Number(r.totalTarget) : null),
         cell: ({ row }) => {
           const val = row.original.totalTarget;
           return val != null ? (
@@ -406,6 +411,7 @@ export function NationalDashboardTab() {
       {
         id: "regionActual",
         header: "Reported Actual",
+        accessorFn: (r) => (r.totalActual != null ? Number(r.totalActual) : null),
         cell: ({ row }) => {
           const val = row.original.totalActual;
           return val != null ? (
@@ -420,6 +426,7 @@ export function NationalDashboardTab() {
       {
         id: "regionAchievement",
         header: "Achievement",
+        accessorFn: (r) => (r.achievementRate != null ? Number(r.achievementRate) : null),
         cell: ({ row }) => {
           const rate = row.original.achievementRate;
           return rate != null ? (
@@ -438,6 +445,7 @@ export function NationalDashboardTab() {
       {
         id: "compliance",
         header: "Submission Rate",
+        accessorFn: (r) => Number(r.complianceRate ?? 0),
         cell: ({ row }) => {
           const rate = row.original.complianceRate;
           return (
@@ -464,6 +472,7 @@ export function NationalDashboardTab() {
       {
         id: "status",
         header: "Status",
+        accessorFn: (r) => r.status || "",
         cell: ({ row }) => {
           const s = row.original.status;
           if (s === "complete") {
@@ -520,6 +529,7 @@ export function NationalDashboardTab() {
       {
         id: "indicator",
         header: "National Indicator",
+        accessorFn: (req) => req.title || req.code || "",
         cell: ({ row }) => {
           const req = row.original;
           return (
@@ -556,6 +566,7 @@ export function NationalDashboardTab() {
       {
         id: "nationalTarget",
         header: "National Target",
+        accessorFn: (req) => (req.nationalTotalTarget != null ? Number(req.nationalTotalTarget) : null),
         cell: ({ row }) => {
           const val = row.original.nationalTotalTarget;
           return val != null ? (
@@ -571,6 +582,7 @@ export function NationalDashboardTab() {
       {
         id: "nationalActual",
         header: "National Actual",
+        accessorFn: (req) => (req.nationalTotalActual != null ? Number(req.nationalTotalActual) : null),
         cell: ({ row }) => {
           const val = row.original.nationalTotalActual;
           return val != null ? (
@@ -586,6 +598,7 @@ export function NationalDashboardTab() {
       {
         id: "achievementRate",
         header: "Achievement Rate",
+        accessorFn: (req) => (req.achievementRate != null ? Number(req.achievementRate) : null),
         cell: ({ row }) => {
           const rate = row.original.achievementRate;
           const isOver = rate != null && rate > 100;
@@ -616,6 +629,7 @@ export function NationalDashboardTab() {
       {
         id: "regionalCompleteness",
         header: "Regional Coverage",
+        accessorFn: (req) => Number(req.dataCompletenessPercent ?? 0),
         cell: ({ row }) => {
           const req = row.original;
           return (
@@ -647,6 +661,7 @@ export function NationalDashboardTab() {
       {
         id: "status",
         header: "Status",
+        accessorFn: (req) => (req.isCompleteData ? "complete" : req.submittedRegionsCount > 0 ? "partial" : "pending"),
         cell: ({ row }) => {
           const req = row.original;
           if (req.isCompleteData) {

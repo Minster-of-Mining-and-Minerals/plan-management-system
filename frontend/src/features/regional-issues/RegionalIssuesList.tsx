@@ -39,6 +39,9 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { format } from "date-fns";
+import { SortableTableHead } from "@/components/common/SortableTableHead";
+import { TableSortBar } from "@/components/common/TableSortBar";
+import { useTableSorting } from "@/utils/tableSortUtils";
 
 interface RegionalIssuesListProps {
   regionId: string;
@@ -85,6 +88,7 @@ export function RegionalIssuesList({
   categories = [],
   canCreate = true,
 }: RegionalIssuesListProps) {
+  const { sortState, toggleSort, setSort, sortRows } = useTableSorting<RegionalIssue>();
   return (
     <div className="space-y-4">
       {/* Search and Filters Toolbar */}
@@ -152,18 +156,31 @@ export function RegionalIssuesList({
       </div>
 
       {/* Table */}
+      <TableSortBar
+        options={[
+          { id: "issue_number", label: "Issue #", mode: "alphabet" },
+          { id: "title", label: "Title", mode: "alphabet" },
+          { id: "priority", label: "Priority", mode: "status" },
+          { id: "status", label: "Status", mode: "status" },
+          { id: "escalation", label: "Escalation", mode: "status" },
+          { id: "created_at", label: "Date", mode: "date" },
+        ]}
+        sortBy={sortState.key}
+        sortOrder={sortState.direction}
+        onSortChange={(k, d, m) => setSort(k, d, m)}
+      />
       <div className="rounded-lg border bg-card overflow-hidden">
         <Table>
           <TableHeader className="bg-muted/50">
             <TableRow>
-              <TableHead className="w-[150px]">Issue #</TableHead>
-              <TableHead>Title & Category</TableHead>
-              <TableHead className="w-[110px]">Priority</TableHead>
-              <TableHead className="w-[130px]">Status</TableHead>
-              <TableHead className="w-[160px]">Escalation</TableHead>
-              <TableHead className="w-[150px]">Raiser</TableHead>
-              <TableHead className="w-[150px]">Assignee</TableHead>
-              <TableHead className="w-[120px]">Date</TableHead>
+              <SortableTableHead sortKey="issue_number" sortMode="alphabet" sortState={sortState} onSort={toggleSort} className="w-[150px]">Issue #</SortableTableHead>
+              <SortableTableHead sortKey="title" sortMode="alphabet" sortState={sortState} onSort={toggleSort}>Title & Category</SortableTableHead>
+              <SortableTableHead sortKey="priority" sortMode="status" sortState={sortState} onSort={toggleSort} className="w-[110px]">Priority</SortableTableHead>
+              <SortableTableHead sortKey="status" sortMode="status" sortState={sortState} onSort={toggleSort} className="w-[130px]">Status</SortableTableHead>
+              <SortableTableHead sortKey="escalation" sortMode="status" sortState={sortState} onSort={toggleSort} className="w-[160px]">Escalation</SortableTableHead>
+              <SortableTableHead sortKey="raiser" sortMode="alphabet" sortState={sortState} onSort={toggleSort} className="w-[150px]">Raiser</SortableTableHead>
+              <SortableTableHead sortKey="assignee" sortMode="alphabet" sortState={sortState} onSort={toggleSort} className="w-[150px]">Assignee</SortableTableHead>
+              <SortableTableHead sortKey="created_at" sortMode="date" sortState={sortState} onSort={toggleSort} className="w-[120px]">Date</SortableTableHead>
               <TableHead className="w-[80px] text-right">Action</TableHead>
             </TableRow>
           </TableHeader>
@@ -189,7 +206,19 @@ export function RegionalIssuesList({
                 </TableCell>
               </TableRow>
             ) : (
-              issues.map((issue) => (
+              sortRows(issues, (issue, key) => {
+                switch (key) {
+                  case "issue_number": return issue.issue_number;
+                  case "title": return issue.title;
+                  case "priority": return issue.priority;
+                  case "status": return issue.status;
+                  case "escalation": return issue.escalation_status;
+                  case "raiser": return (issue as any).raiser?.full_name || "";
+                  case "assignee": return (issue as any).assignee?.full_name || "";
+                  case "created_at": return issue.created_at;
+                  default: return "";
+                }
+              }).map((issue) => (
                 <TableRow key={issue.regional_issue_id} className="hover:bg-muted/30">
                   <TableCell className="font-mono text-xs font-semibold text-slate-700 dark:text-slate-300">
                     <Link

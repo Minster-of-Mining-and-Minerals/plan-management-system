@@ -61,6 +61,7 @@ export function HistoricalReportsView({
           {
             id: "center",
             header: "Purchasing Center",
+            accessorFn: (row: GoldDailyReportRecord) => row.purchasingCenter?.name || "",
             cell: ({ row }: { row: { original: GoldDailyReportRecord } }) => (
               <span className="font-medium text-foreground text-xs">
                 {row.original.purchasingCenter?.name || "Purchasing Center"}
@@ -79,6 +80,7 @@ export function HistoricalReportsView({
     {
       id: "canonical_gold",
       header: "Canonical Gold (g)",
+      accessorFn: (r) => Number(r.total_quantity_canonical ?? 0),
       cell: ({ row }) => (
         <span className="font-mono font-bold text-amber-600 dark:text-amber-400 text-xs">
           {parseFloat(String(row.original.total_quantity_canonical)).toLocaleString(undefined, {
@@ -112,6 +114,7 @@ export function HistoricalReportsView({
     {
       id: "submittedBy",
       header: "Submitted By & At",
+      accessorFn: (r) => r.submitted_at || "",
       cell: ({ row }) => {
         const r = row.original;
         return (

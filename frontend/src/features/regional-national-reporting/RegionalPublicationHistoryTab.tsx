@@ -22,6 +22,9 @@ import {
 import { NationalPublishedRecord } from "@/redux/types/nationalReporting";
 import { NarrationModalTrigger } from "@/components/common/NarrationModalTrigger";
 import { NationalEvidenceList } from "@/components/common/NationalEvidenceList";
+import { SortableTableHead } from "@/components/common/SortableTableHead";
+import { TableSortBar } from "@/components/common/TableSortBar";
+import { useTableSorting } from "@/utils/tableSortUtils";
 
 interface Props {
   regionId: string;
@@ -33,21 +36,37 @@ export function RegionalPublicationHistoryTab({ regionId }: Props) {
 
   const [selectedRecord, setSelectedRecord] =
     useState<NationalPublishedRecord | null>(null);
+  const { sortState, toggleSort, setSort, sortRows } = useTableSorting<NationalPublishedRecord>();
 
   return (
     <div className="space-y-6">
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+        <div className="px-4 pt-3">
+          <TableSortBar
+            options={[
+              { id: "publication_reference", label: "Reference Code", mode: "alphabet" },
+              { id: "indicator", label: "National Indicator", mode: "alphabet" },
+              { id: "period", label: "Period", mode: "alphabet" },
+              { id: "reported_actual", label: "Local Value", mode: "numeric" },
+              { id: "standardized_actual", label: "Standardized", mode: "numeric" },
+              { id: "published_at", label: "Published Date", mode: "date" },
+            ]}
+            sortBy={sortState.key}
+            sortOrder={sortState.direction}
+            onSortChange={(k, d, m) => setSort(k, d, m)}
+          />
+        </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left">
             <thead className="bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">
               <tr>
-                <th className="px-5 py-3.5">Reference Code</th>
-                <th className="px-5 py-3.5">National Indicator</th>
-                <th className="px-5 py-3.5">Period</th>
-                <th className="px-5 py-3.5">Local Value</th>
-                <th className="px-5 py-3.5">Standardized (National)</th>
+                <SortableTableHead sortKey="publication_reference" sortMode="alphabet" sortState={sortState} onSort={toggleSort} className="px-5 py-3.5">Reference Code</SortableTableHead>
+                <SortableTableHead sortKey="indicator" sortMode="alphabet" sortState={sortState} onSort={toggleSort} className="px-5 py-3.5">National Indicator</SortableTableHead>
+                <SortableTableHead sortKey="period" sortMode="alphabet" sortState={sortState} onSort={toggleSort} className="px-5 py-3.5">Period</SortableTableHead>
+                <SortableTableHead sortKey="reported_actual" sortMode="numeric" sortState={sortState} onSort={toggleSort} className="px-5 py-3.5">Local Value</SortableTableHead>
+                <SortableTableHead sortKey="standardized_actual" sortMode="numeric" sortState={sortState} onSort={toggleSort} className="px-5 py-3.5">Standardized (National)</SortableTableHead>
                 <th className="px-5 py-3.5">Achievement</th>
-                <th className="px-5 py-3.5">Published Date</th>
+                <SortableTableHead sortKey="published_at" sortMode="date" sortState={sortState} onSort={toggleSort} className="px-5 py-3.5">Published Date</SortableTableHead>
                 <th className="px-5 py-3.5 text-right">Actions</th>
               </tr>
             </thead>
@@ -65,7 +84,17 @@ export function RegionalPublicationHistoryTab({ regionId }: Props) {
                   </td>
                 </tr>
               ) : (
-                history.map((rec) => (
+                sortRows(history, (rec, key) => {
+                  switch (key) {
+                    case "publication_reference": return rec.publication_reference;
+                    case "indicator": return rec.requirement?.title || rec.requirement?.code || "";
+                    case "period": return `${rec.reporting_year ?? ""} ${rec.reporting_period_label ?? ""}`;
+                    case "reported_actual": return rec.reported_actual;
+                    case "standardized_actual": return rec.standardized_actual;
+                    case "published_at": return (rec as any).published_at || (rec as any).created_at || "";
+                    default: return "";
+                  }
+                }).map((rec) => (
                   <tr
                     key={rec.published_record_id}
                     className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"

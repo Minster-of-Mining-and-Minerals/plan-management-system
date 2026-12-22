@@ -226,6 +226,7 @@ export function NationalIndicatorDetailView({
       {
         id: "region",
         header: "Regional State",
+        accessorFn: (asgn) => asgn.regionName || "",
         cell: ({ row }) => {
           const asgn = row.original;
           return (
@@ -257,6 +258,7 @@ export function NationalIndicatorDetailView({
       {
         id: "plannedTarget",
         header: "Planned Target",
+        accessorFn: (asgn) => (asgn.plannedTarget != null ? Number(asgn.plannedTarget) : null),
         cell: ({ row }) => {
           const asgn = row.original;
           return asgn.plannedTarget != null ? (
@@ -276,6 +278,7 @@ export function NationalIndicatorDetailView({
       {
         id: "reportedActual",
         header: "Reported Actual",
+        accessorFn: (asgn) => (asgn.reportedActual != null ? Number(asgn.reportedActual) : null),
         cell: ({ row }) => {
           const asgn = row.original;
           return asgn.reportedActual != null ? (
@@ -295,6 +298,7 @@ export function NationalIndicatorDetailView({
       {
         id: "standardizedOutput",
         header: "Standardized Output",
+        accessorFn: (asgn) => (asgn.standardizedActual != null ? Number(asgn.standardizedActual) : null),
         cell: ({ row }) => {
           const asgn = row.original;
           return asgn.standardizedActual != null ? (
@@ -314,6 +318,7 @@ export function NationalIndicatorDetailView({
       {
         id: "achievementRate",
         header: "Achievement",
+        accessorFn: (asgn) => (asgn.achievementPercent != null ? Number(asgn.achievementPercent) : null),
         cell: ({ row }) => {
           const asgn = row.original;
           const isOver = asgn.achievementPercent != null && asgn.achievementPercent > 100;
@@ -344,6 +349,7 @@ export function NationalIndicatorDetailView({
       {
         id: "status",
         header: "Submission Status",
+        accessorFn: (asgn) => asgn.status || "pending",
         cell: ({ row }) => {
           const asgn = row.original;
           const hasSubmitted = asgn.status === "published" || asgn.status === "clarification_requested";

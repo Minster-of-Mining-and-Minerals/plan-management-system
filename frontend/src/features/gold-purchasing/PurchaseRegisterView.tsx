@@ -122,6 +122,7 @@ export function PurchaseRegisterView({
           {
             id: "center",
             header: "Center",
+            accessorFn: (row: GoldPurchase) => row.purchasingCenter?.name || "",
             cell: ({ row }: { row: { original: GoldPurchase } }) => (
               <span className="text-foreground font-medium text-xs">
                 {row.original.purchasingCenter?.name || "Purchasing Center"}
@@ -160,6 +161,7 @@ export function PurchaseRegisterView({
     {
       id: "sellerName",
       header: "Seller Name & Identifier",
+      accessorFn: (p) => p.seller_name_snapshot || "",
       cell: ({ row }) => {
         const p = row.original;
         return (
@@ -189,6 +191,7 @@ export function PurchaseRegisterView({
     {
       id: "quantity",
       header: "Recorded Qty",
+      accessorFn: (p) => Number(p.quantity ?? 0),
       cell: ({ row }) => (
         <span className="font-mono font-medium whitespace-nowrap text-xs">
           {parseFloat(String(row.original.quantity)).toLocaleString()}{" "}
@@ -199,6 +202,7 @@ export function PurchaseRegisterView({
     {
       id: "quantity_canonical",
       header: "Canonical (g)",
+      accessorFn: (p) => Number(p.quantity_in_canonical_unit ?? 0),
       cell: ({ row }) => (
         <span className="font-mono font-medium text-amber-600 dark:text-amber-400 whitespace-nowrap text-xs">
           {parseFloat(String(row.original.quantity_in_canonical_unit)).toLocaleString()} g
@@ -208,6 +212,7 @@ export function PurchaseRegisterView({
     {
       id: "recorded_by",
       header: "Recorded By",
+      accessorFn: (p) => p.createdBy?.full_name || p.createdBy?.email || "",
       cell: ({ row }) => {
         const recorder = row.original.createdBy;
         if (!recorder) {

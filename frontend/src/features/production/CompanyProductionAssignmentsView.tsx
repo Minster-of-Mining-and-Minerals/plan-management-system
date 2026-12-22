@@ -733,6 +733,10 @@ function CompanyProductionAssignmentsInner({
     {
       id: "currentPublishedTarget",
       header: "Production Target & Approval Status",
+      accessorFn: (row) => {
+        const rootTarget = row.targets?.find((t) => t.target_period_type === "year");
+        return rootTarget ? Number(rootTarget.target_quantity ?? 0) : null;
+      },
       cell: ({ row }) => {
         const rootTarget = row.original.targets?.find((t) => t.target_period_type === "year");
         const childTargets = row.original.targets?.filter((t) => t.target_period_type !== "year") || [];
@@ -805,6 +809,7 @@ function CompanyProductionAssignmentsInner({
     {
       id: "effectiveDates",
       header: "Effective Dates",
+      accessorFn: (row) => row.effective_from || "",
       cell: ({ row }) => {
         const effCal = (
           row.original.calendar_system_override ||
@@ -830,6 +835,7 @@ function CompanyProductionAssignmentsInner({
       header: activeDisplayPeriod
         ? `Reporting (${activeDisplayPeriod.period_label})`
         : "Period Reporting",
+      accessorFn: (row) => countReportsInPeriod(row, activeDisplayPeriod),
       cell: ({ row }) => {
         const count = countReportsInPeriod(row.original, activeDisplayPeriod);
         const periodDesc = activeDisplayPeriod

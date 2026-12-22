@@ -354,6 +354,7 @@ export function CompanyProductionDashboardView({
     {
       id: "item",
       header: "Item",
+      accessorFn: (row) => row.productionItem?.name || "",
       cell: ({ row }) => (
         <div className="flex items-center gap-1.5">
           <Factory className="h-3.5 w-3.5 text-amber-600 shrink-0" />
@@ -366,6 +367,7 @@ export function CompanyProductionDashboardView({
     {
       id: "reported_quantity",
       header: "Reported Quantity",
+      accessorFn: (row) => Number(row.quantity_reported ?? 0),
       cell: ({ row }) => (
         <span className="font-semibold text-foreground text-xs font-mono">
           {Number(row.original.quantity_reported).toLocaleString()}{" "}
@@ -379,6 +381,7 @@ export function CompanyProductionDashboardView({
     {
       id: "base_quantity",
       header: "Base Quantity",
+      accessorFn: (row) => Number(row.normalized_quantity ?? 0),
       cell: ({ row }) => (
         <span className="text-muted-foreground font-mono text-xs">
           {Number(row.original.normalized_quantity).toLocaleString()}{" "}
@@ -420,6 +423,7 @@ export function CompanyProductionDashboardView({
     {
       id: "submitted_by",
       header: "Submitted By",
+      accessorFn: (row) => row.submittedByUser?.full_name || "Self-Reported",
       cell: ({ row }) => (
         <span className="text-xs text-muted-foreground">
           {row.original.submittedByUser?.full_name || "Self-Reported"}

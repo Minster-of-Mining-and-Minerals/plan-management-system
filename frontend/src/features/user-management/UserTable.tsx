@@ -150,6 +150,10 @@ export default function UserTable({
           {
             id: "structure",
             header: "Sector",
+            accessorFn: (row: User) =>
+              row.government_structure_id
+                ? structureNameById.get(row.government_structure_id) || ""
+                : "",
             cell: ({ row }: { row: { original: User } }) => {
               const structureId = row.original.government_structure_id;
               if (!structureId) {

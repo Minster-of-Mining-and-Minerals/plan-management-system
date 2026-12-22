@@ -15,6 +15,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { SortableTableHead } from "@/components/common/SortableTableHead";
+import { TableSortBar } from "@/components/common/TableSortBar";
+import { useTableSorting } from "@/utils/tableSortUtils";
 import { ActiveStatusBadge } from "@/components/ui/active-status-badge";
 import { actionFeedback } from "@/components/action-feedback";
 import Loading01 from "@/features/template/component/Loading/Loading01";
@@ -138,6 +141,7 @@ export function CompanyManagersView() {
   const { data, isLoading, error } = useGetCompanyManagersQuery();
   const [removeManager, { isLoading: isRemoving }] = useRemoveCompanyManagerMutation();
   const [addOpen, setAddOpen] = useState(false);
+  const { sortState, toggleSort, setSort, sortRows } = useTableSorting<CompanyManagerMember>();
 
   if (isLoading) return <Loading01 />;
   if (error || !data) {
@@ -187,13 +191,24 @@ export function CompanyManagersView() {
           )}
         </CardHeader>
         <CardContent>
+          <TableSortBar
+            options={[
+              { id: "full_name", label: "Name", mode: "alphabet" },
+              { id: "email", label: "Email", mode: "alphabet" },
+              { id: "sector", label: "Sector / Department", mode: "alphabet" },
+              { id: "is_active", label: "Status", mode: "status" },
+            ]}
+            sortBy={sortState.key}
+            sortOrder={sortState.direction}
+            onSortChange={(k, d, m) => setSort(k, d, m)}
+          />
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Name</TableHead>
-                <TableHead>Email</TableHead>
-                <TableHead>Sector / Department</TableHead>
-                <TableHead>Status</TableHead>
+                <SortableTableHead sortKey="full_name" sortMode="alphabet" sortState={sortState} onSort={toggleSort}>Name</SortableTableHead>
+                <SortableTableHead sortKey="email" sortMode="alphabet" sortState={sortState} onSort={toggleSort}>Email</SortableTableHead>
+                <SortableTableHead sortKey="sector" sortMode="alphabet" sortState={sortState} onSort={toggleSort}>Sector / Department</SortableTableHead>
+                <SortableTableHead sortKey="is_active" sortMode="status" sortState={sortState} onSort={toggleSort}>Status</SortableTableHead>
                 {canManage && <TableHead className="text-right">Actions</TableHead>}
               </TableRow>
             </TableHeader>
@@ -205,7 +220,15 @@ export function CompanyManagersView() {
                   </TableCell>
                 </TableRow>
               ) : (
-                data.members.map((m) => (
+                sortRows(data.members, (m, key) => {
+                  switch (key) {
+                    case "full_name": return m.full_name;
+                    case "email": return m.email;
+                    case "sector": return m.government_structure?.name || "";
+                    case "is_active": return m.is_active;
+                    default: return "";
+                  }
+                }).map((m) => (
                   <TableRow key={m.user_id}>
                     <TableCell className="font-medium">{m.full_name}</TableCell>
                     <TableCell>{m.email}</TableCell>

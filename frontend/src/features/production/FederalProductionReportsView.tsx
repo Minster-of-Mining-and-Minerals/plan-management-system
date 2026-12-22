@@ -145,6 +145,7 @@ export function FederalProductionReportsView() {
     {
       id: "company",
       header: "Company",
+      accessorFn: (row) => row.company?.name || "",
       cell: ({ row }) => (
         <div className="flex flex-col">
           <span className="font-semibold text-xs text-foreground">
@@ -159,6 +160,7 @@ export function FederalProductionReportsView() {
     {
       id: "item",
       header: "Production Commodity",
+      accessorFn: (row) => row.productionItem?.name || "",
       cell: ({ row }) => (
         <div className="flex flex-col">
           <span className="font-medium text-xs text-foreground">
@@ -173,6 +175,7 @@ export function FederalProductionReportsView() {
     {
       id: "quantity_reported",
       header: "Reported Volume",
+      accessorFn: (row) => Number(row.quantity_reported ?? 0),
       cell: ({ row }) => (
         <div className="flex flex-col">
           <span className="font-mono font-bold text-xs text-foreground">
@@ -228,6 +231,7 @@ export function FederalProductionReportsView() {
     {
       id: "notes",
       header: "Remarks & Observations",
+      accessorFn: (row) => row.notes || "",
       cell: ({ row }) => (
         <span className="text-xs text-muted-foreground line-clamp-1 max-w-[200px]" title={row.original.notes || ""}>
           {row.original.notes || "—"}

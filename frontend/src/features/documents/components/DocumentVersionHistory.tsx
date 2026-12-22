@@ -30,6 +30,9 @@ import {
 import type { DocumentAccess, DocumentVersion } from "@/redux/types/document";
 import { DocumentVersionCompareDialog } from "./DocumentVersionCompareDialog";
 import { DocumentVersionPreviewDialog } from "./DocumentVersionPreviewDialog";
+import { SortableTableHead } from "@/components/common/SortableTableHead";
+import { TableSortBar } from "@/components/common/TableSortBar";
+import { useTableSorting } from "@/utils/tableSortUtils";
 
 interface DocumentVersionHistoryProps {
   documentId: string;
@@ -103,6 +106,7 @@ export function DocumentVersionHistory({
   const [detailVersion, setDetailVersion] = useState<DocumentVersion | null>(null);
   const [compareSelection, setCompareSelection] = useState<number[]>([]);
   const [compareOpen, setCompareOpen] = useState(false);
+  const { sortState, toggleSort, setSort, sortRows } = useTableSorting<DocumentVersion>();
   const { data: versions, isLoading } = useGetDocumentVersionsQuery(documentId);
   const [restoreVersion, { isLoading: isRestoring }] = useRestoreDocumentVersionMutation();
   const baseName = fileName.replace(/\.[^.]+$/, "");
@@ -182,19 +186,39 @@ export function DocumentVersionHistory({
         </Button>
       </div>
 
+      <TableSortBar
+        options={[
+          { id: "version_number", label: "Version", mode: "numeric" },
+          { id: "created_at", label: "Saved at", mode: "date" },
+          { id: "file_size", label: "Size", mode: "numeric" },
+          { id: "saved_by", label: "Saved by", mode: "alphabet" },
+        ]}
+        sortBy={sortState.key}
+        sortOrder={sortState.direction}
+        onSortChange={(k, d, m) => setSort(k, d, m)}
+      />
+
       <Table>
         <TableHeader>
           <TableRow>
             <TableHead className="w-10" />
-            <TableHead>Version</TableHead>
-            <TableHead>Saved at</TableHead>
-            <TableHead>Size</TableHead>
-            <TableHead>Saved by</TableHead>
+            <SortableTableHead sortKey="version_number" sortMode="numeric" sortState={sortState} onSort={toggleSort}>Version</SortableTableHead>
+            <SortableTableHead sortKey="created_at" sortMode="date" sortState={sortState} onSort={toggleSort}>Saved at</SortableTableHead>
+            <SortableTableHead sortKey="file_size" sortMode="numeric" sortState={sortState} onSort={toggleSort}>Size</SortableTableHead>
+            <SortableTableHead sortKey="saved_by" sortMode="alphabet" sortState={sortState} onSort={toggleSort}>Saved by</SortableTableHead>
             <TableHead className="w-[52px] text-right" />
           </TableRow>
         </TableHeader>
         <TableBody>
-          {versions.map((version) => {
+          {sortRows(versions, (version, key) => {
+            switch (key) {
+              case "version_number": return version.version_number;
+              case "created_at": return version.created_at;
+              case "file_size": return version.file_size;
+              case "saved_by": return formatSavedBy(version);
+              default: return "";
+            }
+          }).map((version) => {
             const isCurrent = version.version_number === currentVersion;
             const isSelected = compareSelection.includes(version.version_number);
 

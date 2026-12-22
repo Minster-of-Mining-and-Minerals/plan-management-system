@@ -138,6 +138,7 @@ export function CompanyLicensesListView({ overrideCompanyId }: { overrideCompany
       {
         id: "location",
         header: "Administrative Location",
+        accessorFn: (lic) => [lic.region, lic.zone, lic.woreda].filter(Boolean).join(" / "),
         cell: ({ row }) => {
           const lic = row.original;
           const locParts = [lic.region, lic.zone, lic.woreda].filter(Boolean);
@@ -161,6 +162,7 @@ export function CompanyLicensesListView({ overrideCompanyId }: { overrideCompany
       {
         id: "validity",
         header: "Effective Period",
+        accessorFn: (lic) => lic.effective_start_date || "",
         cell: ({ row }) => {
           const lic = row.original;
           return (
@@ -203,6 +205,7 @@ export function CompanyLicensesListView({ overrideCompanyId }: { overrideCompany
       {
         id: "productions_count",
         header: "Attached Productions",
+        accessorFn: (lic) => productionCountByLicense[lic.license_id] || 0,
         cell: ({ row }) => {
           const count = productionCountByLicense[row.original.license_id] || 0;
           return (

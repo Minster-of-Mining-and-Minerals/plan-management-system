@@ -889,6 +889,7 @@ export function ShortTermPlanView() {
       {
         id: "date_range",
         header: "Date Range & Duration",
+        accessorFn: (p) => p.start_date || "",
         cell: ({ row }) => {
           const p = row.original;
           return (
@@ -906,6 +907,7 @@ export function ShortTermPlanView() {
       {
         id: "mother_sector",
         header: "Mother Sector",
+        accessorFn: (p) => p.sector?.name || "Ministry of Mines",
         cell: ({ row }) => {
           const p = row.original;
           return (
@@ -919,6 +921,7 @@ export function ShortTermPlanView() {
       {
         id: "total_kpis",
         header: "Total KPIs",
+        accessorFn: (p) => Number(p.stats?.kpi_count ?? 0),
         cell: ({ row }) => {
           const p = row.original;
           return (

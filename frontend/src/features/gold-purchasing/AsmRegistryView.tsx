@@ -219,6 +219,7 @@ export function AsmRegistryView({
     {
       id: "location",
       header: "Location",
+      accessorFn: (m) => [m.region, m.zone_or_woreda].filter(Boolean).join(" / "),
       cell: ({ row }) => {
         const m = row.original;
         return m.region ? (
@@ -234,6 +235,7 @@ export function AsmRegistryView({
     {
       id: "registeredCenter",
       header: "Registered Origin",
+      accessorFn: (m) => m.registeredCenter?.name || "Federal Registry",
       cell: ({ row }) => (
         <span className="text-xs text-muted-foreground">
           {row.original.registeredCenter?.name || "Federal Registry"}

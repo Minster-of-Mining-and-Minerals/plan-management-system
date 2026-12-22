@@ -93,6 +93,8 @@ export default function CompanyRoleList({
     {
       id: "permissions_count",
       header: "Assigned Permissions",
+      accessorFn: (role) =>
+        (role.rolePermissions ?? []).filter((rp: any) => rp.is_active).length,
       cell: ({ row }) => {
         const role = row.original;
         const activePerms = (role.rolePermissions ?? []).filter((rp: any) => rp.is_active);

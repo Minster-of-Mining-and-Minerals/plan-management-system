@@ -101,6 +101,7 @@ export default function SystemAuditLogTable({
     {
       id: "changed_by",
       header: "Changed By",
+      accessorFn: (row) => row.changedByUser?.full_name || row.changedByUser?.email || "",
       cell: ({ row }) => (
         <div className="text-sm">
           <p className="font-medium">{row.original.changedByUser?.full_name ?? "—"}</p>

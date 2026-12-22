@@ -352,6 +352,7 @@ export function RegionalAssignedRequirementsTab({
     {
       id: "kpi",
       header: "National Indicator / KPI",
+      accessorFn: (item) => item.requirement?.title || item.requirement?.code || "",
       cell: ({ row }) => {
         const item = row.original;
         const req = item.requirement;
@@ -382,6 +383,7 @@ export function RegionalAssignedRequirementsTab({
     {
       id: "unit_frequency",
       header: "Unit & Frequency",
+      accessorFn: (item) => item.requirement?.expected_unit || "",
       cell: ({ row }) => {
         const item = row.original;
         const req = item.requirement;
@@ -403,6 +405,7 @@ export function RegionalAssignedRequirementsTab({
     {
       id: "division_window",
       header: "Division & Target",
+      accessorFn: (item) => (item.annual_target != null ? Number(item.annual_target) : null),
       cell: ({ row }) => {
         const item = row.original;
         const periods = item.recurringPeriods || [];
@@ -426,6 +429,20 @@ export function RegionalAssignedRequirementsTab({
     {
       id: "progress",
       header: "Reporting Progress",
+      accessorFn: (item) => {
+        const periods = item.recurringPeriods || [];
+        const total = periods.length || 1;
+        const reported = periods.filter(
+          (p) =>
+            p.reported_actual !== null &&
+            p.reported_actual !== undefined &&
+            (p.submission_status === "published" ||
+              p.submission_status === "submitted" ||
+              p.status === "published" ||
+              p.status === "submitted")
+        ).length;
+        return Math.round((reported / total) * 100);
+      },
       cell: ({ row }) => {
         const item = row.original;
         const periods = item.recurringPeriods || [];
@@ -494,6 +511,7 @@ export function RegionalAssignedRequirementsTab({
     {
       id: "delegation",
       header: "Internal Assignee",
+      accessorFn: (item) => item.delegatedUser?.full_name || item.regionalStructure?.name || "",
       cell: ({ row }) => {
         const item = row.original;
         const hasUser = Boolean(item.delegatedUser);

@@ -136,6 +136,7 @@ export function CompanyProductionReportHistoryView({ companyId: propCompanyId }:
     {
       id: "productionItem",
       header: "Production Item",
+      accessorFn: (row) => row.productionItem?.name || "",
       cell: ({ row }) => (
         <div>
           <div className="font-medium text-foreground">
@@ -150,6 +151,7 @@ export function CompanyProductionReportHistoryView({ companyId: propCompanyId }:
     {
       id: "quantity_reported",
       header: "Reported Quantity",
+      accessorFn: (row) => Number(row.quantity_reported ?? 0),
       cell: ({ row }) => (
         <div className="font-bold text-foreground">
           {Number(row.original.quantity_reported).toLocaleString()}{" "}
@@ -162,6 +164,7 @@ export function CompanyProductionReportHistoryView({ companyId: propCompanyId }:
     {
       id: "normalized_quantity",
       header: "Normalized Base Quantity",
+      accessorFn: (row) => Number(row.normalized_quantity ?? 0),
       cell: ({ row }) => (
         <div className="font-mono text-xs text-muted-foreground">
           {Number(row.original.normalized_quantity).toLocaleString()}{" "}
@@ -199,6 +202,7 @@ export function CompanyProductionReportHistoryView({ companyId: propCompanyId }:
     {
       id: "submittedBy",
       header: "Submitted By",
+      accessorFn: (row) => row.submittedByUser?.full_name || "Self-Reported",
       cell: ({ row }) => (
         <div className="text-xs text-muted-foreground">
           <div>{row.original.submittedByUser?.full_name || "Self-Reported"}</div>
@@ -211,6 +215,7 @@ export function CompanyProductionReportHistoryView({ companyId: propCompanyId }:
     {
       id: "reviewInfo",
       header: "Review Info",
+      accessorFn: (row) => row.status || "",
       cell: ({ row }) => {
         const report = row.original;
         if (report.status === "approved") {

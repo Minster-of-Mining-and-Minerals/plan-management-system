@@ -91,6 +91,12 @@ export default function RoleList({
     {
       id: "permissions_count",
       header: "Assigned Permissions",
+      accessorFn: (role) =>
+        typeof role.permissions_count === "number"
+          ? role.permissions_count
+          : Array.isArray(role.rolePermissions)
+          ? role.rolePermissions.filter((rp: any) => rp.is_active !== false).length
+          : 0,
       cell: ({ row }) => {
         const role = row.original;
         const count =
