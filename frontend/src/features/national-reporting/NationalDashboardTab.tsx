@@ -4,6 +4,11 @@ import React, { useState, useMemo } from "react";
 import { reportingPagePath } from "@/lib/reportingScope";
 import { useRouter } from "next/navigation";
 import {
+  generateCalendarPeriods,
+  getCalendarDateParts,
+  normalizeCalendarSystem,
+} from "@/utils/calendarUtils";
+import {
   useGetNationalDashboardSummaryQuery,
   useGetNationalCategoriesQuery,
   useGetNationalRequirementsQuery,
@@ -86,6 +91,50 @@ export function NationalDashboardTab() {
 
   const { data: plans = [] } = useGetNationalPlansQuery();
   const { data: regions = [] } = useReportingTargetUnits();
+
+  const resolvePlanMajorityYear = (plan: {
+    start_date?: string;
+    end_date?: string;
+    calendar_system?: string;
+  }): number | null => {
+    if (!plan?.start_date || !plan?.end_date) return null;
+    const cal = normalizeCalendarSystem(plan.calendar_system || "EC", "EC");
+    const months = generateCalendarPeriods(plan.start_date, plan.end_date, "monthly", cal);
+    if (!months.length) {
+      return getCalendarDateParts(plan.start_date, cal)?.year ?? null;
+    }
+    const counts = new Map<number, number>();
+    for (const m of months) {
+      const yr = getCalendarDateParts(m.start_date, cal)?.year;
+      if (yr) counts.set(yr, (counts.get(yr) || 0) + 1);
+    }
+    let bestYear: number | null = null;
+    let bestCount = -1;
+    for (const [yr, cnt] of counts.entries()) {
+      if (cnt > bestCount || (cnt === bestCount && (bestYear === null || yr > bestYear))) {
+        bestYear = yr;
+        bestCount = cnt;
+      }
+    }
+    return bestYear;
+  };
+
+  const planYearOptions = useMemo(() => {
+    const yearsMap = new Map<number, Set<string>>();
+    for (const p of plans) {
+      const yr = resolvePlanMajorityYear(p);
+      if (yr) {
+        if (!yearsMap.has(yr)) yearsMap.set(yr, new Set());
+        yearsMap.get(yr)!.add(String(p.calendar_system || "EC").toUpperCase());
+      }
+    }
+    return Array.from(yearsMap.entries())
+      .sort((a, b) => b[0] - a[0])
+      .map(([yr, cals]) => ({
+        value: String(yr),
+        label: cals.has("EC") && !cals.has("GC") ? `${yr} E.C.` : String(yr),
+      }));
+  }, [plans]);
   const { data: customCategories = [] } = useGetNationalCategoriesQuery();
   const { data: allRequirements = [] } = useGetNationalRequirementsQuery({
     is_active: true,
@@ -694,12 +743,11 @@ export function NationalDashboardTab() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Years</SelectItem>
-                <SelectItem value={String(currentYear)}>{currentYear}</SelectItem>
-                <SelectItem value={String(currentYear - 1)}>{currentYear - 1}</SelectItem>
-                <SelectItem value="2026">2026 (2018/19 EC)</SelectItem>
-                <SelectItem value="2027">2027 (2019 EC)</SelectItem>
-                <SelectItem value="2019">2019 E.C.</SelectItem>
-                <SelectItem value="2018">2018 E.C.</SelectItem>
+                {planYearOptions.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
 
@@ -806,13 +854,13 @@ export function NationalDashboardTab() {
           </CardHeader>
           <CardContent className="p-4 pt-1 flex items-start justify-between gap-3">
             <div className="space-y-1.5 flex-1 min-w-0">
-              {kpiFilter === "all" ? (
+              {categoryFilter === "all" && kpiFilter === "all" ? (
                 <>
                   <div className="text-sm font-semibold text-slate-600 dark:text-slate-300">
-                    Select a specific KPI
+                    Select a KPI Category or KPI
                   </div>
                   <span className="text-[10px] text-slate-500 block">
-                    Choose a specific KPI from the filter above to view its configured target
+                    Choose a KPI category (or specific KPI) above to view configured targets summed per unit
                   </span>
                 </>
               ) : (
@@ -839,7 +887,9 @@ export function NationalDashboardTab() {
                     </div>
                   )}
                   <span className="text-[10px] text-slate-500 block">
-                    Configured target for the selected KPI across filtered assignments
+                    {kpiFilter === "all"
+                      ? "Configured target summed per unit across the selected KPI category"
+                      : "Configured target for the selected KPI across filtered assignments"}
                   </span>
                 </>
               )}
@@ -858,13 +908,13 @@ export function NationalDashboardTab() {
           </CardHeader>
           <CardContent className="p-4 pt-1 flex items-start justify-between gap-2">
             <div className="space-y-1 min-w-0">
-              {kpiFilter === "all" ? (
+              {categoryFilter === "all" && kpiFilter === "all" ? (
                 <>
                   <div className="text-sm font-semibold text-emerald-700 dark:text-emerald-400">
-                    Select a specific KPI
+                    Select a KPI Category or KPI
                   </div>
                   <span className="text-[10px] text-emerald-600/80 dark:text-emerald-400/80 block">
-                    Choose a specific KPI from the filter above to view its reported actual
+                    Choose a KPI category (or specific KPI) above to view reported actuals summed per unit
                   </span>
                 </>
               ) : (
@@ -1124,14 +1174,35 @@ export function NationalDashboardTab() {
                       style={{ width: `${Math.min(100, cat.complianceRate)}%` }}
                     />
                   </div>
-                  <div className="flex items-center justify-between text-[11px] text-slate-500">
-                    <span className="font-mono text-[10px] text-slate-600 dark:text-slate-400">
-                      Target: {cat.totalTarget != null ? Number(cat.totalTarget).toLocaleString() : "—"}
-                      {cat.totalActual != null ? ` • Actual: ${Number(cat.totalActual).toLocaleString()}` : ""}
-                    </span>
-                    <span className="font-mono font-bold text-slate-800 dark:text-slate-200">
-                      {cat.complianceRate}% Submitted
-                    </span>
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[11px] text-slate-500">
+                      <span className="font-mono font-bold text-slate-800 dark:text-slate-200">
+                        {cat.complianceRate}% Submitted
+                      </span>
+                      {(!cat.totalsByUnit || cat.totalsByUnit.length === 0) && (
+                        <span className="font-mono text-[10px] text-slate-600 dark:text-slate-400">
+                          Target: {cat.totalTarget != null ? Number(cat.totalTarget).toLocaleString() : "—"}
+                          {cat.totalActual != null ? ` • Actual: ${Number(cat.totalActual).toLocaleString()}` : ""}
+                        </span>
+                      )}
+                    </div>
+                    {cat.totalsByUnit && cat.totalsByUnit.length > 0 && (
+                      <div className="flex flex-wrap gap-1 pt-0.5">
+                        {cat.totalsByUnit.map((u) => (
+                          <div
+                            key={u.unit}
+                            className="text-[10px] font-mono bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded px-1.5 py-0.5 text-slate-700 dark:text-slate-300"
+                          >
+                            <span className="font-semibold">{u.unit}:</span>{" "}
+                            T {u.totalTarget != null ? Number(u.totalTarget).toLocaleString() : "—"}
+                            {" / "}
+                            <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
+                              A {u.totalActual != null ? Number(u.totalActual).toLocaleString() : "0"}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </Card>
               );

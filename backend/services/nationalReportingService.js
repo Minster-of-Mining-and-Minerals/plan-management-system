@@ -14,7 +14,35 @@ const {
   isValidCalendarSystem,
   normalizeCalendarSystem,
   resolveCanonicalDateInput,
+  generateCalendarPeriods,
+  getCalendarDateParts,
 } = require("../utils/calendarUtils");
+
+function resolvePlanMajorityYear(plan) {
+  if (!plan?.start_date || !plan?.end_date) return null;
+  const cal = normalizeCalendarSystem(plan.calendar_system || "EC", "EC");
+  const months = generateCalendarPeriods(plan.start_date, plan.end_date, "monthly", cal);
+  if (!months.length) {
+    const parts = getCalendarDateParts(plan.start_date, cal);
+    return parts?.year ?? null;
+  }
+  const counts = new Map();
+  for (const m of months) {
+    const parts = getCalendarDateParts(m.start_date, cal);
+    if (parts?.year) {
+      counts.set(parts.year, (counts.get(parts.year) || 0) + 1);
+    }
+  }
+  let bestYear = null;
+  let bestCount = -1;
+  for (const [yr, cnt] of counts.entries()) {
+    if (cnt > bestCount || (cnt === bestCount && (bestYear === null || yr > bestYear))) {
+      bestYear = yr;
+      bestCount = cnt;
+    }
+  }
+  return bestYear;
+}
 
 const {
   NationalReportingPlan,
@@ -1740,11 +1768,26 @@ class NationalReportingService {
       filters.requirement_id && filters.requirement_id !== "all" ? filters.requirement_id : null;
     const planIdFilter = filters.plan_id && filters.plan_id !== "all" ? filters.plan_id : null;
 
-    // 1. High-level metric counts (filtered by category / requirement_id / plan_id if set)
+    // 1. High-level metric counts (filtered by category / requirement_id / plan_id / plan majority year)
+    let yearMatchingPlanIds = null;
+    if (filterByYear && !planIdFilter) {
+      const allPlans = await NationalReportingPlan.findAll({
+        attributes: ["plan_id", "start_date", "end_date", "calendar_system"],
+        raw: true,
+      });
+      const matched = allPlans
+        .filter((p) => resolvePlanMajorityYear(p) === currentYear)
+        .map((p) => p.plan_id);
+      if (matched.length > 0) {
+        yearMatchingPlanIds = matched;
+      }
+    }
+
     const reqWhere = { is_active: true };
     if (categoryFilter) reqWhere.category = categoryFilter;
     if (requirementIdFilter) reqWhere.requirement_id = requirementIdFilter;
     if (planIdFilter) reqWhere.plan_id = planIdFilter;
+    else if (yearMatchingPlanIds) reqWhere.plan_id = { [Op.in]: yearMatchingPlanIds };
     const totalRequirementsCount = await NationalReportingRequirement.count({ where: reqWhere });
 
     const assignmentWhere = { status: "active" };
@@ -1761,6 +1804,8 @@ class NationalReportingService {
     }
     if (planIdFilter) {
       reqIncludeWhere.plan_id = planIdFilter;
+    } else if (yearMatchingPlanIds) {
+      reqIncludeWhere.plan_id = { [Op.in]: yearMatchingPlanIds };
     }
 
     const activeAssignments = await NationalReportingAssignment.findAll({
@@ -1791,7 +1836,7 @@ class NationalReportingService {
     const pubWhere = {
       status: { [Op.in]: ["published", "clarification_requested"] },
     };
-    if (filterByYear) {
+    if (filterByYear && !yearMatchingPlanIds) {
       pubWhere.reporting_year = currentYear;
     }
     if (periodLabel) {
@@ -1981,14 +2026,28 @@ class NationalReportingService {
           targetHasValue: false,
           totalActual: 0,
           actualHasValue: false,
+          unitMap: new Map(),
         });
       }
       const catEntry = categoryBreakdownMap.get(catCode);
       catEntry.assignmentsCount += 1;
+      const unitKey = String(a.requirement?.expected_unit || "Unit").trim() || "Unit";
+      if (!catEntry.unitMap.has(unitKey)) {
+        catEntry.unitMap.set(unitKey, {
+          unit: unitKey,
+          totalTarget: 0,
+          hasTarget: false,
+          totalActual: 0,
+          hasActual: false,
+        });
+      }
+      const catUnitEntry = catEntry.unitMap.get(unitKey);
       const cfgTarget = resolveAssignmentTarget(a, periodLabel);
       if (cfgTarget !== null) {
         catEntry.totalTarget += cfgTarget;
         catEntry.targetHasValue = true;
+        catUnitEntry.totalTarget += cfgTarget;
+        catUnitEntry.hasTarget = true;
       }
     });
 
@@ -2000,9 +2059,23 @@ class NationalReportingService {
       if (categoryBreakdownMap.has(catCode)) {
         const catEntry = categoryBreakdownMap.get(catCode);
         catEntry.publishedCount += 1;
+        const unitKey = String(p.requirement?.expected_unit || "Unit").trim() || "Unit";
+        if (!catEntry.unitMap.has(unitKey)) {
+          catEntry.unitMap.set(unitKey, {
+            unit: unitKey,
+            totalTarget: 0,
+            hasTarget: false,
+            totalActual: 0,
+            hasActual: false,
+          });
+        }
+        const catUnitEntry = catEntry.unitMap.get(unitKey);
         if (p.standardized_actual !== null && p.standardized_actual !== undefined) {
-          catEntry.totalActual += Number(p.standardized_actual);
+          const val = Number(p.standardized_actual);
+          catEntry.totalActual += val;
           catEntry.actualHasValue = true;
+          catUnitEntry.totalActual += val;
+          catUnitEntry.hasActual = true;
         }
       }
     });
@@ -2168,6 +2241,11 @@ class NationalReportingService {
         totalTarget: roundedTarget,
         totalActual: roundedActual,
         achievementRate: achRate,
+        totalsByUnit: Array.from(c.unitMap.values()).map((u) => ({
+          unit: u.unit,
+          totalTarget: u.hasTarget ? Math.round(u.totalTarget * 100) / 100 : null,
+          totalActual: u.hasActual ? Math.round(u.totalActual * 100) / 100 : null,
+        })),
       };
     });
 

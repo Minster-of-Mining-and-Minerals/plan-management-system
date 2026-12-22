@@ -420,6 +420,11 @@ export interface NationalDashboardSummary {
     totalTarget?: number | null;
     totalActual?: number | null;
     achievementRate?: number | null;
+    totalsByUnit?: Array<{
+      unit: string;
+      totalTarget: number | null;
+      totalActual: number | null;
+    }>;
   }>;
   regionalCompliance: Array<{
     regionId: string;
