@@ -45,15 +45,16 @@ export function TableTabBar<T extends string>({
             size="default"
             disabled={tab.disabled}
             onClick={() => onChange(tab.value)}
+            title={tab.label}
             className={cn(
-              "h-10 rounded-xl px-4 text-xs font-semibold shadow-none transition-all flex items-center gap-2",
+              "h-10 min-w-0 max-w-full overflow-hidden rounded-xl px-4 text-xs font-semibold shadow-none transition-all flex items-center gap-2",
               active
                 ? "bg-primary text-primary-foreground shadow-xs border-primary"
                 : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
             )}
           >
             {tab.icon ? <span className="h-4 w-4 shrink-0">{tab.icon}</span> : null}
-            <span>{tab.label}</span>
+            <span className="truncate">{tab.label}</span>
           </Button>
         );
       })}

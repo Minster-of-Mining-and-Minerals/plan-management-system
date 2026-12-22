@@ -58,9 +58,9 @@ export function ShortTermDashboardPageView() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-end gap-3 min-w-0">
           {(isSuperAdmin || sectors.length > 1) && (
-            <div className="w-52">
+            <div className="w-52 max-w-full min-w-0">
               <Label className="text-xs text-slate-500">Sector</Label>
               <Select
                 value={sectorFilter}
@@ -69,7 +69,7 @@ export function ShortTermDashboardPageView() {
                   setPlanFilter("all");
                 }}
               >
-                <SelectTrigger className="h-9 text-xs mt-1"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="h-9 w-full min-w-0 text-xs mt-1"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All Sectors</SelectItem>
                   {sectors.map((s) => (
@@ -81,7 +81,7 @@ export function ShortTermDashboardPageView() {
               </Select>
             </div>
           )}
-          <div className="w-64">
+          <div className="w-64 max-w-full min-w-0">
             <Label className="text-xs text-slate-500">Short-Term Plan</Label>
             <Select
               value={planFilter}
@@ -90,7 +90,7 @@ export function ShortTermDashboardPageView() {
                 setPeriodScope("full");
               }}
             >
-              <SelectTrigger className="h-9 text-xs mt-1"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="h-9 w-full min-w-0 text-xs mt-1"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Short-Term Plans</SelectItem>
                 {plans.map((p) => (
@@ -101,10 +101,10 @@ export function ShortTermDashboardPageView() {
               </SelectContent>
             </Select>
           </div>
-          <div className="w-56">
+          <div className="w-56 max-w-full min-w-0">
             <Label className="text-xs text-slate-500">Period (Cascade / Merge)</Label>
             <Select value={periodScope} onValueChange={setPeriodScope}>
-              <SelectTrigger className="h-9 text-xs mt-1"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="h-9 w-full min-w-0 text-xs mt-1"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="full">Full Plan (All Periods)</SelectItem>
                 <SelectItem value="current_week">Current Week</SelectItem>
@@ -122,10 +122,10 @@ export function ShortTermDashboardPageView() {
               </SelectContent>
             </Select>
           </div>
-          <div className="w-48">
+          <div className="w-48 max-w-full min-w-0">
             <Label className="text-xs text-slate-500">Performance Indicator</Label>
             <Select value={performanceFilter} onValueChange={setPerformanceFilter}>
-              <SelectTrigger className="h-9 text-xs mt-1"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="h-9 w-full min-w-0 text-xs mt-1"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Performance</SelectItem>
                 <SelectItem value="excellent">Excellent (&ge; 100%)</SelectItem>
@@ -136,7 +136,7 @@ export function ShortTermDashboardPageView() {
               </SelectContent>
             </Select>
           </div>
-          <div className="w-64">
+          <div className="w-64 max-w-full min-w-0">
             <Label className="text-xs text-slate-500">Filter by KPI Name / Code</Label>
             <div className="relative mt-1">
               <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
