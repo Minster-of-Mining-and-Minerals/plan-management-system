@@ -535,42 +535,20 @@ export function FederalProductionReportsView() {
       </div>
 
       {/* Reports Data Table */}
-      <div className="rounded-xl border bg-card shadow-sm overflow-hidden">
+      <div className="rounded-xl border bg-card shadow-sm overflow-hidden p-2">
         <DataTable
           columns={columns}
           data={filteredReports}
           isLoading={isLoading || isFetching}
+          paginationMode="server"
+          totalRowCount={totalReports}
+          pageIndex={page - 1}
+          pageSize={limit}
+          onPaginationChange={(nextPageIndex, nextPageSize) => {
+            setPage(nextPageIndex + 1);
+            setLimit(nextPageSize);
+          }}
         />
-
-        {/* Pagination Controls */}
-        <div className="p-3 border-t border-border flex items-center justify-between text-xs text-muted-foreground">
-          <span>
-            Showing {filteredReports.length} of {totalReports} entries
-          </span>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={page <= 1 || isFetching}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="h-7 text-xs"
-            >
-              Previous
-            </Button>
-            <span className="font-medium text-foreground">
-              Page {page} of {totalPages}
-            </span>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={page >= totalPages || isFetching}
-              onClick={() => setPage((p) => p + 1)}
-              className="h-7 text-xs"
-            >
-              Next
-            </Button>
-          </div>
-        </div>
       </div>
 
       {/* Audit / Review Modal */}
