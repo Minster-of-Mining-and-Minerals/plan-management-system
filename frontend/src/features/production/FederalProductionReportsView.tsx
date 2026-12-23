@@ -35,6 +35,7 @@ import { useGetCompaniesQuery } from "@/redux/api/companyApi";
 import { useGetLicenseTypesQuery } from "@/redux/api/licenseApi";
 import type { CompanyProductionReport } from "@/redux/types/production";
 import { FederalDocumentReportsTab } from "./FederalDocumentReportsTab";
+import { NationalEvidenceList } from "@/components/common/NationalEvidenceList";
 
 export function FederalProductionReportsView() {
   const [activeTab, setActiveTab] = useState<"production" | "documents">("production");
@@ -650,6 +651,15 @@ export function FederalProductionReportsView() {
                   <p className="text-foreground italic mt-0.5">{activeReport.notes}</p>
                 </div>
               )}
+
+              {Array.isArray((activeReport as any).evidence_attachments) &&
+                (activeReport as any).evidence_attachments.length > 0 && (
+                  <div className="col-span-2 pt-2 border-t border-border/40">
+                    <NationalEvidenceList
+                      attachments={(activeReport as any).evidence_attachments}
+                    />
+                  </div>
+                )}
             </div>
 
             {/* Review Form */}
