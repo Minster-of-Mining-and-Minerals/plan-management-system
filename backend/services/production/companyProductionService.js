@@ -1553,6 +1553,12 @@ async function calculateProductionPerformance({
           as: "productionItem",
           include: [{ model: GoldMeasurementUnit, as: "baseUnit" }],
         },
+        {
+          model: Mineral,
+          as: "mineral",
+          include: [{ model: GoldMeasurementUnit, as: "baseUnit" }],
+          required: false,
+        },
         { model: ProductionReportingFrequency, as: "reportingFrequency" },
         { model: GoldMeasurementUnit, as: "defaultReportingUnit" },
       ],
@@ -1570,6 +1576,12 @@ async function calculateProductionPerformance({
           model: ProductionItem,
           as: "productionItem",
           include: [{ model: GoldMeasurementUnit, as: "baseUnit" }],
+        },
+        {
+          model: Mineral,
+          as: "mineral",
+          include: [{ model: GoldMeasurementUnit, as: "baseUnit" }],
+          required: false,
         },
         { model: ProductionReportingFrequency, as: "reportingFrequency" },
         { model: GoldMeasurementUnit, as: "defaultReportingUnit" },
@@ -1663,8 +1675,18 @@ async function calculateProductionPerformance({
   totalActualBase = roundDecimal(totalActualBase, 4);
 
   // Convert total actual into display unit (matching target's unit, or assignment default unit)
-  const displayUnit = target ? target.unit : assignment.defaultReportingUnit || assignment.productionItem.baseUnit;
-  const factorFromBaseToDisplay = await getUnitFactorToBase(productionItemId, displayUnit.unit_id);
+  const itemMeta = assignment.productionItem || assignment.mineral || null;
+  const displayUnit =
+    (target ? target.unit : null) ||
+    assignment.defaultReportingUnit ||
+    itemMeta?.baseUnit ||
+    null;
+  const factorFromBaseToDisplay = displayUnit?.unit_id
+    ? await getUnitFactorToBase(
+        productionItemId || assignment.production_item_id || assignment.mineral_id,
+        displayUnit.unit_id
+      )
+    : 1;
   // displayUnit quantity = baseQty / factorFromBaseToDisplay
   const totalActualDisplay = roundDecimal(
     factorFromBaseToDisplay > 0 ? totalActualBase / factorFromBaseToDisplay : totalActualBase,
@@ -1744,24 +1766,32 @@ async function calculateProductionPerformance({
     has_assignment: true,
     assignment_id: assignment.assignment_id,
     company_id: companyId,
-    production_item: {
-      production_item_id: assignment.productionItem.production_item_id,
-      name: assignment.productionItem.name,
-      code: assignment.productionItem.code,
-      base_unit: assignment.productionItem.baseUnit,
-    },
+    production_item: itemMeta
+      ? {
+          production_item_id:
+            itemMeta.production_item_id ||
+            itemMeta.mineral_id ||
+            assignment.production_item_id ||
+            assignment.mineral_id,
+          name: itemMeta.name,
+          code: itemMeta.code,
+          base_unit: itemMeta.baseUnit || null,
+        }
+      : null,
     period: {
       period_type: periodType,
       period_label: periodLabel || (target ? target.period_label : `${effStart} to ${effEnd}`),
       start_date: effStart,
       end_date: effEnd,
     },
-    display_unit: {
-      unit_id: displayUnit.unit_id,
-      name: displayUnit.name,
-      code: displayUnit.code,
-      symbol: displayUnit.symbol,
-    },
+    display_unit: displayUnit
+      ? {
+          unit_id: displayUnit.unit_id,
+          name: displayUnit.name,
+          code: displayUnit.code,
+          symbol: displayUnit.symbol,
+        }
+      : null,
     has_target: hasTarget,
     target_quantity: targetDisplay,
     actual_quantity: totalActualDisplay,
@@ -1799,6 +1829,12 @@ async function getFederalDashboard(query = {}) {
         as: "productionItem",
         include: [{ model: GoldMeasurementUnit, as: "baseUnit" }],
       },
+      {
+        model: Mineral,
+        as: "mineral",
+        include: [{ model: GoldMeasurementUnit, as: "baseUnit" }],
+        required: false,
+      },
       { model: ProductionReportingFrequency, as: "reportingFrequency" },
       { model: GoldMeasurementUnit, as: "defaultReportingUnit" },
       {
@@ -1814,13 +1850,14 @@ async function getFederalDashboard(query = {}) {
   let totalCompanies = new Set();
   let totalItems = new Set();
 
-  // Deduplicate assignments by unique (company_id, production_item_id) to eliminate 4x redundancy
+  // Deduplicate assignments by unique (company_id, item/mineral) to eliminate redundancy
   const uniqueItemMap = new Map();
   for (const assign of assignments) {
     totalCompanies.add(assign.company_id);
-    totalItems.add(assign.production_item_id);
+    const itemKey = assign.production_item_id || assign.mineral_id || assign.assignment_id;
+    totalItems.add(itemKey);
 
-    const key = `${assign.company_id}_${assign.production_item_id}`;
+    const key = `${assign.company_id}_${itemKey}`;
     const existing = uniqueItemMap.get(key);
     const hasTargets = assign.targets && assign.targets.length > 0;
     if (!existing || (!existing.hasTargets && hasTargets)) {
@@ -1832,7 +1869,7 @@ async function getFederalDashboard(query = {}) {
     // Calculate current quarter / annual performance
     const perf = await calculateProductionPerformance({
       companyId: assign.company_id,
-      productionItemId: assign.production_item_id,
+      productionItemId: assign.production_item_id || assign.mineral_id,
       assignmentId: assign.assignment_id,
       startDate: query.start_date,
       endDate: query.end_date,
@@ -1842,7 +1879,7 @@ async function getFederalDashboard(query = {}) {
     assignmentSummaries.push({
       assignment_id: assign.assignment_id,
       company: assign.company,
-      production_item: assign.productionItem,
+      production_item: assign.productionItem || assign.mineral || null,
       reporting_frequency: assign.reportingFrequency,
       target_allocation_depth: assign.target_allocation_depth,
       performance: perf,
@@ -1962,6 +1999,12 @@ async function getCompanyDashboard(companyId, query = {}) {
         as: "productionItem",
         include: [{ model: GoldMeasurementUnit, as: "baseUnit" }],
       },
+      {
+        model: Mineral,
+        as: "mineral",
+        include: [{ model: GoldMeasurementUnit, as: "baseUnit" }],
+        required: false,
+      },
       { model: ProductionReportingFrequency, as: "reportingFrequency" },
       { model: GoldMeasurementUnit, as: "defaultReportingUnit" },
       {
@@ -1973,10 +2016,10 @@ async function getCompanyDashboard(companyId, query = {}) {
     ],
   });
 
-  // Group assignments by unique production_item_id to eliminate redundant cards for the same mineral/item
+  // Group assignments by unique item/mineral to eliminate redundant cards for the same mineral/item
   const uniqueItemMap = new Map();
   for (const assign of assignments) {
-    const itemId = assign.production_item_id;
+    const itemId = assign.production_item_id || assign.mineral_id || assign.assignment_id;
     const existing = uniqueItemMap.get(itemId);
     const hasTargets = assign.targets && assign.targets.length > 0;
     if (!existing || (!existing.hasTargets && hasTargets)) {
@@ -1988,7 +2031,7 @@ async function getCompanyDashboard(companyId, query = {}) {
   for (const { assign } of uniqueItemMap.values()) {
     const perf = await calculateProductionPerformance({
       companyId,
-      productionItemId: assign.production_item_id,
+      productionItemId: assign.production_item_id || assign.mineral_id,
       assignmentId: assign.assignment_id,
       startDate: query.start_date,
       endDate: query.end_date,
