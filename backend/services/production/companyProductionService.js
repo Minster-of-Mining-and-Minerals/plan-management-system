@@ -1526,6 +1526,15 @@ async function listReports(query = {}, companyScope = null) {
     if (query.end_date) where.report_date[Op.lte] = query.end_date;
   }
 
+  if (String(query.approved_plan_only || "").toLowerCase() === "true") {
+    where[Op.and] = [
+      ...(Array.isArray(where[Op.and]) ? where[Op.and] : []),
+      sequelize.literal(
+        `EXISTS (SELECT 1 FROM company_production_targets cpt WHERE cpt.assignment_id = "CompanyProductionReport"."assignment_id" AND cpt.deleted_at IS NULL AND cpt.status IN ('approved', 'published'))`
+      ),
+    ];
+  }
+
   const page = parseInt(query.page, 10) || 1;
   const limit = parseInt(query.limit, 10) || 50;
   const offset = (page - 1) * limit;
@@ -4416,6 +4425,7 @@ async function getMonthlyReportOverview(query = {}) {
   });
 
   const scope = String(query.scope || "monthly").toLowerCase(); // 'monthly' | 'annual'
+  const approvedPlanOnly = String(query.approved_plan_only || "").toLowerCase() === "true";
   const filterMonth = query.month ? String(query.month).trim().toLowerCase() : "";
   const filterYear = query.year ? String(query.year).trim() : "";
   const filterStatus = query.status ? String(query.status).trim().toLowerCase() : "";
@@ -4438,6 +4448,8 @@ async function getMonthlyReportOverview(query = {}) {
       ? approvedTargets.filter((t) => t.version_number === latestVersion)
       : [];
     const rootTarget = versionTargets.find((t) => t.target_period_type === "year") || null;
+
+    if (approvedPlanOnly && !rootTarget) continue;
 
     if (scope === "annual") {
       if (filterYear && !String(a.plan?.title || startDate).includes(filterYear)) {
@@ -4582,28 +4594,61 @@ async function getMonthlyReportOverview(query = {}) {
 async function exportProductionReportsWorkbook(query = {}) {
   const XLSX = require("xlsx");
   const { rows } = await getMonthlyReportOverview(query);
+  const includeUsers = String(query.include_users ?? "true").toLowerCase() !== "false";
 
-  const sheetData = rows.map((r) => ({
-    Company: r.company_name,
-    "Company Code": r.company_code,
-    "License Number": r.license_number,
-    "License Type": r.license_type_name,
-    "Mineral / Item": r.item_name,
-    Unit: r.unit_symbol,
-    Period: r.period_label,
-    "Start Date": r.period_start_date,
-    "End Date": r.period_end_date,
-    Target: r.target_quantity ?? "",
-    "Actual Reported": r.actual_reported ?? "",
-    Variance: r.variance ?? "",
-    "Performance (%)": r.performance_percent ?? "",
-    "Submission Status": r.submission_status,
-    "Lock Status": r.report_id ? (r.is_locked ? "Locked" : "Unlocked") : "N/A",
-    "Notes / Justification": r.notes || "",
-    Attachments: (r.evidence_attachments || [])
-      .map((a) => `${a.file_name || a.label || "File"}${a.file_path ? ` (${a.file_path})` : ""}`)
-      .join("; "),
-  }));
+  const usersByCompany = new Map();
+  if (includeUsers && rows.length > 0) {
+    const companyIds = [...new Set(rows.map((r) => r.company_id).filter(Boolean))];
+    if (companyIds.length > 0) {
+      const companyUsers = await User.findAll({
+        where: {
+          company_id: { [Op.in]: companyIds },
+          is_active: true,
+        },
+        attributes: ["company_id", "full_name", "email", "phone_number"],
+        order: [["full_name", "ASC"]],
+      });
+      for (const u of companyUsers) {
+        if (!usersByCompany.has(u.company_id)) {
+          usersByCompany.set(u.company_id, []);
+        }
+        usersByCompany.get(u.company_id).push(u);
+      }
+    }
+  }
+
+  const sheetData = rows.map((r) => {
+    const baseRow = {
+      Company: r.company_name,
+      "Company Code": r.company_code,
+      "License Number": r.license_number,
+      "License Type": r.license_type_name,
+      "Mineral / Item": r.item_name,
+      Unit: r.unit_symbol,
+      Period: r.period_label,
+      "Start Date": r.period_start_date,
+      "End Date": r.period_end_date,
+      Target: r.target_quantity ?? "",
+      "Actual Reported": r.actual_reported ?? "",
+      Variance: r.variance ?? "",
+      "Performance (%)": r.performance_percent ?? "",
+      "Submission Status": r.submission_status,
+      "Lock Status": r.report_id ? (r.is_locked ? "Locked" : "Unlocked") : "N/A",
+      "Notes / Justification": r.notes || "",
+      Attachments: (r.evidence_attachments || [])
+        .map((a) => `${a.file_name || a.label || "File"}${a.file_path ? ` (${a.file_path})` : ""}`)
+        .join("; "),
+    };
+
+    if (includeUsers) {
+      const users = usersByCompany.get(r.company_id) || [];
+      baseRow["Full Name"] = users.map((u) => u.full_name || "—").join("; ");
+      baseRow["Email"] = users.map((u) => u.email || "—").join("; ");
+      baseRow["Phone Number"] = users.map((u) => u.phone_number || "—").join("; ");
+    }
+
+    return baseRow;
+  });
 
   const wb = XLSX.utils.book_new();
   const ws = XLSX.utils.json_to_sheet(

@@ -368,6 +368,7 @@ export function CompanyTargetAmendmentModal({
                 min="0"
                 step="any"
                 value={proposedAnnualInput}
+                onWheel={(e) => e.currentTarget.blur()}
                 onChange={(e) => setProposedAnnualInput(e.target.value)}
                 placeholder="e.g. 1500"
                 className="h-9 text-sm font-mono font-bold"
@@ -432,6 +433,7 @@ export function CompanyTargetAmendmentModal({
                             min="0"
                             step="any"
                             value={p.target_quantity === 0 ? "" : p.target_quantity}
+                            onWheel={(e) => e.currentTarget.blur()}
                             onChange={(e) => handlePeriodChange(idx, e.target.value)}
                             className="h-7 text-xs font-mono text-right w-36 ml-auto"
                           />

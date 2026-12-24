@@ -53,6 +53,8 @@ export function FederalProductionReportsView() {
   const [selectedItemId, setSelectedItemId] = useState<string>("all");
   const [selectedStatus, setSelectedStatus] = useState<string>("all");
   const [selectedPlanId, setSelectedPlanId] = useState<string>("all");
+  const [approvedPlanOnly, setApprovedPlanOnly] = useState<boolean>(false);
+  const [includeUsersInExport, setIncludeUsersInExport] = useState<boolean>(true);
   const [selectedMonth, setSelectedMonth] = useState<string>("");
   const [selectedYear, setSelectedYear] = useState<string>("");
   const [exportScope, setExportScope] = useState<"monthly" | "annual">("monthly");
@@ -76,10 +78,11 @@ export function FederalProductionReportsView() {
     if (selectedLicenseTypeId !== "all") p.license_type_id = selectedLicenseTypeId;
     if (selectedItemId !== "all") p.production_item_id = selectedItemId;
     if (selectedStatus !== "all") p.status = selectedStatus;
+    if (approvedPlanOnly) p.approved_plan_only = "true";
     if (startDate) p.start_date = startDate;
     if (endDate) p.end_date = endDate;
     return p;
-  }, [selectedCompanyId, selectedLicenseTypeId, selectedItemId, selectedStatus, startDate, endDate, page, limit]);
+  }, [selectedCompanyId, selectedLicenseTypeId, selectedItemId, selectedStatus, approvedPlanOnly, startDate, endDate, page, limit]);
 
   const { data: reportsData, isLoading, isFetching, refetch } = useGetReportsQuery(queryParams);
   const { data: companies = [] } = useGetCompaniesQuery();
@@ -96,6 +99,7 @@ export function FederalProductionReportsView() {
     if (selectedItemId !== "all") p.production_item_id = selectedItemId;
     if (selectedStatus !== "all") p.status = selectedStatus;
     if (selectedPlanId !== "all") p.plan_id = selectedPlanId;
+    if (approvedPlanOnly) p.approved_plan_only = "true";
     if (selectedMonth.trim()) p.month = selectedMonth.trim();
     if (selectedYear.trim()) p.year = selectedYear.trim();
     return p;
@@ -106,6 +110,7 @@ export function FederalProductionReportsView() {
     selectedItemId,
     selectedStatus,
     selectedPlanId,
+    approvedPlanOnly,
     selectedMonth,
     selectedYear,
   ]);
@@ -140,7 +145,11 @@ export function FederalProductionReportsView() {
       setIsExporting(true);
       const session = await getSession();
       const token = (session as any)?.accessToken || localStorage.getItem("authToken") || "";
-      const qs = new URLSearchParams(overviewParams).toString();
+      const exportQuery = {
+        ...overviewParams,
+        include_users: includeUsersInExport ? "true" : "false",
+      };
+      const qs = new URLSearchParams(exportQuery).toString();
       const baseUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
       const res = await fetch(`${baseUrl}/production/company/reports/export?${qs}`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -505,12 +514,42 @@ export function FederalProductionReportsView() {
             </div>
             <div>
               <label className="text-[11px] font-medium text-muted-foreground block mb-1">Month Name Filter</label>
-              <Input
+              <select
                 value={selectedMonth}
                 onChange={(e) => setSelectedMonth(e.target.value)}
-                placeholder="e.g. Hamle, Nehase, Tikimt..."
-                className="h-9 text-xs"
-              />
+                className="w-full h-9 rounded-md border border-input bg-background px-2.5 text-xs"
+              >
+                <option value="">All Months</option>
+                <optgroup label="Ethiopian Calendar Months">
+                  <option value="Hamle">Hamle (ሐምሌ)</option>
+                  <option value="Nehase">Nehase (ነሐሴ)</option>
+                  <option value="Meskerem">Meskerem (መስከረም)</option>
+                  <option value="Tikimt">Tikimt (ጥቅምት)</option>
+                  <option value="Hidar">Hidar (ኅዳር)</option>
+                  <option value="Tahsas">Tahsas (ታኅሣሥ)</option>
+                  <option value="Tir">Tir (ጥር)</option>
+                  <option value="Yekatit">Yekatit (የካቲት)</option>
+                  <option value="Megabit">Megabit (መጋቢት)</option>
+                  <option value="Miazia">Miazia (ሚያዝያ)</option>
+                  <option value="Ginbot">Ginbot (ግንቦት)</option>
+                  <option value="Sene">Sene (ሰኔ)</option>
+                  <option value="Pagume">Pagume (ጳጉሜን)</option>
+                </optgroup>
+                <optgroup label="Gregorian Calendar Months">
+                  <option value="Jan">January</option>
+                  <option value="Feb">February</option>
+                  <option value="Mar">March</option>
+                  <option value="Apr">April</option>
+                  <option value="May">May</option>
+                  <option value="Jun">June</option>
+                  <option value="Jul">July</option>
+                  <option value="Aug">August</option>
+                  <option value="Sep">September</option>
+                  <option value="Oct">October</option>
+                  <option value="Nov">November</option>
+                  <option value="Dec">December</option>
+                </optgroup>
+              </select>
             </div>
             <div>
               <label className="text-[11px] font-medium text-muted-foreground block mb-1">Year Filter</label>
@@ -548,17 +587,42 @@ export function FederalProductionReportsView() {
                 <option value="not_reported">Not Reported</option>
               </select>
             </div>
-            <div className="flex items-end gap-2">
-              <Button
-                type="button"
-                size="sm"
-                onClick={handleExportExcel}
-                disabled={isExporting}
-                className="h-9 w-full text-xs gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
+            <div>
+              <label className="text-[11px] font-medium text-muted-foreground block mb-1">Annual Plan Filter</label>
+              <select
+                value={approvedPlanOnly ? "approved" : "all"}
+                onChange={(e) => {
+                  setApprovedPlanOnly(e.target.value === "approved");
+                  setPage(1);
+                }}
+                className="w-full h-9 rounded-md border border-input bg-background px-2.5 text-xs"
               >
-                <Download className="h-3.5 w-3.5" />
-                {isExporting ? "Exporting..." : "Download Excel"}
-              </Button>
+                <option value="all">All Companies &amp; Plans</option>
+                <option value="approved">Approved Annual Plans Only</option>
+              </select>
+            </div>
+            <div className="flex flex-col justify-end gap-2 lg:col-span-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <label className="inline-flex items-center gap-2 text-xs text-foreground cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={includeUsersInExport}
+                    onChange={(e) => setIncludeUsersInExport(e.target.checked)}
+                    className="h-4 w-4 rounded border-input accent-emerald-600"
+                  />
+                  <span>Include company user details in Excel export (Full Name, Email, Phone Number)</span>
+                </label>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={handleExportExcel}
+                  disabled={isExporting}
+                  className="h-9 px-4 text-xs gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  {isExporting ? "Exporting..." : "Download Excel"}
+                </Button>
+              </div>
             </div>
           </div>
 
@@ -772,6 +836,21 @@ export function FederalProductionReportsView() {
               <option value="approved">Approved</option>
               <option value="rejected">Rejected</option>
               <option value="draft">Draft</option>
+            </select>
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-muted-foreground">Annual Plan</label>
+            <select
+              value={approvedPlanOnly ? "approved" : "all"}
+              onChange={(e) => {
+                setApprovedPlanOnly(e.target.value === "approved");
+                setPage(1);
+              }}
+              className="w-full h-9 rounded-md border border-input bg-background px-3 text-xs focus:ring-2 focus:ring-teal-500"
+            >
+              <option value="all">All Companies</option>
+              <option value="approved">Approved Annual Plans Only</option>
             </select>
           </div>
 

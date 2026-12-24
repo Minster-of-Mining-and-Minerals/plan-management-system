@@ -399,13 +399,9 @@ export function CompanyProductionDetailView({
     return rawPeriods;
   }, [detailBundle?.approvedTargetsTree?.periods, targetProposal?.periods, periodAllocations, assignment?.effective_from, assignment?.effective_to, targetDepth]);
 
-  // Handle annual target change & auto-distribute
+  // Handle annual target change without auto-distributing across periods
   const handleAnnualTargetChange = (val: string) => {
     setAnnualTargetInput(val);
-    const num = parseFloat(val);
-    if (!isNaN(num) && num >= 0) {
-      generatePeriodTemplates(targetDepth, num);
-    }
   };
 
   // Handle individual period target edit
@@ -1684,6 +1680,7 @@ export function CompanyProductionDetailView({
                           placeholder="e.g. 1200"
                           value={annualTargetInput}
                           disabled={isInputsLocked}
+                          onWheel={(e) => e.currentTarget.blur()}
                           onChange={(e) => handleAnnualTargetChange(e.target.value)}
                           className="pr-16 text-base font-bold font-mono"
                         />
@@ -1698,11 +1695,11 @@ export function CompanyProductionDetailView({
                         type="button"
                         variant="outline"
                         className="w-full text-xs h-9 gap-1.5"
-                        disabled={isInputsLocked || !targetAnnualNum}
+                        disabled={isInputsLocked || annualTargetInput === "" || isNaN(targetAnnualNum) || targetAnnualNum < 0}
                         onClick={() => generatePeriodTemplates(targetDepth, targetAnnualNum)}
                       >
                         <RotateCcw className="h-3.5 w-3.5" />
-                        Auto-Distribute Equally
+                        Auto-Distribute
                       </Button>
                     </div>
                   </div>
@@ -1776,6 +1773,7 @@ export function CompanyProductionDetailView({
                                         min="0"
                                         value={p.target_quantity ?? ""}
                                         disabled={isInputsLocked}
+                                        onWheel={(e) => e.currentTarget.blur()}
                                         onChange={(e) => handlePeriodQuantityChange(pIdx, e.target.value)}
                                         className="h-8 font-mono text-xs pr-10 font-medium"
                                       />
@@ -1860,6 +1858,7 @@ export function CompanyProductionDetailView({
                                                     placeholder="0"
                                                     disabled={isInputsLocked}
                                                     value={allocVal}
+                                                    onWheel={(e) => e.currentTarget.blur()}
                                                     onChange={(e) =>
                                                       handleDeptAllocationChange(
                                                         pIdx,
