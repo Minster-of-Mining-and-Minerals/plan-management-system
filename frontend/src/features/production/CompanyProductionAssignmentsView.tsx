@@ -314,14 +314,8 @@ function CompanyProductionAssignmentsInner({
   ]);
 
   const activeDisplayPeriod = useMemo(() => {
-    if (resolvedPeriodRange) return resolvedPeriodRange;
-    const todayStr = new Date().toISOString().slice(0, 10);
-    return (
-      planMonthPeriods.find((p) => todayStr >= p.start_date && todayStr <= p.end_date) ||
-      planMonthPeriods[0] ||
-      null
-    );
-  }, [resolvedPeriodRange, planMonthPeriods]);
+    return resolvedPeriodRange || null;
+  }, [resolvedPeriodRange]);
 
   const countReportsInPeriod = (
     a: CompanyProductionAssignment,
@@ -834,12 +828,18 @@ function CompanyProductionAssignmentsInner({
       id: "periodReportingStatus",
       header: activeDisplayPeriod
         ? `Reporting (${activeDisplayPeriod.period_label})`
-        : "Period Reporting",
+        : "Reporting (All Periods)",
       accessorFn: (row) => countReportsInPeriod(row, activeDisplayPeriod),
       cell: ({ row }) => {
         const count = countReportsInPeriod(row.original, activeDisplayPeriod);
+        const reportsList = row.original.reports_summary?.reports || [];
+        const latestReport = reportsList.length
+          ? [...reportsList].sort((a, b) => String(b.report_date).localeCompare(String(a.report_date)))[0]
+          : null;
         const periodDesc = activeDisplayPeriod
           ? `${activeDisplayPeriod.period_label}: ${activeDisplayPeriod.start_date} → ${activeDisplayPeriod.end_date}`
+          : latestReport?.period_label
+          ? `Latest: ${latestReport.period_label}`
           : "All periods";
         return count > 0 ? (
           <Badge

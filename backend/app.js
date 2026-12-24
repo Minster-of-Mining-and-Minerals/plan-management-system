@@ -283,6 +283,40 @@ app.get("/", (req, res) => {
 // ================== Error Handler ==================
 app.use((err, req, res, next) => {
   console.error("Error:", err.message);
+
+  if (err?.name === "SequelizeUniqueConstraintError") {
+    const fieldMsgs = Array.isArray(err.errors)
+      ? err.errors.map((e) => e.message || `${e.path} must be unique`).filter(Boolean)
+      : [];
+    const constraint = err.parent?.constraint ? ` (${err.parent.constraint})` : "";
+    const detail = err.parent?.detail || fieldMsgs.join("; ");
+    return res.status(409).json({
+      success: false,
+      message: detail
+        ? `Duplicate record conflict${constraint}: ${detail}`
+        : `Duplicate record conflict${constraint}.`,
+      errors: fieldMsgs,
+    });
+  }
+
+  if (err?.name === "SequelizeValidationError") {
+    const fieldMsgs = Array.isArray(err.errors)
+      ? err.errors.map((e) => (e.path ? `${e.path}: ${e.message}` : e.message)).filter(Boolean)
+      : [];
+    return res.status(400).json({
+      success: false,
+      message: fieldMsgs.length > 0 ? fieldMsgs.join("; ") : err.message || "Validation failed.",
+      errors: fieldMsgs,
+    });
+  }
+
+  if (err?.name === "SequelizeForeignKeyConstraintError") {
+    return res.status(400).json({
+      success: false,
+      message: err.parent?.detail || "Invalid reference: related record not found or in use.",
+    });
+  }
+
   res.status(err.status || 500).json({
     success: false,
     message: err.message || "Internal Server Error",
