@@ -17,6 +17,10 @@ import {
   MessageSquare,
   Sparkles,
   FileText,
+  Lock,
+  Unlock,
+  Download,
+  BarChart3,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -25,10 +29,15 @@ import { Input } from "@/components/ui/input";
 import { DataTable } from "@/features/template/component/tableList/DataTable";
 import { ColumnDef } from "@tanstack/react-table";
 import Loading01 from "@/features/template/component/Loading/Loading01";
+import { actionFeedback } from "@/components/action-feedback";
+import { getSession } from "next-auth/react";
 
 import {
   useGetReportsQuery,
   useReviewReportMutation,
+  useUnlockReportMutation,
+  useGetMonthlyReportOverviewQuery,
+  useGetCompanyPlansQuery,
   useGetProductionItemsQuery,
 } from "@/redux/api/productionApi";
 import { useGetCompaniesQuery } from "@/redux/api/companyApi";
@@ -38,11 +47,16 @@ import { FederalDocumentReportsTab } from "./FederalDocumentReportsTab";
 import { NationalEvidenceList } from "@/components/common/NationalEvidenceList";
 
 export function FederalProductionReportsView() {
-  const [activeTab, setActiveTab] = useState<"production" | "documents">("production");
+  const [activeTab, setActiveTab] = useState<"production" | "monthly_overview" | "documents">("production");
   const [selectedCompanyId, setSelectedCompanyId] = useState<string>("all");
   const [selectedLicenseTypeId, setSelectedLicenseTypeId] = useState<string>("all");
   const [selectedItemId, setSelectedItemId] = useState<string>("all");
   const [selectedStatus, setSelectedStatus] = useState<string>("all");
+  const [selectedPlanId, setSelectedPlanId] = useState<string>("all");
+  const [selectedMonth, setSelectedMonth] = useState<string>("");
+  const [selectedYear, setSelectedYear] = useState<string>("");
+  const [exportScope, setExportScope] = useState<"monthly" | "annual">("monthly");
+  const [isExporting, setIsExporting] = useState(false);
   const [startDate, setStartDate] = useState<string>("");
   const [endDate, setEndDate] = useState<string>("");
   const [search, setSearch] = useState("");
@@ -71,7 +85,83 @@ export function FederalProductionReportsView() {
   const { data: companies = [] } = useGetCompaniesQuery();
   const { data: licenseTypes = [] } = useGetLicenseTypesQuery();
   const { data: items = [] } = useGetProductionItemsQuery();
+  const { data: plans = [] } = useGetCompanyPlansQuery();
   const [reviewReport, { isLoading: isReviewing }] = useReviewReportMutation();
+  const [unlockReport, { isLoading: isUnlocking }] = useUnlockReportMutation();
+
+  const overviewParams = useMemo(() => {
+    const p: any = { scope: exportScope };
+    if (selectedCompanyId !== "all") p.company_id = selectedCompanyId;
+    if (selectedLicenseTypeId !== "all") p.license_type_id = selectedLicenseTypeId;
+    if (selectedItemId !== "all") p.production_item_id = selectedItemId;
+    if (selectedStatus !== "all") p.status = selectedStatus;
+    if (selectedPlanId !== "all") p.plan_id = selectedPlanId;
+    if (selectedMonth.trim()) p.month = selectedMonth.trim();
+    if (selectedYear.trim()) p.year = selectedYear.trim();
+    return p;
+  }, [
+    exportScope,
+    selectedCompanyId,
+    selectedLicenseTypeId,
+    selectedItemId,
+    selectedStatus,
+    selectedPlanId,
+    selectedMonth,
+    selectedYear,
+  ]);
+
+  const {
+    data: monthlyOverviewData,
+    isFetching: isFetchingOverview,
+    refetch: refetchOverview,
+  } = useGetMonthlyReportOverviewQuery(overviewParams, {
+    skip: activeTab !== "monthly_overview",
+  });
+
+  const handleUnlockReport = async (reportId: string) => {
+    try {
+      const updated = await unlockReport({
+        id: reportId,
+        reason: "Unlocked by administrator for company revision",
+      }).unwrap();
+      actionFeedback.success("Report unlocked. The company can now update this report.");
+      if (activeReport?.report_id === reportId) {
+        setActiveReport(updated);
+      }
+      refetch();
+      if (activeTab === "monthly_overview") refetchOverview();
+    } catch (err: any) {
+      actionFeedback.error(err?.data?.message || "Failed to unlock report.");
+    }
+  };
+
+  const handleExportExcel = async () => {
+    try {
+      setIsExporting(true);
+      const session = await getSession();
+      const token = (session as any)?.accessToken || localStorage.getItem("authToken") || "";
+      const qs = new URLSearchParams(overviewParams).toString();
+      const baseUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
+      const res = await fetch(`${baseUrl}/production/company/reports/export?${qs}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) {
+        throw new Error(`Export failed (${res.status})`);
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `production-reports-${exportScope}-${new Date().toISOString().slice(0, 10)}.xlsx`;
+      a.click();
+      URL.revokeObjectURL(url);
+      actionFeedback.success("Production reports exported to Excel.");
+    } catch (err: any) {
+      actionFeedback.error(err?.message || "Failed to export production reports.");
+    } finally {
+      setIsExporting(false);
+    }
+  };
 
   const reports = reportsData?.reports || [];
   const totalReports = reportsData?.total || 0;
@@ -245,8 +335,22 @@ export function FederalProductionReportsView() {
       cell: ({ row }) => {
         const r = row.original;
         const isPending = r.status === "submitted";
+        const isLocked = r.is_locked !== false;
         return (
           <div className="flex items-center justify-end gap-1.5">
+            {isLocked && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={isUnlocking}
+                onClick={() => handleUnlockReport(r.report_id)}
+                title="Unlock this submitted report so the company can edit it"
+                className="h-7 text-xs gap-1 border-amber-500/30 text-amber-700 dark:text-amber-300 hover:bg-amber-500/10"
+              >
+                <Unlock className="w-3 h-3" />
+                Unlock
+              </Button>
+            )}
             {isPending ? (
               <Button
                 variant="outline"
@@ -311,30 +415,233 @@ export function FederalProductionReportsView() {
       </div>
 
       {/* Sub-navigation Tabs */}
-      <div className="flex items-center gap-2 border-b pb-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant={activeTab === "production" ? "default" : "ghost"}
+            onClick={() => setActiveTab("production")}
+            className="text-xs gap-1.5"
+          >
+            <ClipboardCheck className="h-3.5 w-3.5" />
+            Production Reports
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant={activeTab === "monthly_overview" ? "default" : "ghost"}
+            onClick={() => setActiveTab("monthly_overview")}
+            className="text-xs gap-1.5"
+          >
+            <BarChart3 className="h-3.5 w-3.5" />
+            Monthly Overview &amp; Export
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant={activeTab === "documents" ? "default" : "ghost"}
+            onClick={() => setActiveTab("documents")}
+            className="text-xs gap-1.5"
+          >
+            <FileText className="h-3.5 w-3.5" />
+            Document Reports
+          </Button>
+        </div>
+
         <Button
           type="button"
           size="sm"
-          variant={activeTab === "production" ? "default" : "ghost"}
-          onClick={() => setActiveTab("production")}
-          className="text-xs gap-1.5"
+          variant="outline"
+          disabled={isExporting}
+          onClick={handleExportExcel}
+          className="text-xs gap-1.5 border-emerald-500/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10"
         >
-          <ClipboardCheck className="h-3.5 w-3.5" />
-          Production Reports
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant={activeTab === "documents" ? "default" : "ghost"}
-          onClick={() => setActiveTab("documents")}
-          className="text-xs gap-1.5"
-        >
-          <FileText className="h-3.5 w-3.5" />
-          Document Reports
+          <Download className="h-3.5 w-3.5" />
+          {isExporting ? "Exporting..." : "Export Excel (.xlsx)"}
         </Button>
       </div>
 
-      {activeTab === "documents" ? (
+      {activeTab === "monthly_overview" ? (
+        <div className="space-y-4">
+          {/* Flexible Overview & Export Filters */}
+          <div className="rounded-xl border bg-card p-4 shadow-xs grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div>
+              <label className="text-[11px] font-medium text-muted-foreground block mb-1">Export / View Scope</label>
+              <select
+                value={exportScope}
+                onChange={(e) => setExportScope(e.target.value as "monthly" | "annual")}
+                className="w-full h-9 rounded-md border border-input bg-background px-2.5 text-xs"
+              >
+                <option value="monthly">Monthly Breakdown</option>
+                <option value="annual">Annual Summary</option>
+              </select>
+            </div>
+            <div>
+              <label className="text-[11px] font-medium text-muted-foreground block mb-1">Company</label>
+              <select
+                value={selectedCompanyId}
+                onChange={(e) => setSelectedCompanyId(e.target.value)}
+                className="w-full h-9 rounded-md border border-input bg-background px-2.5 text-xs"
+              >
+                <option value="all">All Companies</option>
+                {companies.map((c: any) => (
+                  <option key={c.company_id} value={c.company_id}>{c.name}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="text-[11px] font-medium text-muted-foreground block mb-1">Annual Reporting Plan</label>
+              <select
+                value={selectedPlanId}
+                onChange={(e) => setSelectedPlanId(e.target.value)}
+                className="w-full h-9 rounded-md border border-input bg-background px-2.5 text-xs"
+              >
+                <option value="all">All Plans</option>
+                {plans.map((p: any) => (
+                  <option key={p.plan_id} value={p.plan_id}>{p.title}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="text-[11px] font-medium text-muted-foreground block mb-1">Month Name Filter</label>
+              <Input
+                value={selectedMonth}
+                onChange={(e) => setSelectedMonth(e.target.value)}
+                placeholder="e.g. Hamle, Nehase, Tikimt..."
+                className="h-9 text-xs"
+              />
+            </div>
+            <div>
+              <label className="text-[11px] font-medium text-muted-foreground block mb-1">Year Filter</label>
+              <Input
+                value={selectedYear}
+                onChange={(e) => setSelectedYear(e.target.value)}
+                placeholder="e.g. 2019 or 2026"
+                className="h-9 text-xs"
+              />
+            </div>
+            <div>
+              <label className="text-[11px] font-medium text-muted-foreground block mb-1">License Type</label>
+              <select
+                value={selectedLicenseTypeId}
+                onChange={(e) => setSelectedLicenseTypeId(e.target.value)}
+                className="w-full h-9 rounded-md border border-input bg-background px-2.5 text-xs"
+              >
+                <option value="all">All License Types</option>
+                {licenseTypes.map((lt: any) => (
+                  <option key={lt.license_type_id} value={lt.license_type_id}>{lt.name}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="text-[11px] font-medium text-muted-foreground block mb-1">Submission Status</label>
+              <select
+                value={selectedStatus}
+                onChange={(e) => setSelectedStatus(e.target.value)}
+                className="w-full h-9 rounded-md border border-input bg-background px-2.5 text-xs"
+              >
+                <option value="all">All Statuses</option>
+                <option value="approved">Approved</option>
+                <option value="submitted">Pending Review</option>
+                <option value="rejected">Rejected</option>
+                <option value="not_reported">Not Reported</option>
+              </select>
+            </div>
+            <div className="flex items-end gap-2">
+              <Button
+                type="button"
+                size="sm"
+                onClick={handleExportExcel}
+                disabled={isExporting}
+                className="h-9 w-full text-xs gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
+              >
+                <Download className="h-3.5 w-3.5" />
+                {isExporting ? "Exporting..." : "Download Excel"}
+              </Button>
+            </div>
+          </div>
+
+          {/* Monthly Overview Table */}
+          <div className="rounded-xl border bg-card shadow-sm overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-muted/40 text-muted-foreground uppercase text-[11px] border-b">
+                <tr>
+                  <th className="py-3 px-4">Company &amp; License</th>
+                  <th className="py-3 px-4">Mineral / Item</th>
+                  <th className="py-3 px-4">Period</th>
+                  <th className="py-3 px-4 text-right">Target</th>
+                  <th className="py-3 px-4 text-right">Actual</th>
+                  <th className="py-3 px-4 text-right">Difference</th>
+                  <th className="py-3 px-4 text-right">Perf %</th>
+                  <th className="py-3 px-4">Attachments</th>
+                  <th className="py-3 px-4">Status / Lock</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {isFetchingOverview ? (
+                  <tr>
+                    <td colSpan={9} className="py-10 text-center text-muted-foreground">
+                      Loading monthly production overview...
+                    </td>
+                  </tr>
+                ) : !(monthlyOverviewData?.rows?.length) ? (
+                  <tr>
+                    <td colSpan={9} className="py-10 text-center text-muted-foreground">
+                      No records match the selected filters.
+                    </td>
+                  </tr>
+                ) : (
+                  monthlyOverviewData.rows.map((row) => (
+                    <tr key={row.row_key} className="hover:bg-muted/20">
+                      <td className="py-3 px-4">
+                        <div className="font-semibold text-foreground">{row.company_name}</div>
+                        <div className="text-[11px] text-muted-foreground font-mono">
+                          {row.license_number} ({row.license_type_name})
+                        </div>
+                      </td>
+                      <td className="py-3 px-4 font-medium">{row.item_name}</td>
+                      <td className="py-3 px-4 whitespace-nowrap">{row.period_label}</td>
+                      <td className="py-3 px-4 text-right font-mono">
+                        {row.target_quantity !== null ? `${Number(row.target_quantity).toLocaleString()} ${row.unit_symbol}` : "—"}
+                      </td>
+                      <td className="py-3 px-4 text-right font-mono font-bold">
+                        {row.actual_reported !== null ? `${Number(row.actual_reported).toLocaleString()} ${row.unit_symbol}` : "—"}
+                      </td>
+                      <td className={`py-3 px-4 text-right font-mono ${row.variance !== null && row.variance < 0 ? "text-rose-600" : "text-emerald-600"}`}>
+                        {row.variance !== null ? `${row.variance > 0 ? "+" : ""}${Number(row.variance).toLocaleString()}` : "—"}
+                      </td>
+                      <td className="py-3 px-4 text-right font-mono font-semibold">
+                        {row.performance_percent !== null ? `${row.performance_percent}%` : "—"}
+                      </td>
+                      <td className="py-3 px-4">
+                        {row.evidence_attachments?.length > 0 ? (
+                          <NationalEvidenceList attachments={row.evidence_attachments} compact />
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                      </td>
+                      <td className="py-3 px-4">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <Badge variant={row.submission_status === "approved" ? "default" : row.submission_status === "rejected" ? "destructive" : "secondary"} className="text-[10px] capitalize">
+                            {row.submission_status.replace("_", " ")}
+                          </Badge>
+                          {row.report_id && (
+                            <Badge variant="outline" className="text-[10px] gap-1">
+                              {row.is_locked ? <Lock className="h-2.5 w-2.5" /> : <Unlock className="h-2.5 w-2.5" />}
+                              {row.is_locked ? "Locked" : "Unlocked"}
+                            </Badge>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : activeTab === "documents" ? (
         <FederalDocumentReportsTab />
       ) : (
         <>

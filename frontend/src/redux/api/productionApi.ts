@@ -456,6 +456,8 @@ export const productionApi = baseApi.injectEndpoints({
         period_type?: string;
         period_allocations: TargetPeriodNode[];
         submission_notes?: string;
+        zero_target_justification?: string;
+        zero_target_attachments?: any[];
         auto_submit?: boolean;
       }
     >({
@@ -757,6 +759,86 @@ export const productionApi = baseApi.injectEndpoints({
       ],
     }),
 
+    unlockReport: builder.mutation<
+      CompanyProductionReport,
+      { id: string; reason?: string }
+    >({
+      query: ({ id, reason }) => ({
+        url: `/production/company/reports/${id}/unlock`,
+        method: "POST",
+        body: { reason },
+      }),
+      transformResponse: (response: { success: boolean; data: CompanyProductionReport }) =>
+        response.data,
+      invalidatesTags: (result, error, { id }) => [
+        { type: "CompanyProductionReports", id },
+        { type: "CompanyProductionReports", id: "LIST" },
+      ],
+    }),
+
+    getMonthlyReportOverview: builder.query<
+      {
+        rows: Array<{
+          row_key: string;
+          assignment_id: string;
+          company_id: string;
+          company_name: string;
+          company_code: string;
+          license_number: string;
+          license_type_name: string;
+          item_name: string;
+          item_code: string;
+          unit_symbol: string;
+          period_label: string;
+          period_start_date: string;
+          period_end_date: string;
+          target_quantity: number | null;
+          actual_reported: number | null;
+          variance: number | null;
+          performance_percent: number | null;
+          submission_status: string;
+          is_locked: boolean;
+          report_id: string | null;
+          notes: string | null;
+          evidence_attachments: any[];
+        }>;
+        summary: {
+          total_rows: number;
+          approved_count: number;
+          submitted_count: number;
+          rejected_count: number;
+          not_reported_count: number;
+          total_target: number;
+          total_actual: number;
+        };
+      },
+      Record<string, any> | void
+    >({
+      query: (params) => ({
+        url: "/production/company/reports/monthly-overview",
+        method: "GET",
+        params: params || {},
+      }),
+      transformResponse: (response: { success: boolean; data: any }) => response.data,
+      providesTags: [{ type: "CompanyProductionReports", id: "LIST" }],
+    }),
+
+    setCompanyZeroTargetPermission: builder.mutation<
+      { company_id: string; name: string; allow_zero_production_target: boolean },
+      { companyId: string; allow_zero_production_target: boolean }
+    >({
+      query: ({ companyId, allow_zero_production_target }) => ({
+        url: `/production/company/companies/${companyId}/zero-target-permission`,
+        method: "PATCH",
+        body: { allow_zero_production_target },
+      }),
+      transformResponse: (response: { success: boolean; data: any }) => response.data,
+      invalidatesTags: [
+        { type: "CompanyProductionAssignments", id: "LIST" },
+        { type: "CompanyProductionAssignments", id: "DETAIL" },
+      ],
+    }),
+
     reviewReport: builder.mutation<
       CompanyProductionReport,
       { id: string; action: "approved" | "rejected"; review_comments?: string }
@@ -984,7 +1066,10 @@ export const {
   useGetReportByIdQuery,
   useSubmitReportMutation,
   useUpdateReportMutation,
+  useUnlockReportMutation,
   useReviewReportMutation,
+  useGetMonthlyReportOverviewQuery,
+  useSetCompanyZeroTargetPermissionMutation,
   useGetProductionPerformanceQuery,
   useGetFederalProductionDashboardQuery,
   useGetCompanyProductionDashboardQuery,

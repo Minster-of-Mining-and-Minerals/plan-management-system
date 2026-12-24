@@ -181,6 +181,7 @@ export function CompanyProductionDetailView({
   const [annualTargetInput, setAnnualTargetInput] = useState<string>("");
   const [periodAllocations, setPeriodAllocations] = useState<TargetPeriodNode[]>([]);
   const [submissionNotes, setSubmissionNotes] = useState<string>("");
+  const [zeroTargetAttachments, setZeroTargetAttachments] = useState<LabeledAttachmentItem[]>([]);
   const [expandedDeptPeriods, setExpandedDeptPeriods] = useState<Record<string, boolean>>({});
 
   // -------------------------------------------------------------
@@ -295,8 +296,15 @@ export function CompanyProductionDetailView({
       const effStart = assignment?.effective_from;
       const proposalStart = targetProposal.periods[0]?.period_start_date;
 
-      setAnnualTargetInput(String(targetProposal.annual_target || ""));
+      setAnnualTargetInput(
+        targetProposal.annual_target !== undefined && targetProposal.annual_target !== null
+          ? String(targetProposal.annual_target)
+          : ""
+      );
       setSubmissionNotes(targetProposal.submission_notes || "");
+      if (Array.isArray((targetProposal as any).zero_target_attachments)) {
+        setZeroTargetAttachments((targetProposal as any).zero_target_attachments);
+      }
 
       if (!effStart || proposalStart === effStart) {
         setPeriodAllocations(
@@ -395,7 +403,7 @@ export function CompanyProductionDetailView({
   const handleAnnualTargetChange = (val: string) => {
     setAnnualTargetInput(val);
     const num = parseFloat(val);
-    if (!isNaN(num) && num > 0) {
+    if (!isNaN(num) && num >= 0) {
       generatePeriodTemplates(targetDepth, num);
     }
   };
@@ -463,9 +471,16 @@ export function CompanyProductionDetailView({
     return periodAllocations.reduce((sum, p) => sum + (Number(p.target_quantity) || 0), 0);
   }, [periodAllocations]);
 
-  const targetAnnualNum = parseFloat(annualTargetInput) || 0;
+  const isDocOnlyLicense = assignment?.license?.licenseType?.reporting_mode === "document_only";
+  const allowZeroAnnualTarget = Boolean(assignment?.company?.allow_zero_production_target) && !isDocOnlyLicense;
+  const parsedAnnualInput = annualTargetInput.trim() === "" ? NaN : parseFloat(annualTargetInput);
+  const targetAnnualNum = isNaN(parsedAnnualInput) ? 0 : parsedAnnualInput;
+  const isZeroAnnualTarget = !isNaN(parsedAnnualInput) && parsedAnnualInput === 0;
   const periodDifference = Number((targetAnnualNum - totalAllocatedPeriods).toFixed(4));
-  const isPeriodSumValid = targetAnnualNum > 0 && Math.abs(periodDifference) < 0.0001;
+  const isPeriodSumValid =
+    !isNaN(parsedAnnualInput) &&
+    (parsedAnnualInput > 0 || (allowZeroAnnualTarget && isZeroAnnualTarget)) &&
+    Math.abs(periodDifference) < 0.0001;
 
   // Department reconciliation check
   const deptReconciliationErrors = useMemo(() => {
@@ -496,10 +511,26 @@ export function CompanyProductionDetailView({
   const handleSaveProposal = async (autoSubmit: boolean) => {
     if (!isTargetProposalValid) {
       actionFeedback.error(
-        "Please ensure the sum of period allocations equals the annual target and all department allocations reconcile.",
+        isZeroAnnualTarget && !allowZeroAnnualTarget
+          ? "Zero annual production target is not enabled for this company. Contact an administrator."
+          : "Please ensure the sum of period allocations equals the annual target and all department allocations reconcile.",
         { title: "Validation Error" }
       );
       return;
+    }
+    if (isZeroAnnualTarget) {
+      if (!submissionNotes.trim()) {
+        actionFeedback.error("Please provide a narration/justification for planning a zero annual target.", {
+          title: "Justification Required",
+        });
+        return;
+      }
+      if (zeroTargetAttachments.length === 0) {
+        actionFeedback.error("Please attach at least one supporting document to justify a zero annual target.", {
+          title: "Supporting Document Required",
+        });
+        return;
+      }
     }
 
     try {
@@ -509,6 +540,8 @@ export function CompanyProductionDetailView({
         period_type: targetDepth,
         period_allocations: periodAllocations,
         submission_notes: submissionNotes,
+        zero_target_justification: isZeroAnnualTarget ? submissionNotes.trim() : undefined,
+        zero_target_attachments: isZeroAnnualTarget ? zeroTargetAttachments : undefined,
         auto_submit: autoSubmit,
       }).unwrap();
 
@@ -532,9 +565,15 @@ export function CompanyProductionDetailView({
   const handleReportSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const qty = parseFloat(reportQuantity);
-    if (isNaN(qty) || qty <= 0) {
-      actionFeedback.error("Please enter a positive production actual quantity.", {
+    if (isNaN(qty) || qty < 0) {
+      actionFeedback.error("Please enter zero or a positive production actual quantity.", {
         title: "Invalid Quantity",
+      });
+      return;
+    }
+    if (qty === 0 && !reportNotes.trim()) {
+      actionFeedback.error("Please provide a narration or justification explaining why no production occurred (0 actual).", {
+        title: "Justification Required",
       });
       return;
     }
@@ -1852,15 +1891,38 @@ export function CompanyProductionDetailView({
 
                   {/* Submission Notes */}
                   <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold">Proposal Submission Notes / Justification</Label>
+                    <Label className="text-xs font-semibold">
+                      Proposal Submission Notes / Justification{" "}
+                      {isZeroAnnualTarget && <span className="text-rose-500">* (Required for 0 target)</span>}
+                    </Label>
                     <Textarea
-                      placeholder="Provide operational plan context, expected grade, seasonal constraints, or extraction methodology for Federal reviewers..."
+                      placeholder={
+                        isZeroAnnualTarget
+                          ? "Explain why no production is planned for this year (e.g., facility construction, equipment installation, financial constraints)..."
+                          : "Provide operational plan context, expected grade, seasonal constraints, or extraction methodology for Federal reviewers..."
+                      }
                       value={submissionNotes}
                       disabled={isInputsLocked}
                       onChange={(e) => setSubmissionNotes(e.target.value)}
                       className="text-xs h-20"
                     />
                   </div>
+
+                  {isZeroAnnualTarget && (
+                    <div className="p-3 rounded-lg border border-amber-300 bg-amber-50/50 dark:bg-amber-950/20 space-y-2">
+                      {!allowZeroAnnualTarget ? (
+                        <p className="text-xs text-rose-600 font-medium">
+                          Zero annual production targets are not enabled for your company. Ask an administrator to enable it.
+                        </p>
+                      ) : (
+                        <LabeledAttachmentInput
+                          attachments={zeroTargetAttachments}
+                          onChange={setZeroTargetAttachments}
+                          title="Supporting Documents for Zero Annual Target (Required)"
+                        />
+                      )}
+                    </div>
+                  )}
 
                   {/* Action Buttons */}
                   {isProposalSubmitted ? (
@@ -2191,9 +2253,19 @@ export function CompanyProductionDetailView({
                     </div>
 
                     <div className="space-y-1.5">
-                      <Label className="text-xs font-semibold">Notes / Shift Details</Label>
+                      <Label className="text-xs font-semibold">
+                        Notes / Shift Details{" "}
+                        {parseFloat(reportQuantity) === 0 && (
+                          <span className="text-rose-500">* (Required for 0 quantity)</span>
+                        )}
+                      </Label>
                       <Textarea
-                        placeholder="Log production batch, pit location, operational shift notes..."
+                        required={parseFloat(reportQuantity) === 0}
+                        placeholder={
+                          parseFloat(reportQuantity) === 0
+                            ? "Explain why no production occurred for this period..."
+                            : "Log production batch, pit location, operational shift notes..."
+                        }
                         value={reportNotes}
                         onChange={(e) => setReportNotes(e.target.value)}
                         className="text-xs h-20"

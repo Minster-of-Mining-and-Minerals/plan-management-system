@@ -187,6 +187,23 @@ module.exports = (sequelize, DataTypes) => {
         type: DataTypes.TEXT,
         allowNull: true,
       },
+      is_locked: {
+        type: DataTypes.BOOLEAN,
+        allowNull: false,
+        defaultValue: true,
+      },
+      unlocked_by: {
+        type: DataTypes.UUID,
+        allowNull: true,
+      },
+      unlocked_at: {
+        type: DataTypes.DATE,
+        allowNull: true,
+      },
+      unlock_reason: {
+        type: DataTypes.TEXT,
+        allowNull: true,
+      },
     },
     {
       sequelize,

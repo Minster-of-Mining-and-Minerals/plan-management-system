@@ -121,6 +121,15 @@ module.exports = (sequelize, DataTypes) => {
         type: DataTypes.TEXT,
         allowNull: true,
       },
+      zero_target_justification: {
+        type: DataTypes.TEXT,
+        allowNull: true,
+      },
+      zero_target_attachments: {
+        type: DataTypes.JSONB,
+        allowNull: true,
+        defaultValue: [],
+      },
       created_by: {
         type: DataTypes.UUID,
         allowNull: true,

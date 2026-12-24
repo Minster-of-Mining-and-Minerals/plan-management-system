@@ -240,7 +240,7 @@ export function CompanyDailyReportSubmitView({ companyId: propCompanyId }: { com
   // Live Normalized Base Quantity Preview
   const baseNormalizedPreview = useMemo(() => {
     const qNum = parseFloat(quantity);
-    if (isNaN(qNum) || qNum <= 0 || !selectedUnit) return null;
+    if (isNaN(qNum) || qNum < 0 || !selectedUnit) return null;
 
     const factor = Number(selectedUnit.conversion_factor_to_base) || 1;
     const normalized = qNum * factor;
@@ -346,8 +346,12 @@ export function CompanyDailyReportSubmitView({ companyId: propCompanyId }: { com
     }
 
     const numQuantity = parseFloat(quantity);
-    if (isNaN(numQuantity) || numQuantity <= 0) {
-      setFormError("Please enter a valid positive production quantity.");
+    if (isNaN(numQuantity) || numQuantity < 0) {
+      setFormError("Please enter zero or a positive production quantity.");
+      return;
+    }
+    if (numQuantity === 0 && !notes.trim()) {
+      setFormError("Please provide a narration or justification explaining why production actual quantity is zero.");
       return;
     }
 

@@ -144,6 +144,16 @@ export interface CompanyProductionTarget {
     | "published"
     | "superseded";
   submission_notes?: string | null;
+  zero_target_justification?: string | null;
+  zero_target_attachments?: Array<{
+    attachment_id?: string | null;
+    file_name?: string;
+    file_path?: string;
+    mime_type?: string | null;
+    size?: number | null;
+    label?: string;
+    description?: string;
+  }>;
   review_comments?: string | null;
   revision_reason?: string | null;
   created_by?: string | null;
@@ -260,6 +270,7 @@ export interface CompanyProductionAssignment {
     company_id: string;
     name: string;
     code: string;
+    allow_zero_production_target?: boolean;
   };
   license?: {
     license_id: string;
@@ -316,7 +327,20 @@ export interface CompanyProductionReport {
   parent_report_id?: string | null;
   revision_reason?: string | null;
   status: "draft" | "submitted" | "approved" | "rejected" | "superseded";
+  is_locked?: boolean;
+  unlocked_by?: string | null;
+  unlocked_at?: string | null;
+  unlock_reason?: string | null;
   notes?: string | null;
+  evidence_attachments?: Array<{
+    attachment_id?: string | null;
+    file_name?: string;
+    file_path?: string;
+    mime_type?: string | null;
+    size?: number | null;
+    label?: string;
+    description?: string;
+  }>;
   submitted_by?: string | null;
   reviewed_by?: string | null;
   reviewed_at?: string | null;
@@ -325,6 +349,7 @@ export interface CompanyProductionReport {
     company_id: string;
     name: string;
     code: string;
+    allow_zero_production_target?: boolean;
   };
   license?: {
     license_id: string;
@@ -510,6 +535,16 @@ export interface CompanyProductionTargetAmendment {
   proposed_annual_target: number | string;
   amendment_reason: string;
   submission_notes?: string | null;
+  zero_target_justification?: string | null;
+  zero_target_attachments?: Array<{
+    attachment_id?: string | null;
+    file_name?: string;
+    file_path?: string;
+    mime_type?: string | null;
+    size?: number | null;
+    label?: string;
+    description?: string;
+  }>;
   review_comments?: string | null;
   effective_date?: string | null;
   status:

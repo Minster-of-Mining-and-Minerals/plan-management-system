@@ -1232,6 +1232,7 @@ async function buildTargetAlignedReportingHierarchy({ assignmentId, year = null,
             submittedByName: pActiveReport.submitter?.full_name || "Company Representative",
             attachments: Array.isArray(pActiveReport.attachments) ? pActiveReport.attachments : [],
             createdAt: pActiveReport.created_at,
+            isLocked: pActiveReport.is_locked !== false,
           }
         : null,
       pendingRevision: pPendingRevision
@@ -1247,7 +1248,12 @@ async function buildTargetAlignedReportingHierarchy({ assignmentId, year = null,
         : null,
       hasReport: Boolean(pActiveReport || pPendingRevision),
       allowUpdate: Boolean(assignment.allow_report_updates || wasWindowAccessible),
-      canUpdate: Boolean((wasWindowAccessible || assignment.allow_report_updates) && !pPendingRevision && hasSubmittedReport),
+      canUpdate: Boolean(
+        (wasWindowAccessible || assignment.allow_report_updates) &&
+          !pPendingRevision &&
+          hasSubmittedReport &&
+          pActiveReport?.is_locked === false
+      ),
       canPreview: Boolean(pActiveReport || pPendingRevision),
       children: [],
     };
@@ -1338,6 +1344,7 @@ async function buildTargetAlignedReportingHierarchy({ assignmentId, year = null,
                 submittedByName: smActiveReport.submitter?.full_name || "Company Representative",
                 attachments: Array.isArray(smActiveReport.attachments) ? smActiveReport.attachments : [],
                 createdAt: smActiveReport.created_at,
+                isLocked: smActiveReport.is_locked !== false,
               }
             : null,
           pendingRevision: smPendingRevision
@@ -1353,7 +1360,12 @@ async function buildTargetAlignedReportingHierarchy({ assignmentId, year = null,
             : null,
           hasReport: Boolean(smActiveReport || smPendingRevision),
           allowUpdate: Boolean(assignment.allow_report_updates || smWasWindowAccessible),
-          canUpdate: Boolean((smWasWindowAccessible || assignment.allow_report_updates) && !smPendingRevision && smHasSubmittedReport),
+          canUpdate: Boolean(
+            (smWasWindowAccessible || assignment.allow_report_updates) &&
+              !smPendingRevision &&
+              smHasSubmittedReport &&
+              smActiveReport?.is_locked === false
+          ),
           canPreview: Boolean(smActiveReport || smPendingRevision),
           children: [],
         });

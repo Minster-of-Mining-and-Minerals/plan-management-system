@@ -70,7 +70,7 @@ async function listAssignments(query = {}) {
       {
         model: Company,
         as: "company",
-        attributes: ["company_id", "name", "code"],
+        attributes: ["company_id", "name", "code", "allow_zero_production_target"],
       },
       {
         model: Mineral,
@@ -256,7 +256,7 @@ async function getAssignmentById(assignmentId) {
       {
         model: Company,
         as: "company",
-        attributes: ["company_id", "name", "code"],
+        attributes: ["company_id", "name", "code", "allow_zero_production_target"],
       },
       {
         model: Mineral,
@@ -1089,8 +1089,13 @@ async function submitReport(data, userId, companyScope = null) {
   }
 
   const numQty = Number(quantity_reported);
-  if (isNaN(numQty) || numQty <= 0) {
-    const err = new Error("Reported quantity must be a positive number.");
+  if (isNaN(numQty) || numQty < 0) {
+    const err = new Error("Reported quantity must be zero or a positive number.");
+    err.status = 400;
+    throw err;
+  }
+  if (numQty === 0 && (!notes || !String(notes).trim())) {
+    const err = new Error("A narration or justification is required when reporting zero production actual quantity.");
     err.status = 400;
     throw err;
   }
@@ -1226,6 +1231,13 @@ async function submitReport(data, userId, companyScope = null) {
   let status = assignment.requires_review ? "submitted" : "approved";
 
   if (existingReport) {
+    if (companyScope && existingReport.is_locked !== false) {
+      const err = new Error(
+        "This production report is automatically locked after submission. An administrator must unlock it before you can update it."
+      );
+      err.status = 403;
+      throw err;
+    }
     if (freqCode !== "daily") {
       // Allow versioned update while preserving prior report as history
       revisionReason = (data.revision_reason || data.notes || "Report updated").trim();
@@ -1304,6 +1316,10 @@ async function submitReport(data, userId, companyScope = null) {
         parent_report_id: parentReportId,
         revision_reason: revisionReason,
         status,
+        is_locked: true,
+        unlocked_by: null,
+        unlocked_at: null,
+        unlock_reason: null,
         notes: notes ? notes.trim() : null,
         evidence_attachments: sanitizedAttachments,
         submitted_by: userId,
@@ -1373,10 +1389,24 @@ async function updateReport(reportId, data, userId, companyScope = null) {
     throw err;
   }
 
+  if (companyScope && report.is_locked !== false) {
+    const err = new Error(
+      "This production report is automatically locked after submission. An administrator must unlock it before you can edit it."
+    );
+    err.status = 403;
+    throw err;
+  }
+
   if (data.quantity_reported !== undefined) {
     const numQty = Number(data.quantity_reported);
-    if (isNaN(numQty) || numQty <= 0) {
-      const err = new Error("Reported quantity must be a positive number.");
+    if (isNaN(numQty) || numQty < 0) {
+      const err = new Error("Reported quantity must be zero or a positive number.");
+      err.status = 400;
+      throw err;
+    }
+    const effectiveNotes = data.notes !== undefined ? data.notes : report.notes;
+    if (numQty === 0 && (!effectiveNotes || !String(effectiveNotes).trim())) {
+      const err = new Error("A narration or justification is required when reporting zero production actual quantity.");
       err.status = 400;
       throw err;
     }
@@ -1391,6 +1421,26 @@ async function updateReport(reportId, data, userId, companyScope = null) {
   if (data.notes !== undefined) report.notes = data.notes ? data.notes.trim() : null;
 
   await report.save();
+  return await getReportById(reportId);
+}
+
+/**
+ * Unlock / reopen a submitted production report (Administrator only).
+ */
+async function unlockReport(reportId, { reason } = {}, userId = null) {
+  const report = await CompanyProductionReport.findByPk(reportId);
+  if (!report) {
+    const err = new Error("Production report not found.");
+    err.status = 404;
+    throw err;
+  }
+
+  report.is_locked = false;
+  report.unlocked_by = userId || null;
+  report.unlocked_at = new Date();
+  report.unlock_reason = reason ? String(reason).trim() : "Unlocked by administrator";
+  await report.save();
+
   return await getReportById(reportId);
 }
 
@@ -2126,6 +2176,8 @@ async function saveTargetProposal({
   periodType,
   periodAllocations,
   submissionNotes,
+  zeroTargetJustification = null,
+  zeroTargetAttachments = [],
   userId,
   autoSubmit = false,
   companyScope = null,
@@ -2133,7 +2185,13 @@ async function saveTargetProposal({
   const assignment = await CompanyProductionAssignment.findByPk(assignmentId, {
     include: [
       { model: ProductionItem, as: "productionItem" },
-      { model: CompanyLicense, as: "license" },
+      { model: Mineral, as: "mineral" },
+      {
+        model: CompanyLicense,
+        as: "license",
+        include: [{ model: LicenseType, as: "licenseType" }],
+      },
+      { model: Company, as: "company" },
     ],
   });
   if (!assignment) {
@@ -2158,10 +2216,55 @@ async function saveTargetProposal({
   }
 
   const numAnnual = Number(annualTarget);
-  if (isNaN(numAnnual) || numAnnual <= 0) {
-    const err = new Error("Annual production target must be a positive number.");
+  if (isNaN(numAnnual) || numAnnual < 0) {
+    const err = new Error("Annual production target must be zero or a positive number.");
     err.status = 400;
     throw err;
+  }
+
+  const sanitizedZeroAttachments = Array.isArray(zeroTargetAttachments)
+    ? zeroTargetAttachments
+        .filter((att) => att && (att.file_path || att.file_url || att.url))
+        .map((att, idx) => ({
+          attachment_id: att.attachment_id || null,
+          file_name: att.file_name || att.name || att.label || `Supporting Document ${idx + 1}`,
+          file_path: att.file_path || att.file_url || att.url || "",
+          mime_type: att.mime_type || null,
+          size: att.size ?? null,
+          label: String(att.label || att.file_name || `Document ${idx + 1}`).trim(),
+          description: String(att.description || "Zero annual target supporting document").trim(),
+        }))
+    : [];
+
+  const effectiveZeroJustification = String(
+    zeroTargetJustification || submissionNotes || ""
+  ).trim();
+
+  if (numAnnual === 0) {
+    const reportingMode = assignment.license?.licenseType?.reporting_mode;
+    if (reportingMode === "document_only") {
+      const err = new Error("Zero annual production targets apply only to Mining and Processing licenses.");
+      err.status = 400;
+      throw err;
+    }
+    const companyRecord = assignment.company || (await Company.findByPk(assignment.company_id));
+    if (!companyRecord?.allow_zero_production_target) {
+      const err = new Error(
+        "Zero annual production targets are not enabled for this company. Please request an administrator to enable this permission."
+      );
+      err.status = 403;
+      throw err;
+    }
+    if (!effectiveZeroJustification) {
+      const err = new Error("A narration or justification is required when proposing a zero annual production target.");
+      err.status = 400;
+      throw err;
+    }
+    if (sanitizedZeroAttachments.length === 0) {
+      const err = new Error("At least one supporting document must be attached to justify a zero annual production target.");
+      err.status = 400;
+      throw err;
+    }
   }
 
   if (!Array.isArray(periodAllocations) || periodAllocations.length === 0) {
@@ -2274,7 +2377,9 @@ async function saveTargetProposal({
         unit_id: unitId,
         target_quantity_base: annualQuantityBase,
         status: initialStatus,
-        submission_notes: submissionNotes || null,
+        submission_notes: submissionNotes || (numAnnual === 0 ? effectiveZeroJustification : null),
+        zero_target_justification: numAnnual === 0 ? effectiveZeroJustification : null,
+        zero_target_attachments: numAnnual === 0 ? sanitizedZeroAttachments : [],
         submitted_by: autoSubmit ? userId : null,
         submitted_at: autoSubmit ? new Date() : null,
         created_by: userId,
@@ -3546,7 +3651,7 @@ async function getProductionDetail(assignmentId, companyScope = null) {
       {
         model: Company,
         as: "company",
-        attributes: ["company_id", "name", "code"],
+        attributes: ["company_id", "name", "code", "allow_zero_production_target"],
       },
       {
         model: Mineral,
@@ -4179,6 +4284,283 @@ async function duplicateCompanyPlan(planId, data = {}, userId = null) {
   });
 }
 
+/**
+ * Toggle zero annual production target permission for a specific company (Admin only).
+ */
+async function setCompanyZeroTargetPermission(companyId, allowZeroTarget) {
+  const company = await Company.findByPk(companyId);
+  if (!company) {
+    const err = new Error("Company not found.");
+    err.status = 404;
+    throw err;
+  }
+  company.allow_zero_production_target = Boolean(allowZeroTarget);
+  await company.save();
+  return {
+    company_id: company.company_id,
+    name: company.name,
+    allow_zero_production_target: company.allow_zero_production_target,
+  };
+}
+
+/**
+ * Detailed monthly overview & export dataset across companies/assignments.
+ */
+async function getMonthlyReportOverview(query = {}) {
+  const { generateCalendarPeriods, normalizeCalendarSystem } = require("../../utils/calendarUtils");
+
+  const whereAssignment = { is_active: true };
+  if (query.company_id) whereAssignment.company_id = query.company_id;
+  if (query.plan_id) whereAssignment.plan_id = query.plan_id;
+  if (query.production_item_id) {
+    whereAssignment[Op.or] = [
+      { production_item_id: query.production_item_id },
+      { mineral_id: query.production_item_id },
+    ];
+  }
+
+  const assignments = await CompanyProductionAssignment.findAll({
+    where: whereAssignment,
+    include: [
+      { model: Company, as: "company", attributes: ["company_id", "name", "code", "allow_zero_production_target"] },
+      {
+        model: CompanyLicense,
+        as: "license",
+        required: Boolean(query.license_type_id),
+        include: [
+          {
+            model: LicenseType,
+            as: "licenseType",
+            attributes: ["license_type_id", "name", "code", "reporting_mode"],
+            ...(query.license_type_id ? { where: { license_type_id: query.license_type_id } } : {}),
+          },
+        ],
+      },
+      { model: ProductionItem, as: "productionItem", include: [{ model: GoldMeasurementUnit, as: "baseUnit" }] },
+      { model: Mineral, as: "mineral", include: [{ model: GoldMeasurementUnit, as: "baseUnit" }], required: false },
+      { model: ProductionReportingFrequency, as: "reportingFrequency" },
+      { model: GoldMeasurementUnit, as: "defaultReportingUnit" },
+      { model: CompanyReportingPlan, as: "plan", required: false },
+      {
+        model: CompanyProductionTarget,
+        as: "targets",
+        where: { status: ["approved", "published"] },
+        required: false,
+        include: [{ model: GoldMeasurementUnit, as: "unit" }],
+      },
+      {
+        model: CompanyProductionReport,
+        as: "reports",
+        where: { status: { [Op.ne]: "superseded" } },
+        required: false,
+        include: [{ model: GoldMeasurementUnit, as: "reportedUnit" }],
+      },
+    ],
+  });
+
+  const scope = String(query.scope || "monthly").toLowerCase(); // 'monthly' | 'annual'
+  const filterMonth = query.month ? String(query.month).trim().toLowerCase() : "";
+  const filterYear = query.year ? String(query.year).trim() : "";
+  const filterStatus = query.status ? String(query.status).trim().toLowerCase() : "";
+
+  const rows = [];
+  for (const a of assignments) {
+    const itemMeta = a.productionItem || a.mineral || null;
+    const unitSymbol = a.defaultReportingUnit?.symbol || itemMeta?.baseUnit?.symbol || "unit";
+    const cal = normalizeCalendarSystem(
+      a.calendar_system_override || a.plan?.calendar_system || "EC",
+      "EC"
+    );
+    const startDate = a.effective_from || a.plan?.start_date;
+    const endDate = a.effective_to || a.plan?.end_date || new Date().toISOString().slice(0, 10);
+    if (!startDate) continue;
+
+    const approvedTargets = (a.targets || []).sort((x, y) => (y.version_number || 0) - (x.version_number || 0));
+    const latestVersion = approvedTargets[0]?.version_number || null;
+    const versionTargets = latestVersion
+      ? approvedTargets.filter((t) => t.version_number === latestVersion)
+      : [];
+    const rootTarget = versionTargets.find((t) => t.target_period_type === "year") || null;
+
+    if (scope === "annual") {
+      if (filterYear && !String(a.plan?.title || startDate).includes(filterYear)) {
+        continue;
+      }
+      const annualTarget = rootTarget ? Number(rootTarget.target_quantity) : null;
+      const validReports = (a.reports || []).filter((r) => r.status !== "rejected");
+      const actualSum = roundDecimal(
+        validReports.reduce((s, r) => s + Number(r.quantity_reported || 0), 0),
+        4
+      );
+      const variance = annualTarget !== null ? roundDecimal(actualSum - annualTarget, 4) : null;
+      const perfPct =
+        annualTarget !== null && annualTarget > 0
+          ? roundDecimal((actualSum / annualTarget) * 100, 1)
+          : annualTarget === 0 && actualSum === 0
+          ? 100
+          : null;
+      const allAtts = validReports.flatMap((r) => (Array.isArray(r.evidence_attachments) ? r.evidence_attachments : []));
+      const derivedStatus =
+        validReports.length === 0
+          ? "not_reported"
+          : validReports.some((r) => r.status === "submitted")
+          ? "submitted"
+          : "approved";
+      if (filterStatus && filterStatus !== "all" && derivedStatus !== filterStatus) continue;
+
+      rows.push({
+        row_key: `${a.assignment_id}:annual`,
+        assignment_id: a.assignment_id,
+        company_id: a.company_id,
+        company_name: a.company?.name || "Company",
+        company_code: a.company?.code || "",
+        license_number: a.license?.license_number || "—",
+        license_type_name: a.license?.licenseType?.name || "—",
+        item_name: itemMeta?.name || "Production Item",
+        item_code: itemMeta?.code || "",
+        unit_symbol: unitSymbol,
+        period_label: a.plan?.title || `${startDate} ~ ${endDate}`,
+        period_start_date: startDate,
+        period_end_date: endDate,
+        target_quantity: annualTarget,
+        actual_reported: validReports.length > 0 ? actualSum : null,
+        variance,
+        performance_percent: perfPct,
+        submission_status: derivedStatus,
+        is_locked: validReports.every((r) => r.is_locked !== false),
+        report_id: validReports[0]?.report_id || null,
+        notes: validReports.map((r) => r.notes).filter(Boolean).join(" | ") || null,
+        evidence_attachments: allAtts,
+      });
+      continue;
+    }
+
+    const monthlyPeriods = generateCalendarPeriods(startDate, endDate, "monthly", cal);
+    for (const p of monthlyPeriods) {
+      const pLabel = p.period_label || p.label || `${p.start_date} ~ ${p.end_date}`;
+      if (filterMonth && !pLabel.toLowerCase().includes(filterMonth)) continue;
+      if (filterYear && !pLabel.includes(filterYear) && !String(p.start_date || "").startsWith(filterYear)) continue;
+
+      // Match target for this month (month target, or pro-rata from quarter/year)
+      const monthTargetRow = versionTargets.find(
+        (t) =>
+          t.target_period_type === "month" &&
+          t.period_start_date <= p.end_date &&
+          t.period_end_date >= p.start_date
+      );
+      let monthlyTarget = monthTargetRow ? Number(monthTargetRow.target_quantity) : null;
+      if (monthlyTarget === null && rootTarget && monthlyPeriods.length > 0) {
+        monthlyTarget = roundDecimal(Number(rootTarget.target_quantity) / monthlyPeriods.length, 4);
+      }
+
+      const monthReports = (a.reports || []).filter(
+        (r) => r.report_date >= p.start_date && r.report_date <= p.end_date
+      );
+      const nonRejected = monthReports.filter((r) => r.status !== "rejected");
+      const primaryReport = nonRejected[0] || monthReports[0] || null;
+
+      const actualReported =
+        nonRejected.length > 0
+          ? roundDecimal(nonRejected.reduce((s, r) => s + Number(r.quantity_reported || 0), 0), 4)
+          : null;
+      const variance =
+        monthlyTarget !== null && actualReported !== null
+          ? roundDecimal(actualReported - monthlyTarget, 4)
+          : null;
+      const perfPct =
+        monthlyTarget !== null && actualReported !== null
+          ? monthlyTarget > 0
+            ? roundDecimal((actualReported / monthlyTarget) * 100, 1)
+            : actualReported === 0
+            ? 100
+            : null
+          : null;
+
+      const submissionStatus = primaryReport ? primaryReport.status : "not_reported";
+      if (filterStatus && filterStatus !== "all" && submissionStatus !== filterStatus) continue;
+
+      rows.push({
+        row_key: `${a.assignment_id}:${p.start_date}`,
+        assignment_id: a.assignment_id,
+        company_id: a.company_id,
+        company_name: a.company?.name || "Company",
+        company_code: a.company?.code || "",
+        license_number: a.license?.license_number || "—",
+        license_type_name: a.license?.licenseType?.name || "—",
+        item_name: itemMeta?.name || "Production Item",
+        item_code: itemMeta?.code || "",
+        unit_symbol: primaryReport?.reportedUnit?.symbol || unitSymbol,
+        period_label: pLabel,
+        period_start_date: p.start_date,
+        period_end_date: p.end_date,
+        target_quantity: monthlyTarget,
+        actual_reported: actualReported,
+        variance,
+        performance_percent: perfPct,
+        submission_status: submissionStatus,
+        is_locked: primaryReport ? primaryReport.is_locked !== false : false,
+        report_id: primaryReport?.report_id || null,
+        notes: nonRejected.map((r) => r.notes).filter(Boolean).join(" | ") || primaryReport?.notes || null,
+        evidence_attachments: nonRejected.flatMap((r) =>
+          Array.isArray(r.evidence_attachments) ? r.evidence_attachments : []
+        ),
+      });
+    }
+  }
+
+  return {
+    rows,
+    summary: {
+      total_rows: rows.length,
+      approved_count: rows.filter((r) => r.submission_status === "approved").length,
+      submitted_count: rows.filter((r) => r.submission_status === "submitted").length,
+      rejected_count: rows.filter((r) => r.submission_status === "rejected").length,
+      not_reported_count: rows.filter((r) => r.submission_status === "not_reported").length,
+      total_target: roundDecimal(rows.reduce((s, r) => s + Number(r.target_quantity || 0), 0), 4),
+      total_actual: roundDecimal(rows.reduce((s, r) => s + Number(r.actual_reported || 0), 0), 4),
+    },
+  };
+}
+
+async function exportProductionReportsWorkbook(query = {}) {
+  const XLSX = require("xlsx");
+  const { rows } = await getMonthlyReportOverview(query);
+
+  const sheetData = rows.map((r) => ({
+    Company: r.company_name,
+    "Company Code": r.company_code,
+    "License Number": r.license_number,
+    "License Type": r.license_type_name,
+    "Mineral / Item": r.item_name,
+    Unit: r.unit_symbol,
+    Period: r.period_label,
+    "Start Date": r.period_start_date,
+    "End Date": r.period_end_date,
+    Target: r.target_quantity ?? "",
+    "Actual Reported": r.actual_reported ?? "",
+    Variance: r.variance ?? "",
+    "Performance (%)": r.performance_percent ?? "",
+    "Submission Status": r.submission_status,
+    "Lock Status": r.report_id ? (r.is_locked ? "Locked" : "Unlocked") : "N/A",
+    "Notes / Justification": r.notes || "",
+    Attachments: (r.evidence_attachments || [])
+      .map((a) => `${a.file_name || a.label || "File"}${a.file_path ? ` (${a.file_path})` : ""}`)
+      .join("; "),
+  }));
+
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.json_to_sheet(
+    sheetData.length > 0
+      ? sheetData
+      : [{ Message: "No production report records match the selected export filters." }]
+  );
+  XLSX.utils.book_append_sheet(wb, ws, "Production Reports");
+  const buffer = XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
+  const scopeLabel = query.scope === "annual" ? "annual" : "monthly";
+  const filename = `production-reports-${scopeLabel}-${new Date().toISOString().slice(0, 10)}.xlsx`;
+  return { buffer, filename };
+}
+
 module.exports = {
   listCompanyPlans,
   createCompanyPlan,
@@ -4208,8 +4590,12 @@ module.exports = {
   submitReport,
   getReportById,
   updateReport,
+  unlockReport,
   reviewReport,
   listReports,
+  getMonthlyReportOverview,
+  exportProductionReportsWorkbook,
+  setCompanyZeroTargetPermission,
   calculateProductionPerformance,
   getFederalDashboard,
   getCompanyDashboard,

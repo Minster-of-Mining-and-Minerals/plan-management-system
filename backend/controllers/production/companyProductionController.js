@@ -176,7 +176,15 @@ async function saveTargetHierarchyHandler(req, res, next) {
 async function saveTargetProposalHandler(req, res, next) {
   try {
     const companyScope = req.user && req.user.company_id ? req.user.company_id : null;
-    const { annual_target, period_type, period_allocations, submission_notes, auto_submit } = req.body;
+    const {
+      annual_target,
+      period_type,
+      period_allocations,
+      submission_notes,
+      zero_target_justification,
+      zero_target_attachments,
+      auto_submit,
+    } = req.body;
     const assignmentId = req.params.id;
 
     const result = await companyProductionService.saveTargetProposal({
@@ -185,6 +193,8 @@ async function saveTargetProposalHandler(req, res, next) {
       periodType: period_type,
       periodAllocations: period_allocations,
       submissionNotes: submission_notes,
+      zeroTargetJustification: zero_target_justification,
+      zeroTargetAttachments: zero_target_attachments,
       userId: req.user ? req.user.user_id : null,
       autoSubmit: !!auto_submit,
       companyScope,
@@ -987,6 +997,93 @@ async function toggleFavoriteAssignmentHandler(req, res, next) {
   }
 }
 
+async function unlockReportHandler(req, res, next) {
+  try {
+    if (req.user && req.user.company_id) {
+      return res.status(403).json({
+        success: false,
+        message: "Forbidden: Company accounts cannot unlock submitted production reports.",
+      });
+    }
+    const result = await companyProductionService.unlockReport(
+      req.params.id,
+      { reason: req.body?.reason },
+      req.user ? req.user.user_id : null
+    );
+    await safeRecordAudit(req, {
+      module: AUDIT_MODULES.COMPANY_PRODUCTIONS,
+      action: "update",
+      entityId: req.params.id,
+      entityLabel: "Production Report Unlock",
+      summary: `Unlocked production report ${req.params.id}`,
+    });
+    return res.status(200).json({
+      success: true,
+      message: "Production report unlocked for editing.",
+      data: result,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function getMonthlyOverviewHandler(req, res, next) {
+  try {
+    const query = { ...req.query };
+    if (req.user && req.user.company_id) {
+      query.company_id = req.user.company_id;
+    }
+    const data = await companyProductionService.getMonthlyReportOverview(query);
+    return res.status(200).json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function exportReportsHandler(req, res, next) {
+  try {
+    const query = { ...req.query };
+    if (req.user && req.user.company_id) {
+      query.company_id = req.user.company_id;
+    }
+    const { buffer, filename } = await companyProductionService.exportProductionReportsWorkbook(query);
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    return res.status(200).send(buffer);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function setCompanyZeroTargetPermissionHandler(req, res, next) {
+  try {
+    if (req.user && req.user.company_id) {
+      return res.status(403).json({
+        success: false,
+        message: "Forbidden: Company accounts cannot change zero-target permissions.",
+      });
+    }
+    const result = await companyProductionService.setCompanyZeroTargetPermission(
+      req.params.companyId,
+      req.body?.allow_zero_production_target
+    );
+    await safeRecordAudit(req, {
+      module: AUDIT_MODULES.COMPANY_PRODUCTIONS,
+      action: "update",
+      entityId: req.params.companyId,
+      entityLabel: result.name || "Company",
+      summary: `${result.allow_zero_production_target ? "Enabled" : "Disabled"} zero annual production target for ${result.name}`,
+    });
+    return res.status(200).json({
+      success: true,
+      message: `Zero annual production target ${result.allow_zero_production_target ? "enabled" : "disabled"} for ${result.name}.`,
+      data: result,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   listCompanyPlansHandler,
   createCompanyPlanHandler,
@@ -1015,8 +1112,12 @@ module.exports = {
   submitReportHandler,
   getReportByIdHandler,
   updateReportHandler,
+  unlockReportHandler,
   reviewReportHandler,
   listReportsHandler,
+  getMonthlyOverviewHandler,
+  exportReportsHandler,
+  setCompanyZeroTargetPermissionHandler,
   getPerformanceHandler,
   getFederalDashboardHandler,
   getCompanyDashboardHandler,

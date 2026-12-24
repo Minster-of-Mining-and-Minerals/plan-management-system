@@ -31,6 +31,7 @@ import {
   useReviewTargetProposalMutation,
   useReviewTargetAmendmentMutation,
 } from "@/redux/api/productionApi";
+import { NationalEvidenceList } from "@/components/common/NationalEvidenceList";
 import { toast } from "sonner";
 
 interface FederalProductionTargetReviewModalProps {
@@ -475,6 +476,27 @@ export function FederalProductionTargetReviewModal({
                       Company Submitter Justification
                     </span>
                     <p className="italic text-foreground">&ldquo;{proposal.submission_notes}&rdquo;</p>
+                  </div>
+                )}
+
+                {((proposal as any).zero_target_justification ||
+                  (Array.isArray((proposal as any).zero_target_attachments) &&
+                    (proposal as any).zero_target_attachments.length > 0)) && (
+                  <div className="p-3 rounded-xl border border-amber-300 bg-amber-50/50 dark:bg-amber-950/20 text-xs space-y-2">
+                    <span className="font-semibold text-amber-800 dark:text-amber-300 block text-[10px] uppercase">
+                      Zero Annual Production Target Justification &amp; Supporting Documents
+                    </span>
+                    {(proposal as any).zero_target_justification && (
+                      <p className="italic text-foreground">
+                        &ldquo;{(proposal as any).zero_target_justification}&rdquo;
+                      </p>
+                    )}
+                    {Array.isArray((proposal as any).zero_target_attachments) &&
+                      (proposal as any).zero_target_attachments.length > 0 && (
+                        <NationalEvidenceList
+                          attachments={(proposal as any).zero_target_attachments}
+                        />
+                      )}
                   </div>
                 )}
 

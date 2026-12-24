@@ -50,6 +50,7 @@ export interface Company {
   phone_number?: string | null;
   address?: string | null;
   is_active: boolean;
+  allow_zero_production_target?: boolean;
   created_at: string;
   updated_at: string;
   branding?: CompanyBrandingData | null;
@@ -68,6 +69,7 @@ export interface CompanyStructure {
   description?: string | null;
   level: number;
   is_active: boolean;
+  allow_zero_production_target?: boolean;
   created_at: string;
   updated_at: string;
   parent?: { company_structure_id: string; name: string; level?: number } | null;

@@ -26,6 +26,8 @@ import {
 import { DataTable } from "@/features/template/component/tableList/DataTable";
 import { TableLayout } from "@/features/template/component/tableList/TableLayout";
 import { ActiveStatusBadge } from "@/components/ui/active-status-badge";
+import { Switch } from "@/components/ui/switch";
+import { useSetCompanyZeroTargetPermissionMutation } from "@/redux/api/productionApi";
 import { matchesActiveInactiveFilter } from "@/utils/tableUtils";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -87,6 +89,7 @@ export function CompanyList() {
   const [createCompany, { isLoading: isCreating }] = useCreateCompanyMutation();
   const [updateCompany, { isLoading: isUpdating }] = useUpdateCompanyMutation();
   const [toggleStatus] = useToggleCompanyStatusMutation();
+  const [setCompanyZeroTarget] = useSetCompanyZeroTargetPermissionMutation();
   const [deleteCompany] = useDeleteCompanyMutation();
 
   const resetForm = () => {
@@ -326,6 +329,39 @@ export function CompanyList() {
             <div className="flex items-center gap-1.5 text-sm">
               <Users className="w-4 h-4 text-muted-foreground" />
               <span>{count}</span>
+            </div>
+          );
+        },
+      },
+      {
+        accessorKey: "allow_zero_production_target",
+        header: "Zero Target",
+        cell: ({ row }) => {
+          const allowed = Boolean(row.original.allow_zero_production_target);
+          return (
+            <div className="flex items-center gap-2" title="Allow company to submit 0 annual production target with justification (Mining & Processing)">
+              <Switch
+                checked={allowed}
+                onCheckedChange={async (checked) => {
+                  try {
+                    await setCompanyZeroTarget({
+                      companyId: row.original.company_id,
+                      allow_zero_production_target: checked,
+                    }).unwrap();
+                    actionFeedback.success(
+                      `Zero annual target ${checked ? "enabled" : "disabled"} for ${row.original.name}.`
+                    );
+                    refetch();
+                  } catch (err: any) {
+                    actionFeedback.error(
+                      err?.data?.message || "Failed to update zero target permission."
+                    );
+                  }
+                }}
+              />
+              <span className="text-[11px] text-muted-foreground">
+                {allowed ? "Allowed" : "Off"}
+              </span>
             </div>
           );
         },

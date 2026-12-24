@@ -181,10 +181,20 @@ router.post("/assignments/:id/responsibilities", responsibilityAccess, companyPr
 // -------------------------------------------------------------
 // 3. Company Production Reports
 // -------------------------------------------------------------
+router.get("/reports/monthly-overview", reportReadAccess, companyProductionController.getMonthlyOverviewHandler);
+router.get("/reports/export", reportReadAccess, companyProductionController.exportReportsHandler);
 router.get("/reports", reportReadAccess, companyProductionController.listReportsHandler);
 router.post("/reports", reportSubmitAccess, companyProductionController.submitReportHandler);
 router.get("/reports/:id", reportReadAccess, companyProductionController.getReportByIdHandler);
 router.put("/reports/:id", reportSubmitAccess, companyProductionController.updateReportHandler);
+router.post("/reports/:id/unlock", reportReviewAccess, companyProductionController.unlockReportHandler);
 router.post("/reports/:id/review", reportReviewAccess, companyProductionController.reviewReportHandler);
+
+// Admin toggle for per-company zero annual production target
+router.patch(
+  "/companies/:companyId/zero-target-permission",
+  targetReviewAccess,
+  companyProductionController.setCompanyZeroTargetPermissionHandler
+);
 
 module.exports = router;
