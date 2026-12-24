@@ -31,12 +31,14 @@ import {
   useSaveTargetHierarchyMutation,
   useGetFrequenciesQuery,
   useGetTargetPeriodsQuery,
+  useGetMonthlyReportOverviewQuery,
 } from "@/redux/api/productionApi";
 import { useLicenseProductionItems, NO_LICENSE_ITEMS_MESSAGE } from "./useLicenseProductionItems";
 import { useGetCompanyLicensesQuery } from "@/redux/api/licenseApi";
 import type { CompanyProductionAssignment, TargetPeriodNode } from "@/redux/types/production";
 import type { CompanyLicense } from "@/redux/types/license";
 import { FederalProductionTargetReviewModal } from "@/features/production/FederalProductionTargetReviewModal";
+import { NationalEvidenceList } from "@/components/common/NationalEvidenceList";
 
 export function CompanyProductionDetailTab({ companyId }: { companyId: string }) {
   const { data: assignments = [], isLoading, refetch } = useGetAssignmentsQuery({ company_id: companyId });
@@ -44,6 +46,12 @@ export function CompanyProductionDetailTab({ companyId }: { companyId: string })
     { companyId },
     { skip: !companyId }
   );
+  const { data: monthlyOverviewData, isFetching: isFetchingPeriodCards } =
+    useGetMonthlyReportOverviewQuery(
+      { company_id: companyId, scope: "monthly" },
+      { skip: !companyId }
+    );
+  const [periodCardFilter, setPeriodCardFilter] = useState<"all" | "reported" | "not_reported">("all");
   const { data: frequencies = [] } = useGetFrequenciesQuery();
   const { data: companyLicenses = [] } = useGetCompanyLicensesQuery(companyId);
 
@@ -448,6 +456,135 @@ export function CompanyProductionDetailTab({ companyId }: { companyId: string })
                 style={{ width: `${Math.min(100, Math.max(2, overallAchievement))}%` }}
               />
             </div>
+          </div>
+
+          {/* Per-Period Company Reports & Attachments (Cards) */}
+          <div className="space-y-3 pt-2">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h4 className="text-sm font-bold text-foreground flex items-center gap-2">
+                  <Calendar className="h-4 w-4 text-primary" />
+                  Company Reports Per Period
+                </h4>
+                <p className="text-xs text-muted-foreground">
+                  Period-by-period production submissions, targets, variances, and supporting attachments.
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={periodCardFilter === "all" ? "default" : "outline"}
+                  onClick={() => setPeriodCardFilter("all")}
+                  className="h-7 text-xs"
+                >
+                  All ({monthlyOverviewData?.rows?.length || 0})
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={periodCardFilter === "reported" ? "default" : "outline"}
+                  onClick={() => setPeriodCardFilter("reported")}
+                  className="h-7 text-xs"
+                >
+                  Reported ({(monthlyOverviewData?.rows || []).filter((r) => r.submission_status !== "not_reported").length})
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={periodCardFilter === "not_reported" ? "default" : "outline"}
+                  onClick={() => setPeriodCardFilter("not_reported")}
+                  className="h-7 text-xs"
+                >
+                  Not Reported ({(monthlyOverviewData?.rows || []).filter((r) => r.submission_status === "not_reported").length})
+                </Button>
+              </div>
+            </div>
+
+            {isFetchingPeriodCards ? (
+              <div className="p-6 text-center text-xs text-muted-foreground border rounded-xl bg-card">
+                Loading period reports...
+              </div>
+            ) : !(monthlyOverviewData?.rows?.length) ? (
+              <div className="p-6 text-center text-xs text-muted-foreground border rounded-xl bg-card">
+                No period schedule available yet for this company.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                {(monthlyOverviewData?.rows || [])
+                  .filter((r) => {
+                    if (periodCardFilter === "reported") return r.submission_status !== "not_reported";
+                    if (periodCardFilter === "not_reported") return r.submission_status === "not_reported";
+                    return true;
+                  })
+                  .map((row) => (
+                    <div
+                      key={row.row_key}
+                      className="rounded-xl border bg-card p-4 shadow-xs space-y-2.5 flex flex-col justify-between"
+                    >
+                      <div className="space-y-2">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold text-foreground truncate" title={row.period_label}>
+                              {row.period_label}
+                            </div>
+                            <div className="text-[11px] text-muted-foreground truncate">
+                              {row.item_name} &bull; {row.license_number}
+                            </div>
+                          </div>
+                          <Badge
+                            variant={
+                              row.submission_status === "approved"
+                                ? "default"
+                                : row.submission_status === "rejected"
+                                ? "destructive"
+                                : row.submission_status === "submitted"
+                                ? "secondary"
+                                : "outline"
+                            }
+                            className="text-[10px] capitalize shrink-0"
+                          >
+                            {row.submission_status.replace("_", " ")}
+                          </Badge>
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-2 rounded-lg bg-muted/30 p-2 text-[11px]">
+                          <div>
+                            <span className="text-muted-foreground block">Target</span>
+                            <span className="font-mono font-semibold text-foreground">
+                              {row.target_quantity !== null ? `${Number(row.target_quantity).toLocaleString()} ${row.unit_symbol}` : "—"}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-muted-foreground block">Actual</span>
+                            <span className="font-mono font-bold text-foreground">
+                              {row.actual_reported !== null ? `${Number(row.actual_reported).toLocaleString()} ${row.unit_symbol}` : "—"}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-muted-foreground block">Perf</span>
+                            <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-300">
+                              {row.performance_percent !== null ? `${row.performance_percent}%` : "—"}
+                            </span>
+                          </div>
+                        </div>
+
+                        {row.notes && (
+                          <p className="text-[11px] text-muted-foreground italic line-clamp-2" title={row.notes}>
+                            &ldquo;{row.notes}&rdquo;
+                          </p>
+                        )}
+                      </div>
+
+                      {Array.isArray(row.evidence_attachments) && row.evidence_attachments.length > 0 && (
+                        <div className="pt-2 border-t border-border/50">
+                          <NationalEvidenceList attachments={row.evidence_attachments} />
+                        </div>
+                      )}
+                    </div>
+                  ))}
+              </div>
+            )}
           </div>
         </div>
       )}
