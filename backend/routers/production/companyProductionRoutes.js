@@ -18,6 +18,10 @@ const assignmentManageAccess = checkAnyPermission([
   { resource: "company_production", action: "manage" },
 ]);
 
+const assignmentDeleteAccess = checkAnyPermission([
+  { resource: "company_production_assignments", action: "delete" },
+]);
+
 const targetManageAccess = checkAnyPermission([
   { resource: "company_production_targets", action: "create" },
   { resource: "company_production_targets", action: "update" },
@@ -126,6 +130,7 @@ router.get("/assignments/:id/detail", assignmentReadAccess, companyProductionCon
 router.get("/assignments/:id/reporting-hierarchy", targetProposalAccess, companyProductionController.getReportingHierarchyHandler);
 router.get("/assignments/:id/daily-matrix", targetProposalAccess, companyProductionController.getDailyReportingMatrixHandler);
 router.put("/assignments/:id", assignmentManageAccess, companyProductionController.updateAssignmentHandler);
+router.delete("/assignments/:id", assignmentDeleteAccess, companyProductionController.deleteAssignmentHandler);
 router.post("/assignments/:id/duplicate-next-year", assignmentManageAccess, companyProductionController.duplicateAssignmentNextYearHandler);
 
 // Back reporting on demand: open a closed past period until a given date

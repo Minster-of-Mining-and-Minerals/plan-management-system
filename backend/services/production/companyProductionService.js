@@ -4178,6 +4178,58 @@ async function deleteCompanyPlan(planId) {
   return { deleted: true };
 }
 
+/**
+ * Delete a company production assignment only if no production or document reports are attached.
+ */
+async function deleteAssignment(assignmentId) {
+  const assignment = await CompanyProductionAssignment.findByPk(assignmentId);
+  if (!assignment) {
+    const err = new Error("Company production assignment not found.");
+    err.status = 404;
+    throw err;
+  }
+
+  const [prodReportCount, docReportCount] = await Promise.all([
+    CompanyProductionReport.count({ where: { assignment_id: assignmentId } }),
+    LicenseDocumentReport.count({ where: { assignment_id: assignmentId } }),
+  ]);
+
+  const totalReports = prodReportCount + docReportCount;
+  if (totalReports > 0) {
+    const err = new Error(
+      `Cannot delete this production assignment because ${totalReports} report(s) are already attached to it.`
+    );
+    err.status = 400;
+    throw err;
+  }
+
+  await sequelize.transaction(async (transaction) => {
+    await CompanyProductionTargetApprovalHistory.destroy({
+      where: { assignment_id: assignmentId },
+      transaction,
+    });
+    await CompanyProductionTargetAmendment.destroy({
+      where: { assignment_id: assignmentId },
+      transaction,
+    });
+    await CompanyProductionTarget.destroy({
+      where: { assignment_id: assignmentId },
+      transaction,
+    });
+    await CompanyProductionReportingAssignment.destroy({
+      where: { assignment_id: assignmentId },
+      transaction,
+    });
+    await UserFavoriteCompanyAssignment.destroy({
+      where: { assignment_id: assignmentId },
+      transaction,
+    });
+    await assignment.destroy({ transaction });
+  });
+
+  return { assignment_id: assignmentId, deleted: true };
+}
+
 async function duplicateCompanyPlan(planId, data = {}, userId = null) {
   const source = await CompanyReportingPlan.findByPk(planId);
   if (!source) {
@@ -4581,6 +4633,7 @@ module.exports = {
   getAssignmentById,
   createAssignment,
   updateAssignment,
+  deleteAssignment,
   duplicateAssignmentToNextYear,
   saveTargetHierarchy,
   getTargetsByAssignment,

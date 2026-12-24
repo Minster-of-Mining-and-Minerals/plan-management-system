@@ -384,6 +384,22 @@ export const productionApi = baseApi.injectEndpoints({
       ],
     }),
 
+    deleteAssignment: builder.mutation<
+      { success: boolean; message: string; data?: { assignment_id: string; deleted: boolean } },
+      string
+    >({
+      query: (id) => ({
+        url: `/production/company/assignments/${id}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: (_result, _error, id) => [
+        { type: "CompanyProductionAssignments", id },
+        { type: "CompanyProductionAssignments", id: "LIST" },
+        { type: "ProductionDashboard", id: "FEDERAL" },
+        { type: "ProductionDashboard", id: "COMPANY" },
+      ],
+    }),
+
     duplicateAssignmentNextYear: builder.mutation<
       CompanyProductionAssignment,
       { id: string; effective_from?: string; effective_to?: string | null; notes?: string | null }
@@ -1047,6 +1063,7 @@ export const {
   useGetAssignmentByIdQuery,
   useCreateAssignmentMutation,
   useUpdateAssignmentMutation,
+  useDeleteAssignmentMutation,
   useDuplicateAssignmentNextYearMutation,
   useSaveTargetHierarchyMutation,
   useGetTargetsByAssignmentQuery,

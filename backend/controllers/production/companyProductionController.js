@@ -139,6 +139,37 @@ async function updateAssignmentHandler(req, res, next) {
 }
 
 /**
+ * Delete a company production assignment (Special permission, only when no reports attached).
+ */
+async function deleteAssignmentHandler(req, res, next) {
+  try {
+    if (req.user?.company_id) {
+      return res.status(403).json({
+        success: false,
+        message: "Forbidden: Company accounts cannot delete production assignments.",
+      });
+    }
+
+    const result = await companyProductionService.deleteAssignment(req.params.id);
+    await safeRecordAudit(req, {
+      module: AUDIT_MODULES.COMPANY_PRODUCTIONS,
+      action: "delete",
+      entityId: req.params.id,
+      entityLabel: req.params.id,
+      summary: "Deleted company production assignment (no reports attached)",
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Company production assignment deleted successfully.",
+      data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
  * Save target hierarchy with revision versioning (Federal Admin only).
  */
 async function saveTargetHierarchyHandler(req, res, next) {
@@ -1099,6 +1130,7 @@ module.exports = {
   getAssignmentByIdHandler,
   createAssignmentHandler,
   updateAssignmentHandler,
+  deleteAssignmentHandler,
   duplicateAssignmentNextYearHandler,
   saveTargetHierarchyHandler,
   saveTargetProposalHandler,

@@ -24,6 +24,7 @@ import {
   Map as MapIcon,
   Globe,
   Settings,
+  Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -49,7 +50,11 @@ import {
   useGetLicenseTypesQuery,
   useUpdateLicenseMutation,
 } from "@/redux/api/licenseApi";
-import { useGetAssignmentsQuery } from "@/redux/api/productionApi";
+import {
+  useGetAssignmentsQuery,
+  useDeleteAssignmentMutation,
+} from "@/redux/api/productionApi";
+import { usePermissions } from "@/hooks/usePermissions";
 import Loading01 from "@/features/template/component/Loading/Loading01";
 import { LicenseProductionAssignModal } from "@/features/production/LicenseProductionAssignModal";
 import { EditAssignmentModal } from "@/features/production/EditAssignmentModal";
@@ -98,6 +103,8 @@ const REGION_OPTIONS = [
 ];
 
 export function LicenseDetailView({ licenseId }: { licenseId: string }) {
+  const { can } = usePermissions();
+  const canDeleteAssignment = can("COMPANY_PRODUCTION_ASSIGNMENTS:DELETE");
   const { data: license, isLoading, isError, refetch } = useGetLicenseByIdQuery(licenseId);
   const { data: licenseTypes = [] } = useGetLicenseTypesQuery({ is_active: true });
   const { data: assignments = [], refetch: refetchAssignments } = useGetAssignmentsQuery(
@@ -106,6 +113,25 @@ export function LicenseDetailView({ licenseId }: { licenseId: string }) {
   );
 
   const [updateLicense, { isLoading: isUpdatingLicense }] = useUpdateLicenseMutation();
+  const [deleteAssignment, { isLoading: isDeletingAssignment }] = useDeleteAssignmentMutation();
+
+  const handleDeleteAssignment = async (asgn: CompanyProductionAssignment) => {
+    const itemName = asgn.productionItem?.name || "this production item";
+    if (
+      !window.confirm(
+        `Delete assignment for "${itemName}"? This is only permitted if no reports are attached to it.`
+      )
+    ) {
+      return;
+    }
+    try {
+      await deleteAssignment(asgn.assignment_id).unwrap();
+      toast.success(`Assignment for "${itemName}" deleted.`);
+      refetchAssignments();
+    } catch (err: any) {
+      toast.error(err?.data?.message || err?.message || "Failed to delete assignment.");
+    }
+  };
 
   // Modals state
   const [isProductionModalOpen, setIsProductionModalOpen] = useState(false);
@@ -715,6 +741,18 @@ export function LicenseDetailView({ licenseId }: { licenseId: string }) {
                                     Targets &rarr;
                                   </Link>
                                 </Button>
+                                {canDeleteAssignment && (
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    disabled={isDeletingAssignment}
+                                    onClick={() => handleDeleteAssignment(asgn)}
+                                    className="h-7 text-xs px-2 text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                                    title="Delete assignment (only if no reports attached)"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </Button>
+                                )}
                               </div>
                             </td>
                           </tr>
