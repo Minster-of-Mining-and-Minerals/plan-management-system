@@ -32,6 +32,7 @@ import {
   useGetFrequenciesQuery,
   useGetTargetPeriodsQuery,
   useGetMonthlyReportOverviewQuery,
+  useGetCompanyPlansQuery,
 } from "@/redux/api/productionApi";
 import { useLicenseProductionItems, NO_LICENSE_ITEMS_MESSAGE } from "./useLicenseProductionItems";
 import { useGetCompanyLicensesQuery } from "@/redux/api/licenseApi";
@@ -53,6 +54,7 @@ export function CompanyProductionDetailTab({ companyId }: { companyId: string })
     );
   const [periodCardFilter, setPeriodCardFilter] = useState<"all" | "reported" | "not_reported">("all");
   const { data: frequencies = [] } = useGetFrequenciesQuery();
+  const { data: plans = [] } = useGetCompanyPlansQuery();
   const { data: companyLicenses = [] } = useGetCompanyLicensesQuery(companyId);
 
   const [createAssignment, { isLoading: isCreating }] = useCreateAssignmentMutation();
@@ -78,6 +80,7 @@ export function CompanyProductionDetailTab({ companyId }: { companyId: string })
 
   // New Assignment Modal State
   const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
+  const [selectedPlanId, setSelectedPlanId] = useState("");
   const [selectedLicenseId, setSelectedLicenseId] = useState("");
   const [selectedItemId, setSelectedItemId] = useState("");
   const { items: licenseItems, isFetching: licenseItemsLoading } = useLicenseProductionItems(
@@ -110,14 +113,17 @@ export function CompanyProductionDetailTab({ companyId }: { companyId: string })
   );
 
   const handleOpenAssignModal = () => {
+    const activePlans = plans.filter((p: any) => p.status !== "closed");
+    const defaultPlan = activePlans[0] || plans[0] || null;
+    setSelectedPlanId(defaultPlan?.plan_id || "");
     const defaultLic = companyLicenses.find((l) => l.status === "active") || companyLicenses[0];
     setSelectedLicenseId(defaultLic?.license_id || "");
     setSelectedItemId(licenseItems[0]?.production_item_id || "");
     const daily = frequencies.find((f) => f.code === "daily") || frequencies[0];
     setSelectedFrequencyId(daily?.frequency_id || "");
     setAllocationDepth("quarterly");
-    setEffectiveFrom(defaultLic?.effective_start_date || "2026-07-08");
-    setEffectiveTo(defaultLic?.effective_end_date || "2027-07-07");
+    setEffectiveFrom(defaultPlan?.start_date || defaultLic?.effective_start_date || "2026-07-08");
+    setEffectiveTo(defaultPlan?.end_date || defaultLic?.effective_end_date || "2027-07-07");
     setRequiresReview(false);
     setNotes("");
     setAssignError("");
@@ -127,6 +133,11 @@ export function CompanyProductionDetailTab({ companyId }: { companyId: string })
   const handleCreateAssignment = async (e: React.FormEvent) => {
     e.preventDefault();
     setAssignError("");
+
+    if (!selectedPlanId) {
+      setAssignError("Please select an Annual Company Reporting Plan.");
+      return;
+    }
 
     if (!selectedLicenseId) {
       setAssignError("Please select a mining or exploration license owned by this company.");
@@ -140,6 +151,7 @@ export function CompanyProductionDetailTab({ companyId }: { companyId: string })
 
     try {
       await createAssignment({
+        plan_id: selectedPlanId,
         company_id: companyId,
         license_id: selectedLicenseId,
         production_item_id: selectedItemId,
@@ -808,6 +820,32 @@ export function CompanyProductionDetailTab({ companyId }: { companyId: string })
             )}
 
             <form onSubmit={handleCreateAssignment} className="space-y-4 text-sm">
+              <div>
+                <label className="block text-xs font-semibold mb-1">Annual Company Reporting Plan *</label>
+                <select
+                  value={selectedPlanId}
+                  onChange={(e) => {
+                    const pid = e.target.value;
+                    setSelectedPlanId(pid);
+                    const p = plans.find((x: any) => x.plan_id === pid);
+                    if (p) {
+                      setEffectiveFrom(p.start_date);
+                      setEffectiveTo(p.end_date || "");
+                    }
+                  }}
+                  className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+                >
+                  <option value="">Select Annual Reporting Plan...</option>
+                  {plans
+                    .filter((p: any) => p.status !== "closed")
+                    .map((p: any) => (
+                      <option key={p.plan_id} value={p.plan_id}>
+                        {p.title} ({p.calendar_system} • {p.start_date} → {p.end_date})
+                      </option>
+                    ))}
+                </select>
+              </div>
+
               <div>
                 <label className="block text-xs font-semibold mb-1">Company Mining / Exploration License *</label>
                 {companyLicenses.length === 0 ? (

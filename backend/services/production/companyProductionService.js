@@ -356,21 +356,26 @@ async function createAssignment(data, userId) {
     notes,
   } = data;
 
-  if (plan_id) {
-    const plan = await CompanyReportingPlan.findByPk(plan_id);
-    if (!plan) {
-      const err = new Error("Company reporting plan not found.");
-      err.status = 404;
-      throw err;
-    }
-    if (!effective_from) effective_from = plan.start_date;
-    if (effective_to === undefined || effective_to === null || effective_to === "") {
-      effective_to = plan.end_date;
-    }
-    if (!calendar_system_override) {
-      calendar_system_override = plan.calendar_system || "EC";
-    }
+  if (!plan_id) {
+    const err = new Error("An Annual Company Reporting Plan (plan_id) is required when assigning a production item.");
+    err.status = 400;
+    throw err;
   }
+
+  const plan = await CompanyReportingPlan.findByPk(plan_id);
+  if (!plan) {
+    const err = new Error("Company reporting plan not found.");
+    err.status = 404;
+    throw err;
+  }
+  if (plan.status === "closed") {
+    const err = new Error(`Cannot assign production items to closed reporting plan '${plan.title}'.`);
+    err.status = 400;
+    throw err;
+  }
+  effective_from = plan.start_date;
+  effective_to = plan.end_date;
+  calendar_system_override = plan.calendar_system || "EC";
 
   if (!company_id || !license_id || (!production_item_id && !mineral_id) || !reporting_frequency_id || !effective_from) {
     const err = new Error("Company ID, License, production item, reporting frequency, and effective start date are required.");

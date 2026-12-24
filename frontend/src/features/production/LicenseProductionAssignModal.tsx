@@ -32,6 +32,7 @@ import { Switch } from "@/components/ui/switch";
 import {
   useGetFrequenciesQuery,
   useCreateAssignmentMutation,
+  useGetCompanyPlansQuery,
 } from "@/redux/api/productionApi";
 import { useLicenseProductionItems, NO_LICENSE_ITEMS_MESSAGE } from "./useLicenseProductionItems";
 import type { CompanyLicense } from "@/redux/types/license";
@@ -63,7 +64,9 @@ export function LicenseProductionAssignModal({
     setSelectedItemId
   );
   const { data: frequencies = [], isLoading: freqsLoading } = useGetFrequenciesQuery();
+  const { data: plans = [], isLoading: plansLoading } = useGetCompanyPlansQuery();
   const [createAssignment, { isLoading: isSubmitting }] = useCreateAssignmentMutation();
+  const [selectedPlanId, setSelectedPlanId] = useState("");
   const [selectedFrequencyId, setSelectedFrequencyId] = useState("");
   const [targetDepth, setTargetDepth] = useState<"annual" | "semi_annual" | "quarterly" | "monthly">("quarterly");
   const [selectedUnitId, setSelectedUnitId] = useState("");
@@ -85,15 +88,27 @@ export function LicenseProductionAssignModal({
   const licenseStart = license.effective_start_date || (license.effective_year_from ? `${license.effective_year_from}-01-01` : "");
   const licenseEnd = license.effective_end_date || (license.effective_year_to ? `${license.effective_year_to}-12-31` : "");
 
+  const activePlans = plans.filter((p: any) => p.status !== "closed");
+  const selectedPlan = plans.find((p: any) => p.plan_id === selectedPlanId) || null;
+
   useEffect(() => {
     if (open) {
-      const todayIso = new Date().toISOString().slice(0, 10);
-      const startIso = licenseStart && licenseStart > todayIso ? licenseStart : todayIso;
-      const annualEnd = calculateCalendarAnnualEndDate(startIso, "EC");
-      const endIso = licenseEnd && annualEnd > licenseEnd ? licenseEnd : annualEnd;
-      setEffectiveFrom(startIso);
-      setEffectiveTo(endIso);
-      setCalendarSystemOverride("EC");
+      const defaultPlan = activePlans[0] || plans[0] || null;
+      if (defaultPlan) {
+        setSelectedPlanId(defaultPlan.plan_id);
+        setEffectiveFrom(defaultPlan.start_date);
+        setEffectiveTo(defaultPlan.end_date || "");
+        setCalendarSystemOverride(defaultPlan.calendar_system || "EC");
+      } else {
+        setSelectedPlanId("");
+        const todayIso = new Date().toISOString().slice(0, 10);
+        const startIso = licenseStart && licenseStart > todayIso ? licenseStart : todayIso;
+        const annualEnd = calculateCalendarAnnualEndDate(startIso, "EC");
+        const endIso = licenseEnd && annualEnd > licenseEnd ? licenseEnd : annualEnd;
+        setEffectiveFrom(startIso);
+        setEffectiveTo(endIso);
+        setCalendarSystemOverride("EC");
+      }
       setSelectedItemId("");
       setSelectedFrequencyId("");
       setSelectedUnitId("");
@@ -122,6 +137,10 @@ export function LicenseProductionAssignModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
+    if (!selectedPlanId) {
+      toast.error("Please select an Annual Company Reporting Plan.");
+      return;
+    }
     if (!selectedItemId) {
       toast.error("Please select a production item.");
       return;
@@ -151,6 +170,7 @@ export function LicenseProductionAssignModal({
 
     try {
       await createAssignment({
+        plan_id: selectedPlanId,
         company_id: companyId,
         license_id: license.license_id,
         production_item_id: selectedItemId,
@@ -238,6 +258,42 @@ export function LicenseProductionAssignModal({
           </div>
         )}
         <form onSubmit={handleSubmit} className="space-y-4 pt-1">
+          {/* Annual Company Reporting Plan */}
+          <div>
+            <Label className="text-xs font-semibold">
+              Annual Company Reporting Plan <span className="text-red-500">*</span>
+            </Label>
+            <Select
+              value={selectedPlanId}
+              onValueChange={(pid) => {
+                setSelectedPlanId(pid);
+                const p = plans.find((x: any) => x.plan_id === pid);
+                if (p) {
+                  setEffectiveFrom(p.start_date);
+                  setEffectiveTo(p.end_date || "");
+                  setCalendarSystemOverride(p.calendar_system || "EC");
+                }
+              }}
+              required
+            >
+              <SelectTrigger className="mt-1">
+                <SelectValue placeholder={plansLoading ? "Loading plans..." : "Select Annual Reporting Plan..."} />
+              </SelectTrigger>
+              <SelectContent>
+                {activePlans.map((p: any) => (
+                  <SelectItem key={p.plan_id} value={p.plan_id}>
+                    {p.title} ({p.calendar_system} • {p.start_date} → {p.end_date})
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {!plansLoading && activePlans.length === 0 && (
+              <p className="mt-1 text-[11px] text-rose-600">
+                No active Annual Company Reporting Plan found. Create one in Companies Report first.
+              </p>
+            )}
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {/* Production Item */}
             <div>
@@ -328,26 +384,17 @@ export function LicenseProductionAssignModal({
             </div>
           </div>
 
-          {/* Calendar System Selection */}
-          <div>
-            <Label className="text-xs font-semibold">Calendar System</Label>
-            <div className="mt-1.5">
-              <CalendarSystemSelector
-                value={(calendarSystemOverride as CalendarSystem) || "EC"}
-                onChange={(cal) => {
-                  setCalendarSystemOverride(cal);
-                  if (effectiveFrom) {
-                    const annualEnd = calculateCalendarAnnualEndDate(effectiveFrom, cal);
-                    setEffectiveTo(licenseEnd && annualEnd > licenseEnd ? licenseEnd : annualEnd);
-                  }
-                }}
-                size="sm"
-              />
+          {/* Inherited Plan Schedule Info */}
+          {selectedPlan && (
+            <div className="p-2.5 rounded-lg border bg-muted/30 text-[11px] text-muted-foreground flex items-center justify-between gap-2">
+              <span>
+                <strong>Plan Period ({selectedPlan.calendar_system}):</strong> {selectedPlan.start_date} &rarr; {selectedPlan.end_date}
+              </span>
+              <Badge variant="outline" className="text-[10px] font-mono">
+                {selectedPlan.calendar_system}
+              </Badge>
             </div>
-            <p className="text-[11px] text-muted-foreground mt-1">
-              Ethiopian (EC — 12 months, Nehase &amp; Pagume merged) or Gregorian (GC).
-            </p>
-          </div>
+          )}
 
           {/* Configuration Explanation Badge */}
           <div className="p-2.5 rounded-lg border border-primary/20 bg-primary/5 text-[11px] text-muted-foreground flex items-center gap-2">

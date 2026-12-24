@@ -620,6 +620,7 @@ export function LicenseDetailView({ licenseId }: { licenseId: string }) {
                     <thead className="bg-slate-50 dark:bg-slate-800/80 uppercase font-semibold text-slate-600 dark:text-slate-400 border-b text-[11px]">
                       <tr>
                         <th className="py-3 px-4">Production Item</th>
+                        <th className="py-3 px-3">Annual Plan</th>
                         <th className="py-3 px-3">Reporting Frequency</th>
                         <th className="py-3 px-3">Target Allocation Depth</th>
                         <th className="py-3 px-3">Default Unit</th>
@@ -646,6 +647,17 @@ export function LicenseDetailView({ licenseId }: { licenseId: string }) {
                                   <span>&bull; {asgn.productionItem?.category}</span>
                                 )}
                               </div>
+                            </td>
+                            <td className="py-3.5 px-3">
+                              {asgn.plan?.title ? (
+                                <Badge variant="outline" className="text-[11px] font-medium bg-indigo-50 text-indigo-800 border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-300">
+                                  {asgn.plan.title}
+                                </Badge>
+                              ) : (
+                                <Badge variant="outline" className="text-[11px] font-medium bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-950/40 dark:text-amber-300">
+                                  Unlinked
+                                </Badge>
+                              )}
                             </td>
                             <td className="py-3.5 px-3">
                               <Badge
