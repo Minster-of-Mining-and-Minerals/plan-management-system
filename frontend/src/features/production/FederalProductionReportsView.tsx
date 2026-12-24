@@ -610,7 +610,7 @@ export function FederalProductionReportsView() {
                     onChange={(e) => setIncludeUsersInExport(e.target.checked)}
                     className="h-4 w-4 rounded border-input accent-emerald-600"
                   />
-                  <span>Include company user details in Excel export (Full Name, Email, Phone Number)</span>
+                  <span>Include reporter details in Excel export (Full Name, Email, Phone Number)</span>
                 </label>
                 <Button
                   type="button"

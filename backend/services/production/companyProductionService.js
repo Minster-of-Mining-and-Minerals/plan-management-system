@@ -4419,7 +4419,15 @@ async function getMonthlyReportOverview(query = {}) {
         as: "reports",
         where: { status: { [Op.ne]: "superseded" } },
         required: false,
-        include: [{ model: GoldMeasurementUnit, as: "reportedUnit" }],
+        include: [
+          { model: GoldMeasurementUnit, as: "reportedUnit" },
+          {
+            model: User,
+            as: "submittedByUser",
+            attributes: ["user_id", "full_name", "email", "phone_number"],
+            required: false,
+          },
+        ],
       },
     ],
   });
@@ -4500,6 +4508,14 @@ async function getMonthlyReportOverview(query = {}) {
         report_id: validReports[0]?.report_id || null,
         notes: validReports.map((r) => r.notes).filter(Boolean).join(" | ") || null,
         evidence_attachments: allAtts,
+        reporters: Array.from(
+          new Map(
+            validReports
+              .map((r) => r.submittedByUser)
+              .filter(Boolean)
+              .map((u) => [u.user_id, { full_name: u.full_name, email: u.email, phone_number: u.phone_number }])
+          ).values()
+        ),
       });
       continue;
     }
@@ -4573,6 +4589,14 @@ async function getMonthlyReportOverview(query = {}) {
         evidence_attachments: nonRejected.flatMap((r) =>
           Array.isArray(r.evidence_attachments) ? r.evidence_attachments : []
         ),
+        reporters: Array.from(
+          new Map(
+            (nonRejected.length > 0 ? nonRejected : primaryReport ? [primaryReport] : [])
+              .map((r) => r.submittedByUser)
+              .filter(Boolean)
+              .map((u) => [u.user_id, { full_name: u.full_name, email: u.email, phone_number: u.phone_number }])
+          ).values()
+        ),
       });
     }
   }
@@ -4595,27 +4619,6 @@ async function exportProductionReportsWorkbook(query = {}) {
   const XLSX = require("xlsx");
   const { rows } = await getMonthlyReportOverview(query);
   const includeUsers = String(query.include_users ?? "true").toLowerCase() !== "false";
-
-  const usersByCompany = new Map();
-  if (includeUsers && rows.length > 0) {
-    const companyIds = [...new Set(rows.map((r) => r.company_id).filter(Boolean))];
-    if (companyIds.length > 0) {
-      const companyUsers = await User.findAll({
-        where: {
-          company_id: { [Op.in]: companyIds },
-          is_active: true,
-        },
-        attributes: ["company_id", "full_name", "email", "phone_number"],
-        order: [["full_name", "ASC"]],
-      });
-      for (const u of companyUsers) {
-        if (!usersByCompany.has(u.company_id)) {
-          usersByCompany.set(u.company_id, []);
-        }
-        usersByCompany.get(u.company_id).push(u);
-      }
-    }
-  }
 
   const sheetData = rows.map((r) => {
     const baseRow = {
@@ -4641,10 +4644,10 @@ async function exportProductionReportsWorkbook(query = {}) {
     };
 
     if (includeUsers) {
-      const users = usersByCompany.get(r.company_id) || [];
-      baseRow["Full Name"] = users.map((u) => u.full_name || "—").join("; ");
-      baseRow["Email"] = users.map((u) => u.email || "—").join("; ");
-      baseRow["Phone Number"] = users.map((u) => u.phone_number || "—").join("; ");
+      const reporters = Array.isArray(r.reporters) ? r.reporters : [];
+      baseRow["Full Name"] = reporters.map((u) => u.full_name || "—").join("; ");
+      baseRow["Email"] = reporters.map((u) => u.email || "—").join("; ");
+      baseRow["Phone Number"] = reporters.map((u) => u.phone_number || "—").join("; ");
     }
 
     return baseRow;
