@@ -91,6 +91,33 @@ const getPermissions = async (req, res) => {
       });
     }
 
+    // Strict GCL producer separation: return only GCL portal permissions when scope=gcl_producer or caller is gcl_producer
+    if (scope === "gcl_producer" || req.user?.is_gcl_producer) {
+      const where = {
+        [Op.and]: [
+          { resource: { [Op.like]: "gcl\\_%" } },
+          { resource: { [Op.notIn]: ["gcl_producers", "gcl_operations"] } },
+        ],
+      };
+      if (is_active !== undefined) {
+        where.is_active = is_active === "true";
+      }
+      if (tier) {
+        where.permission_tier = normalizePermissionTier(tier);
+      }
+
+      const permissions = await Permission.findAll({
+        where,
+        order: [["resource", "ASC"], ["action", "ASC"]],
+      });
+
+      return res.status(200).json({
+        success: true,
+        message: "GCL Producer permissions fetched successfully.",
+        data: permissions,
+      });
+    }
+
     // Strict purchasing center separation: return only purchasing center operational permissions when scope=purchasing_center or caller is purchasing_center
     if (scope === "purchasing_center" || req.user?.is_purchasing_center) {
       const where = {

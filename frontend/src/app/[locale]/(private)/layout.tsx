@@ -52,6 +52,10 @@ export default function PrivateLayout({
         router.replace(`/purchasing-centers/${session.user.purchasing_center_id}` as any);
         return;
       }
+      if (session?.user?.gcl_producer_id) {
+        router.replace(`/gcl-producers/${session.user.gcl_producer_id}` as any);
+        return;
+      }
       if (isFirstLogin && !isChangePasswordPage) {
         router.push(AUTH_ROUTES.changePassword);
       }
@@ -61,6 +65,7 @@ export default function PrivateLayout({
     session?.user?.region_id,
     session?.user?.company_id,
     session?.user?.purchasing_center_id,
+    session?.user?.gcl_producer_id,
     isFirstLogin,
     isChangePasswordPage,
     router,
@@ -77,7 +82,8 @@ export default function PrivateLayout({
   if (
     session?.user?.region_id ||
     session?.user?.company_id ||
-    session?.user?.purchasing_center_id
+    session?.user?.purchasing_center_id ||
+    session?.user?.gcl_producer_id
   ) {
     return <Loading01 />;
   }

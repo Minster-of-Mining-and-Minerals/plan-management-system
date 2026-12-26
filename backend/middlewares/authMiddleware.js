@@ -52,6 +52,14 @@ const authenticateToken = async (req, res, next) => {
           model: db.PurchasingCenter,
           as: "purchasingCenter",
         },
+        {
+          model: db.GclProducer,
+          as: "gclProducer",
+        },
+        {
+          model: db.GclStructure,
+          as: "gclStructure",
+        },
       ],
     });
 
@@ -78,6 +86,16 @@ const authenticateToken = async (req, res, next) => {
         return res.status(403).json({
           success: false,
           message: "Assigned company is inactive or deleted. Access denied.",
+        });
+      }
+    }
+
+    // Strict account isolation: reject access if GCL producer user's assigned producer is inactive or missing
+    if (user.gcl_producer_id) {
+      if (!user.gclProducer || !user.gclProducer.is_active) {
+        return res.status(403).json({
+          success: false,
+          message: "Assigned GCL producer is inactive or deleted. Access denied.",
         });
       }
     }
@@ -117,11 +135,14 @@ const authenticateToken = async (req, res, next) => {
     const isRegional = !!user.region_id;
     const isCompany = !!user.company_id;
     const isPurchasingCenter = !!user.purchasing_center_id;
-    const isFederal = !isRegional && !isCompany && !isPurchasingCenter;
+    const isGclProducer = !!user.gcl_producer_id;
+    const isFederal = !isRegional && !isCompany && !isPurchasingCenter && !isGclProducer;
     const domain = isRegional
       ? "regional"
       : isPurchasingCenter
       ? "purchasing_center"
+      : isGclProducer
+      ? "gcl_producer"
       : isCompany
       ? "company"
       : "federal";
@@ -154,6 +175,7 @@ const authenticateToken = async (req, res, next) => {
       is_regional: isRegional,
       is_company: isCompany,
       is_purchasing_center: isPurchasingCenter,
+      is_gcl_producer: isGclProducer,
       is_federal: isFederal,
       government_structure_id: user.government_structure_id,
       internal_structure_id: user.internal_structure_id,
@@ -165,6 +187,8 @@ const authenticateToken = async (req, res, next) => {
       company_id: user.company_id,
       company_structure_id: user.company_structure_id,
       purchasing_center_id: user.purchasing_center_id,
+      gcl_producer_id: user.gcl_producer_id,
+      gcl_structure_id: user.gcl_structure_id,
       roles,
       permissions,
     };

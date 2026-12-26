@@ -178,6 +178,12 @@ export const baseApi = createApi({
     "NationalCategories",
     "InspectionAnalytics",
     "ShortTermPlan",
+    "GclProducers",
+    "GclStructures",
+    "GclBranding",
+    "GclSites",
+    "GclDailyReports",
+    "GclDashboard",
   ],
   endpoints: () => ({}),
 });

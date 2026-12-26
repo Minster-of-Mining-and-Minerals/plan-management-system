@@ -237,6 +237,53 @@ export const PRIVATE_CATEGORIZED_NAVIGATION: NavCategory[] = [
         ],
       },
       {
+        title: "GCL Operations",
+        url: "/admin/gcl-operations",
+        icon: Factory,
+        anyPermissions: [
+          "GCL_OPERATIONS:READ",
+          "GCL_OPERATIONS:MANAGE",
+          "GCL_PRODUCERS:READ",
+          "GCL_PRODUCERS:MANAGE",
+          "GCL_DAILY_REPORTS:READ",
+          "GCL_DAILY_REPORTS:MANAGE",
+          "GCL_SITES:READ",
+          "GCL_SITES:MANAGE",
+        ],
+        children: [
+          {
+            title: "Operations Dashboard",
+            url: "/admin/gcl-operations",
+            icon: LayoutDashboard,
+            anyPermissions: ["GCL_OPERATIONS:READ", "GCL_OPERATIONS:MANAGE"],
+          },
+          {
+            title: "GCL Producers",
+            url: "/admin/gcl-operations/producers",
+            icon: Building2,
+            anyPermissions: ["GCL_PRODUCERS:READ", "GCL_PRODUCERS:MANAGE", "GCL_OPERATIONS:MANAGE"],
+          },
+          {
+            title: "Sites & Facilities",
+            url: "/admin/gcl-operations/sites",
+            icon: MapPin,
+            anyPermissions: ["GCL_SITES:READ", "GCL_SITES:MANAGE", "GCL_OPERATIONS:MANAGE"],
+          },
+          {
+            title: "Daily Reports",
+            url: "/admin/gcl-operations/reports",
+            icon: ClipboardCheck,
+            anyPermissions: ["GCL_DAILY_REPORTS:READ", "GCL_DAILY_REPORTS:MANAGE", "GCL_OPERATIONS:READ"],
+          },
+          {
+            title: "Unit Configuration",
+            url: "/admin/gold-operations/units",
+            icon: Scale,
+            anyPermissions: ["GOLD_UNITS:READ", "GOLD_UNITS:MANAGE", "UNIT_CATEGORIES:READ", "UNIT_CATEGORIES:MANAGE"],
+          },
+        ],
+      },
+      {
         title: "Unit Configuration",
         url: "/admin/gold-operations/units",
         icon: Scale,

@@ -14,7 +14,8 @@ export type AuditPortalType =
   | "regional"
   | "zone"
   | "woreda"
-  | "purchasing_center";
+  | "purchasing_center"
+  | "gcl_producer";
 
 export type SystemAuditLogModule =
   | "branding_settings"
@@ -38,7 +39,11 @@ export type SystemAuditLogModule =
   | "regional_structures"
   | "gold_purchases"
   | "gold_reports"
-  | "asm_sellers";
+  | "asm_sellers"
+  | "gcl_producers"
+  | "gcl_operations"
+  | "gcl_structures"
+  | "gcl_daily_reports";
 
 export const SYSTEM_AUDIT_MODULE_OPTIONS: {
   value: SystemAuditLogModule;
@@ -60,6 +65,10 @@ export const SYSTEM_AUDIT_MODULE_OPTIONS: {
   { value: "company_licenses", label: "Company Licenses", portals: ["company"] },
   { value: "company_productions", label: "Company Productions", portals: ["company"] },
   { value: "company_structures", label: "Company Departments", portals: ["company"] },
+  { value: "gcl_producers", label: "GCL Producers", portals: ["federal", "gcl_producer"] },
+  { value: "gcl_operations", label: "GCL Operations", portals: ["federal", "gcl_producer"] },
+  { value: "gcl_structures", label: "GCL Departments", portals: ["gcl_producer"] },
+  { value: "gcl_daily_reports", label: "GCL Daily Reports", portals: ["federal", "gcl_producer"] },
   { value: "regional_plans", label: "Regional Plans", portals: ["regional"] },
   { value: "regional_issues", label: "Issues", portals: ["regional", "zone", "woreda"] },
   { value: "regional_reporting", label: "Regional Reporting", portals: ["regional", "zone", "woreda"] },

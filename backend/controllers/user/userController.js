@@ -11,6 +11,8 @@ const {
   Company,
   CompanyStructure,
   PurchasingCenter,
+  GclProducer,
+  GclStructure,
 } = require("../../models");
 const { v4: uuidv4, validate: isUuid } = require("uuid");
 const { Op } = require("sequelize");
@@ -29,12 +31,14 @@ const {
   isRegionalActor,
   isCompanyActor,
   isPurchasingCenterActor,
+  isGclProducerActor,
   resolveManageableStructureId,
   resolveUserGovernmentStructureFilter,
   assertRoleAssignable,
   assertRegionalRoleAssignable,
   assertCompanyRoleAssignable,
   assertPurchasingCenterRoleAssignable,
+  assertGclProducerRoleAssignable,
   assertUserInStructure,
   assertUserManageable,
   assertRegionAccessible,
@@ -76,6 +80,8 @@ async function validateRoleAssignments(role_ids, structureId, req, transaction, 
       assertCompanyRoleAssignable(role, req);
     } else if (domain === "purchasing_center") {
       assertPurchasingCenterRoleAssignable(role, req);
+    } else if (domain === "gcl_producer") {
+      assertGclProducerRoleAssignable(role, req);
     } else {
       assertRoleAssignable(role, structureId, req);
     }
@@ -117,6 +123,14 @@ const userDetailIncludes = [
     as: "purchasingCenter",
   },
   {
+    model: GclProducer,
+    as: "gclProducer",
+  },
+  {
+    model: GclStructure,
+    as: "gclStructure",
+  },
+  {
     model: PermissionGroup,
     as: "permissionGroups",
     through: { attributes: [] },
@@ -138,6 +152,8 @@ const createUser = async (req, res) => {
       company_id,
       company_structure_id,
       purchasing_center_id,
+      gcl_producer_id,
+      gcl_structure_id,
     } = req.body;
     const email = normalizeEmail(req.body.email);
 
@@ -145,19 +161,28 @@ const createUser = async (req, res) => {
     const hasRegional = Boolean(region_id || regional_structure_id);
     const hasCompany = Boolean(company_id || company_structure_id);
     const hasPurchasingCenter = Boolean(purchasing_center_id);
+    const hasGclProducer = Boolean(gcl_producer_id || gcl_structure_id);
 
     // Enforce mutual exclusivity of domain assignments (at most 1 domain)
-    const domainCount = [hasFederal, hasRegional, hasCompany, hasPurchasingCenter].filter(Boolean).length;
+    const domainCount = [hasFederal, hasRegional, hasCompany, hasPurchasingCenter, hasGclProducer].filter(Boolean).length;
     if (domainCount > 1) {
       await t.rollback();
       return res.status(400).json({
         success: false,
-        message: "An account cannot be assigned to multiple domains (federal, regional, company, purchasing center) simultaneously.",
+        message: "An account cannot be assigned to multiple domains simultaneously.",
+      });
+    }
+
+    if (req.user?.is_gcl_producer && (hasRegional || hasFederal || hasCompany || hasPurchasingCenter)) {
+      await t.rollback();
+      return res.status(403).json({
+        success: false,
+        message: "GCL producer users cannot create accounts outside their GCL producer domain.",
       });
     }
 
     // Purchasing center user cannot create accounts outside their purchasing center
-    if (req.user?.is_purchasing_center && (hasRegional || hasFederal || hasCompany)) {
+    if (req.user?.is_purchasing_center && (hasRegional || hasFederal || hasCompany || hasGclProducer)) {
       await t.rollback();
       return res.status(403).json({
         success: false,
@@ -601,6 +626,176 @@ const createUser = async (req, res) => {
           ? "Regional user created successfully."
           : "Regional user created successfully (email notification could not be delivered).",
         data: createdWithIncludes || user,
+      });
+    }
+
+    // GCL Producer account creation path
+    if (hasGclProducer || req.user?.is_gcl_producer) {
+      let targetGclProducerId = gcl_producer_id;
+      if (req.user?.is_gcl_producer) {
+        if (gcl_producer_id && gcl_producer_id !== req.user.gcl_producer_id) {
+          await t.rollback();
+          return res.status(403).json({
+            success: false,
+            message: "GCL producer users cannot create accounts for other GCL producers.",
+          });
+        }
+        targetGclProducerId = req.user.gcl_producer_id;
+        const actorPerms = (req.user.permissions || []).map((p) => String(p).toLowerCase());
+        const hasGclCreatePerm =
+          actorPerms.includes("gcl_users:create") ||
+          actorPerms.includes("gcl_users:manage") ||
+          isSuperAdminActor(req);
+        if (!hasGclCreatePerm) {
+          await t.rollback();
+          return res.status(403).json({
+            success: false,
+            message: "Access denied: missing GCL user creation permission.",
+          });
+        }
+      } else {
+        const actorPerms = (req.user?.permissions || []).map((p) => String(p).toLowerCase());
+        const hasFederalGclCreate =
+          actorPerms.includes("gcl_users:create") ||
+          actorPerms.includes("gcl_users:manage") ||
+          actorPerms.includes("gcl_producers:manage") ||
+          actorPerms.includes("gcl_producers:create") ||
+          actorPerms.includes("users:create") ||
+          actorPerms.includes("users:manage") ||
+          isSuperAdminActor(req);
+        if (!hasFederalGclCreate) {
+          await t.rollback();
+          return res.status(403).json({
+            success: false,
+            message: "Access denied: federal account lacks GCL producer user creation permission.",
+          });
+        }
+      }
+
+      if (!targetGclProducerId) {
+        await t.rollback();
+        return res.status(400).json({
+          success: false,
+          message: "gcl_producer_id is required for GCL producer accounts.",
+        });
+      }
+
+      const targetGclProducer = await GclProducer.findByPk(targetGclProducerId, { transaction: t });
+      if (!targetGclProducer) {
+        await t.rollback();
+        return res.status(400).json({
+          success: false,
+          message: "Target GCL producer not found.",
+        });
+      }
+      if (!targetGclProducer.is_active) {
+        await t.rollback();
+        return res.status(400).json({
+          success: false,
+          message: "Cannot create accounts in a deactivated GCL producer.",
+        });
+      }
+
+      if (gcl_structure_id) {
+        const gclDept = await GclStructure.findByPk(gcl_structure_id, { transaction: t });
+        if (!gclDept || gclDept.gcl_producer_id !== targetGclProducerId) {
+          await t.rollback();
+          return res.status(400).json({
+            success: false,
+            message: "Target GCL department does not belong to the selected GCL producer.",
+          });
+        }
+      }
+
+      const existingUser = await User.findOne({
+        where: { email: { [Op.iLike]: email } },
+        transaction: t,
+      });
+      if (existingUser) {
+        await t.rollback();
+        return res.status(400).json({ success: false, message: "User already exists." });
+      }
+
+      const password = "12345678";
+      const hashedPassword = await bcrypt.hash(password, 10);
+
+      const user = await User.create(
+        {
+          user_id: uuidv4(),
+          full_name,
+          email,
+          password: hashedPassword,
+          phone_number,
+          is_first_logged_in: true,
+          is_active: true,
+          government_structure_id: null,
+          internal_structure_id: null,
+          region_id: null,
+          regional_structure_id: null,
+          company_id: null,
+          company_structure_id: null,
+          purchasing_center_id: null,
+          gcl_producer_id: targetGclProducerId,
+          gcl_structure_id: gcl_structure_id || null,
+          created_at: new Date(),
+          updated_at: new Date(),
+        },
+        { transaction: t }
+      );
+
+      if (role_ids && Array.isArray(role_ids) && role_ids.length > 0) {
+        try {
+          await validateRoleAssignments(role_ids, null, req, t, "gcl_producer");
+        } catch (error) {
+          await t.rollback();
+          return sendScopeError(res, error);
+        }
+
+        const roleAssignments = role_ids.map((rid) => ({
+          user_role_id: uuidv4(),
+          user_id: user.user_id,
+          role_id: rid,
+          assigned_by: req.user?.user_id || null,
+          assigned_at: new Date(),
+          is_active: true,
+        }));
+        await UserRoles.bulkCreate(roleAssignments, { transaction: t });
+      }
+
+      await recordSystemAuditLog(
+        {
+          module: AUDIT_MODULES.USERS,
+          action: "create",
+          entityId: user.user_id,
+          entityLabel: user.full_name,
+          newValues: {
+            user_id: user.user_id,
+            full_name: user.full_name,
+            email: user.email,
+            phone_number: user.phone_number,
+            gcl_producer_id: user.gcl_producer_id,
+            gcl_structure_id: user.gcl_structure_id,
+            is_active: user.is_active,
+          },
+          changedBy: req.user.user_id,
+          ipAddress: getClientIp(req),
+        },
+        t
+      );
+
+      await t.commit();
+      return res.status(201).json({
+        success: true,
+        message: "GCL producer user created successfully",
+        data: {
+          user_id: user.user_id,
+          full_name: user.full_name,
+          email: user.email,
+          phone_number: user.phone_number,
+          gcl_producer_id: user.gcl_producer_id,
+          gcl_structure_id: user.gcl_structure_id,
+          is_active: user.is_active,
+        },
       });
     }
 
@@ -1305,6 +1500,8 @@ const getUsers = async (req, res) => {
       company_id,
       company_structure_id,
       purchasing_center_id,
+      gcl_producer_id,
+      gcl_structure_id,
       domain,
     } = req.query;
 
@@ -1312,8 +1509,33 @@ const getUsers = async (req, res) => {
 
     if (is_active !== undefined) whereClause.is_active = is_active === "true";
 
-    // Domain, region, company, and purchasing center filtering
-    if (req.user?.is_purchasing_center) {
+    // Domain, region, company, gcl_producer, and purchasing center filtering
+    if (req.user?.is_gcl_producer) {
+      if (gcl_producer_id && gcl_producer_id !== req.user.gcl_producer_id) {
+        return res.status(403).json({
+          success: false,
+          message: "Access denied: cannot access users of another GCL producer.",
+        });
+      }
+
+      const actorPerms = (req.user.permissions || []).map((p) => String(p).toLowerCase());
+      const hasGclUserRead =
+        actorPerms.includes("gcl_users:read") ||
+        actorPerms.includes("gcl_users:manage") ||
+        isSuperAdminActor(req);
+
+      if (!hasGclUserRead) {
+        return res.status(403).json({
+          success: false,
+          message: "Access denied: missing GCL user read permission.",
+        });
+      }
+
+      whereClause.gcl_producer_id = req.user.gcl_producer_id;
+      if (gcl_structure_id || internal_structure_id) {
+        whereClause.gcl_structure_id = gcl_structure_id || internal_structure_id;
+      }
+    } else if (req.user?.is_purchasing_center) {
       if (purchasing_center_id && purchasing_center_id !== req.user.purchasing_center_id) {
         return res.status(403).json({
           success: false,
@@ -1398,10 +1620,39 @@ const getUsers = async (req, res) => {
     } else {
       // Federal caller
       const isTargetingPC = Boolean(purchasing_center_id || domain === "purchasing_center");
+      const isTargetingGcl = Boolean(gcl_producer_id || domain === "gcl_producer");
       const isTargetingCompany = Boolean(company_id || domain === "company");
       const isTargetingRegional = Boolean(region_id || domain === "regional");
 
-      if (isTargetingPC) {
+      if (isTargetingGcl) {
+        const actorPerms = (req.user?.permissions || []).map((p) => String(p).toLowerCase());
+        const hasFederalGclUserRead =
+          actorPerms.includes("gcl_users:read") ||
+          actorPerms.includes("gcl_users:manage") ||
+          actorPerms.includes("gcl_producers:read") ||
+          actorPerms.includes("gcl_producers:manage") ||
+          isSuperAdminActor(req);
+
+        if (!hasFederalGclUserRead) {
+          return res.status(403).json({
+            success: false,
+            message: "Access denied: federal account lacks GCL producer user management permission.",
+          });
+        }
+
+        if (gcl_producer_id) {
+          whereClause.gcl_producer_id = gcl_producer_id;
+        } else {
+          whereClause.gcl_producer_id = { [Op.ne]: null };
+        }
+        whereClause.company_id = null;
+        whereClause.region_id = null;
+        whereClause.government_structure_id = null;
+        whereClause.purchasing_center_id = null;
+        if (gcl_structure_id || internal_structure_id) {
+          whereClause.gcl_structure_id = gcl_structure_id || internal_structure_id;
+        }
+      } else if (isTargetingPC) {
         const actorPerms = (req.user?.permissions || []).map((p) => String(p).toLowerCase());
         const hasFederalPCUserRead =
           actorPerms.includes("purchasing_center_users:read") ||

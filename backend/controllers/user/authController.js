@@ -1,5 +1,5 @@
 const db = require("../../models");
-const { User, Role, RolePermission, Permission, PermissionGroup, GovernmentStructure, InternalStructure, Region, RegionalStructure, Company, CompanyStructure, PurchasingCenter } = db;
+const { User, Role, RolePermission, Permission, PermissionGroup, GovernmentStructure, InternalStructure, Region, RegionalStructure, Company, CompanyStructure, PurchasingCenter, GclProducer, GclStructure } = db;
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const { normalizeEmail } = require("../../utils/emailUtils");
@@ -28,6 +28,8 @@ const login = async (req, res) => {
         { model: Company, as: "company" },
         { model: CompanyStructure, as: "companyStructure" },
         { model: PurchasingCenter, as: "purchasingCenter" },
+        { model: GclProducer, as: "gclProducer" },
+        { model: GclStructure, as: "gclStructure" },
       ],
     });
 
@@ -65,6 +67,16 @@ const login = async (req, res) => {
         return res.status(403).json({
           success: false,
           message: "Assigned company is inactive or deleted. Access denied.",
+        });
+      }
+    }
+
+    // GCL Producer account domain check
+    if (user.gcl_producer_id) {
+      if (!user.gclProducer || !user.gclProducer.is_active) {
+        return res.status(403).json({
+          success: false,
+          message: "Assigned GCL producer is inactive or deleted. Access denied.",
         });
       }
     }
@@ -157,6 +169,8 @@ const login = async (req, res) => {
           is_first_logged_in: user.is_first_logged_in,
           domain: user.purchasing_center_id
             ? "purchasing_center"
+            : user.gcl_producer_id
+            ? "gcl_producer"
             : user.company_id
             ? "company"
             : user.region_id
@@ -172,6 +186,10 @@ const login = async (req, res) => {
           company_structure: user.companyStructure || null,
           purchasing_center_id: user.purchasing_center_id || null,
           purchasing_center: user.purchasingCenter || null,
+          gcl_producer_id: user.gcl_producer_id || null,
+          gcl_structure_id: user.gcl_structure_id || null,
+          gcl_producer: user.gclProducer || null,
+          gcl_structure: user.gclStructure || null,
           government_structure: user.governmentStructure ? user.governmentStructure : [],
           internal_structure: user.internalStructure ? user.internalStructure : [],
         },
@@ -238,6 +256,8 @@ const getMe = async (req, res) => {
         "company_id",
         "company_structure_id",
         "purchasing_center_id",
+        "gcl_producer_id",
+        "gcl_structure_id",
       ],
       include: [
         { model: GovernmentStructure, as: "governmentStructure" },
@@ -247,6 +267,8 @@ const getMe = async (req, res) => {
         { model: Company, as: "company" },
         { model: CompanyStructure, as: "companyStructure" },
         { model: PurchasingCenter, as: "purchasingCenter" },
+        { model: GclProducer, as: "gclProducer" },
+        { model: GclStructure, as: "gclStructure" },
       ],
     });
 
@@ -268,6 +290,8 @@ const getMe = async (req, res) => {
           is_first_logged_in: user.is_first_logged_in,
           domain: user.purchasing_center_id
             ? "purchasing_center"
+            : user.gcl_producer_id
+            ? "gcl_producer"
             : user.company_id
             ? "company"
             : user.region_id
@@ -283,6 +307,10 @@ const getMe = async (req, res) => {
           company_structure: user.companyStructure || null,
           purchasing_center_id: user.purchasing_center_id || null,
           purchasing_center: user.purchasingCenter || null,
+          gcl_producer_id: user.gcl_producer_id || null,
+          gcl_structure_id: user.gcl_structure_id || null,
+          gcl_producer: user.gclProducer || null,
+          gcl_structure: user.gclStructure || null,
           government_structure: user.governmentStructure ? user.governmentStructure : [],
           internal_structure: user.internalStructure ? user.internalStructure : [],
         },

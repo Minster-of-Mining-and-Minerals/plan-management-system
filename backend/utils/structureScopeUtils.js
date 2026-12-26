@@ -207,6 +207,38 @@ function assertRoleAccessible(role, req, structureId) {
     return;
   }
 
+  if (role.scope === ROLE_SCOPE.GCL_PRODUCER) {
+    if (isSuperAdminActor(req)) {
+      return;
+    }
+    if (isGclProducerActor(req)) {
+      if (role.gcl_producer_id && req.user.gcl_producer_id && role.gcl_producer_id !== req.user.gcl_producer_id) {
+        const error = new Error("Access denied: role belongs to another GCL producer.");
+        error.status = 403;
+        throw error;
+      }
+      return;
+    }
+    const perms = (req.user?.permissions || []).map((p) => String(p).toLowerCase());
+    const hasGclManage =
+      perms.includes("gcl_roles:read") ||
+      perms.includes("gcl_roles:manage") ||
+      perms.includes("gcl_users:read") ||
+      perms.includes("gcl_users:manage") ||
+      perms.includes("gcl_producers:read") ||
+      perms.includes("gcl_producers:manage") ||
+      perms.includes("roles:read") ||
+      perms.includes("roles:manage") ||
+      perms.includes("users:read") ||
+      perms.includes("users:manage");
+    if (!hasGclManage) {
+      const error = new Error("Access denied: GCL producer roles are restricted to GCL producer administrators.");
+      error.status = 403;
+      throw error;
+    }
+    return;
+  }
+
   if (!structureId) {
     const error = new Error("Structure context is required.");
     error.status = 400;
@@ -530,6 +562,40 @@ function assertRoleModifiable(role, req) {
     throw error;
   }
 
+  if (role.scope === ROLE_SCOPE.GCL_PRODUCER) {
+    if (isSuperAdminActor(req)) {
+      return;
+    }
+    if (isGclProducerActor(req)) {
+      if (!role.gcl_producer_id) {
+        const error = new Error("System GCL producer template roles cannot be modified.");
+        error.status = 403;
+        throw error;
+      }
+      if (role.gcl_producer_id !== req.user.gcl_producer_id) {
+        const error = new Error("Access denied: role belongs to another GCL producer.");
+        error.status = 403;
+        throw error;
+      }
+      return;
+    }
+    const perms = (req.user?.permissions || []).map((p) => String(p).toLowerCase());
+    if (
+      perms.includes("gcl_roles:update") ||
+      perms.includes("gcl_roles:manage") ||
+      perms.includes("gcl_users:manage") ||
+      perms.includes("gcl_users:update") ||
+      perms.includes("roles:update") ||
+      perms.includes("roles:manage") ||
+      perms.includes("gcl_producers:manage")
+    ) {
+      return;
+    }
+    const error = new Error("Access denied: missing permission to modify GCL producer roles.");
+    error.status = 403;
+    throw error;
+  }
+
   const error = new Error("Unsupported role scope.");
   error.status = 400;
   throw error;
@@ -546,9 +612,10 @@ function assertRoleDeletable(role, req) {
     role.scope !== ROLE_SCOPE.STRUCTURE &&
     role.scope !== ROLE_SCOPE.REGIONAL &&
     role.scope !== ROLE_SCOPE.COMPANY &&
-    role.scope !== ROLE_SCOPE.PURCHASING_CENTER
+    role.scope !== ROLE_SCOPE.PURCHASING_CENTER &&
+    role.scope !== ROLE_SCOPE.GCL_PRODUCER
   ) {
-    const error = new Error("Only structure-scoped, regional-scoped, company-scoped, or purchasing-center-scoped roles can be deleted.");
+    const error = new Error("Only structure-scoped, regional-scoped, company-scoped, purchasing-center-scoped, or GCL-producer-scoped roles can be deleted.");
     error.status = 403;
     throw error;
   }
@@ -587,6 +654,19 @@ function assertRoleDeletable(role, req) {
     }
     if (role.purchasing_center_id && isPurchasingCenterActor(req) && role.purchasing_center_id !== req.user?.purchasing_center_id) {
       const error = new Error("Access denied: role belongs to another purchasing center.");
+      error.status = 403;
+      throw error;
+    }
+  }
+
+  if (role.scope === ROLE_SCOPE.GCL_PRODUCER) {
+    if (!role.gcl_producer_id && !isSuperAdminActor(req)) {
+      const error = new Error("System GCL producer template roles cannot be deleted.");
+      error.status = 403;
+      throw error;
+    }
+    if (role.gcl_producer_id && isGclProducerActor(req) && role.gcl_producer_id !== req.user?.gcl_producer_id) {
+      const error = new Error("Access denied: role belongs to another GCL producer.");
       error.status = 403;
       throw error;
     }
@@ -920,6 +1000,10 @@ function isPurchasingCenterActor(req) {
   return Boolean(req.user?.purchasing_center_id);
 }
 
+function isGclProducerActor(req) {
+  return Boolean(req.user?.gcl_producer_id);
+}
+
 function isFederalActor(req) {
   return Boolean(req.user?.government_structure_id);
 }
@@ -933,6 +1017,9 @@ function getUserDomain(user) {
   }
   if (user?.purchasing_center_id) {
     return "purchasing_center";
+  }
+  if (user?.gcl_producer_id) {
+    return "gcl_producer";
   }
   if (user?.region_id) {
     return "regional";
@@ -1348,11 +1435,89 @@ function assertPurchasingCenterUserManageable(targetUser, req, action = "read") 
   }
 }
 
+function assertGclProducerAccessible(req, gclProducerId, requiredAction = "read") {
+  if (!gclProducerId) {
+    const error = new Error("GCL Producer context is required.");
+    error.status = 400;
+    throw error;
+  }
+  if (isSuperAdminActor(req)) return;
+  if (isGclProducerActor(req)) {
+    if (req.user.gcl_producer_id !== gclProducerId) {
+      const error = new Error("Access denied: you cannot access another GCL producer.");
+      error.status = 403;
+      throw error;
+    }
+    return;
+  }
+  const perms = (req.user?.permissions || []).map((p) => String(p).toLowerCase());
+  const act = String(requiredAction || "read").toLowerCase();
+  const hasPerm =
+    perms.includes(`gcl_producers:${act}`) ||
+    perms.includes("gcl_producers:manage") ||
+    perms.includes("gcl_operations:manage");
+  if (!hasPerm) {
+    const error = new Error("Access denied: missing GCL producer permission.");
+    error.status = 403;
+    throw error;
+  }
+}
+
+function assertGclProducerUserManageable(targetUser, req, action = "read") {
+  if (isSuperAdminActor(req)) return;
+  if (isGclProducerActor(req)) {
+    if (targetUser.gcl_producer_id !== req.user.gcl_producer_id) {
+      const error = new Error("Access denied: user belongs to another GCL producer.");
+      error.status = 403;
+      throw error;
+    }
+    return;
+  }
+  const perms = (req.user?.permissions || []).map((p) => String(p).toLowerCase());
+  const act = String(action || "read").toLowerCase();
+  const hasPerm =
+    perms.includes(`gcl_users:${act}`) ||
+    perms.includes("gcl_users:manage") ||
+    perms.includes("gcl_producers:manage") ||
+    perms.includes("users:manage");
+  if (!hasPerm) {
+    const error = new Error("Access denied: missing GCL user management permission.");
+    error.status = 403;
+    throw error;
+  }
+}
+
+function assertGclProducerRoleAssignable(role, req) {
+  if (!role) {
+    const error = new Error("Role not found.");
+    error.status = 404;
+    throw error;
+  }
+  if (role.scope !== ROLE_SCOPE.GCL_PRODUCER && !STRUCTURE_ASSIGNABLE_GLOBAL_ROLE_IDS.has(role.role_id)) {
+    const error = new Error("Access denied: only GCL-producer-scoped roles can be assigned to GCL producer accounts.");
+    error.status = 403;
+    throw error;
+  }
+  if (isSuperAdminActor(req)) return;
+  if (isGclProducerActor(req)) {
+    if (role.gcl_producer_id && role.gcl_producer_id !== req.user.gcl_producer_id) {
+      const error = new Error("Access denied: role belongs to another GCL producer.");
+      error.status = 403;
+      throw error;
+    }
+  }
+}
+
 function assertUserManageable(targetUser, req, structureIndex, action = "update") {
   if (!targetUser) {
     const error = new Error("User not found.");
     error.status = 404;
     throw error;
+  }
+
+  if (targetUser.gcl_producer_id) {
+    assertGclProducerUserManageable(targetUser, req, action);
+    return;
   }
 
   if (targetUser.purchasing_center_id) {
@@ -1392,6 +1557,7 @@ module.exports = {
   isRegionalActor,
   isCompanyActor,
   isPurchasingCenterActor,
+  isGclProducerActor,
   isFederalActor,
   getUserDomain,
   assertRegionAccessible,
@@ -1400,11 +1566,14 @@ module.exports = {
   assertCompanyUserManageable,
   assertPurchasingCenterAccessible,
   assertPurchasingCenterUserManageable,
+  assertGclProducerAccessible,
+  assertGclProducerUserManageable,
   assertFederalAccessible,
   assertUserManageable,
   assertRegionalRoleAssignable,
   assertCompanyRoleAssignable,
   assertPurchasingCenterRoleAssignable,
+  assertGclProducerRoleAssignable,
   getActorStructureId,
   resolveManageableStructureId,
   buildRoleVisibilityWhere,

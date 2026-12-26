@@ -43,6 +43,7 @@ const companyPlanRoutes = require("./routers/plan/companyPlanRoutes");
 const purchasingCenterRoutes = require("./routers/structure/purchasingCenterRoutes");
 const purchasingCenterBrandingRoutes = require("./routers/config/purchasingCenterBrandingRoutes");
 const purchasingCenterOperationalRoutes = require("./routers/structure/purchasingCenterOperationalRoutes");
+const gclRoutes = require("./routers/gcl/gclRoutes");
 
 // Gold Purchasing & Operations Routes
 const goldMeasurementUnitRoutes = require("./routers/gold/goldMeasurementUnitRoutes");
@@ -235,6 +236,7 @@ app.use("/api/production/company", companyProductionRoutes);
 app.use("/api/purchasing-centers", purchasingCenterRoutes);
 app.use("/api/purchasing-center-branding", purchasingCenterBrandingRoutes);
 app.use("/api/purchasing-center", purchasingCenterOperationalRoutes);
+app.use("/api/gcl", gclRoutes);
 
 // Gold Purchasing Operations & Oversight Routes
 app.use("/api/gold/units", goldMeasurementUnitRoutes);

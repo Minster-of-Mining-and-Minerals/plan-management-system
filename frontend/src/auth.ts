@@ -34,6 +34,10 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           company_structure: user.company_structure,
           purchasing_center_id: user.purchasing_center_id,
           purchasing_center: user.purchasing_center,
+          gcl_producer_id: user.gcl_producer_id,
+          gcl_structure_id: user.gcl_structure_id,
+          gcl_producer: user.gcl_producer,
+          gcl_structure: user.gcl_structure,
           government_structure: user.government_structure,
           internal_structure: user.internal_structure,
         };
@@ -63,6 +67,10 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           company_structure: token.company_structure,
           purchasing_center_id: token.purchasing_center_id,
           purchasing_center: token.purchasing_center,
+          gcl_producer_id: token.gcl_producer_id,
+          gcl_structure_id: token.gcl_structure_id,
+          gcl_producer: token.gcl_producer,
+          gcl_structure: token.gcl_structure,
           government_structure: token.government_structure,
           internal_structure: token.internal_structure,
         },
@@ -88,6 +96,10 @@ declare module "next-auth" {
     company_structure?: any;
     purchasing_center_id?: string | null;
     purchasing_center?: any;
+    gcl_producer_id?: string | null;
+    gcl_structure_id?: string | null;
+    gcl_producer?: any;
+    gcl_structure?: any;
     government_structure?: any;
     internal_structure?: any;
   }
@@ -111,6 +123,10 @@ declare module "next-auth" {
       company_structure?: any;
       purchasing_center_id?: string | null;
       purchasing_center?: any;
+      gcl_producer_id?: string | null;
+      gcl_structure_id?: string | null;
+      gcl_producer?: any;
+      gcl_structure?: any;
       government_structure?: any;
       internal_structure?: any;
     };
@@ -133,6 +149,10 @@ declare module "next-auth/jwt" {
     company_structure?: any;
     purchasing_center_id?: string | null;
     purchasing_center?: any;
+    gcl_producer_id?: string | null;
+    gcl_structure_id?: string | null;
+    gcl_producer?: any;
+    gcl_structure?: any;
     government_structure?: any;
     internal_structure?: any;
   }

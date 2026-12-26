@@ -54,6 +54,16 @@ module.exports = (sequelize, DataTypes) => {
         foreignKey: "purchasing_center_id",
         as: "purchasingCenter",
       });
+
+      User.belongsTo(models.GclProducer, {
+        foreignKey: "gcl_producer_id",
+        as: "gclProducer",
+      });
+
+      User.belongsTo(models.GclStructure, {
+        foreignKey: "gcl_structure_id",
+        as: "gclStructure",
+      });
     }
   }
 
@@ -128,6 +138,14 @@ module.exports = (sequelize, DataTypes) => {
         allowNull: true,
       },
       purchasing_center_id: {
+        type: DataTypes.UUID,
+        allowNull: true,
+      },
+      gcl_producer_id: {
+        type: DataTypes.UUID,
+        allowNull: true,
+      },
+      gcl_structure_id: {
         type: DataTypes.UUID,
         allowNull: true,
       },

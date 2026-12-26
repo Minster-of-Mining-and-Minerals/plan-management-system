@@ -42,6 +42,9 @@ async function assertValidPermissionIds(permissionIds, transaction, { allowRegio
       { resource: { [Op.ne]: "purchasing_centers" } }
     );
   }
+  exclusions.push({
+    resource: { [Op.notLike]: "gcl_%" },
+  });
   if (exclusions.length > 0) {
     where[Op.and] = exclusions;
   }
@@ -146,6 +149,27 @@ async function assertValidPurchasingCenterPermissionIds(permissionIds, transacti
   }
 }
 
+async function assertValidGclProducerPermissionIds(permissionIds, transaction) {
+  if (!permissionIds?.length) return;
+
+  const uniqueIds = [...new Set(permissionIds)];
+  const found = await Permission.findAll({
+    where: {
+      permission_id: uniqueIds,
+      is_active: true,
+      resource: { [Op.like]: "gcl_%" },
+      [Op.and]: [{ resource: { [Op.notIn]: ["gcl_producers", "gcl_operations"] } }],
+    },
+    transaction,
+  });
+
+  if (found.length !== uniqueIds.length) {
+    const error = new Error("GCL producer roles can only be assigned GCL producer permissions.");
+    error.status = 400;
+    throw error;
+  }
+}
+
 function parsePermissionIds(permission_ids) {
   if (!permission_ids) return [];
   let permissionIds = permission_ids;
@@ -159,7 +183,7 @@ function parsePermissionIds(permission_ids) {
   return Array.isArray(permissionIds) ? permissionIds : [];
 }
 
-async function assertUniqueRoleName(name, government_structure_id, scope, transaction, excludeRoleId, region_id = null, company_id = null, purchasing_center_id = null) {
+async function assertUniqueRoleName(name, government_structure_id, scope, transaction, excludeRoleId, region_id = null, company_id = null, purchasing_center_id = null, gcl_producer_id = null) {
   const where = {
     name,
     scope,
@@ -178,6 +202,9 @@ async function assertUniqueRoleName(name, government_structure_id, scope, transa
   } else if (scope === ROLE_SCOPE.PURCHASING_CENTER || scope === "purchasing_center") {
     where.government_structure_id = null;
     where.purchasing_center_id = purchasing_center_id || null;
+  } else if (scope === ROLE_SCOPE.GCL_PRODUCER || scope === "gcl_producer") {
+    where.government_structure_id = null;
+    where.gcl_producer_id = gcl_producer_id || null;
   } else {
     where.government_structure_id = null;
   }
@@ -372,6 +399,83 @@ const createRole = async (req, res) => {
       return res.status(201).json({
         success: true,
         message: "Regional role created successfully",
+        data: createdRole,
+      });
+    }
+
+    const isGclProducerActor = Boolean(
+      req.user?.is_gcl_producer || bodyScope === ROLE_SCOPE.GCL_PRODUCER || bodyScope === "gcl_producer"
+    );
+    if (isGclProducerActor) {
+      if (
+        !isSuperAdminActor(req) &&
+        !req.user?.is_gcl_producer &&
+        !hasAnyPerm(["gcl_roles:create", "gcl_roles:manage", "gcl_producers:manage"])
+      ) {
+        await t.rollback();
+        return res.status(403).json({
+          success: false,
+          message: "Access denied: missing permission to create GCL producer roles.",
+        });
+      }
+      const gclProducerId = req.user?.is_gcl_producer
+        ? req.user.gcl_producer_id
+        : (req.body.gcl_producer_id || null);
+      if (req.user?.is_gcl_producer && !gclProducerId) {
+        await t.rollback();
+        return res.status(400).json({
+          success: false,
+          message: "GCL producer administrator must have a valid gcl_producer_id.",
+        });
+      }
+
+      await assertUniqueRoleName(name, null, ROLE_SCOPE.GCL_PRODUCER, t, null, null, null, null, gclProducerId);
+      await assertValidGclProducerPermissionIds(permissionIds, t);
+
+      const role = await Role.create(
+        {
+          role_id: uuidv4(),
+          name,
+          description,
+          scope: ROLE_SCOPE.GCL_PRODUCER,
+          gcl_producer_id: gclProducerId,
+          company_id: null,
+          region_id: null,
+          government_structure_id: null,
+          is_active: true,
+          created_at: new Date(),
+          updated_at: new Date(),
+        },
+        { transaction: t }
+      );
+
+      if (permissionIds.length > 0) {
+        const rolePermissions = permissionIds.map((pid) => ({
+          role_permission_id: uuidv4(),
+          role_id: role.role_id,
+          permission_id: pid,
+          is_active: true,
+          created_at: new Date(),
+          updated_at: new Date(),
+        }));
+        await RolePermission.bulkCreate(rolePermissions, { transaction: t });
+      }
+
+      await t.commit();
+      const createdRole = await Role.findByPk(role.role_id, {
+        include: [
+          {
+            model: RolePermission,
+            as: "rolePermissions",
+            where: { is_active: true },
+            required: false,
+            include: [{ model: Permission, as: "permission" }],
+          },
+        ],
+      });
+      return res.status(201).json({
+        success: true,
+        message: "GCL producer role created successfully",
         data: createdRole,
       });
     }
@@ -698,6 +802,19 @@ const getRoles = async (req, res) => {
           { company_id: null },
         ];
       }
+    } else if (scope === "gcl_producer" || scope === ROLE_SCOPE.GCL_PRODUCER || req.user?.is_gcl_producer || (!scope && req.query.gcl_producer_id)) {
+      whereClause.scope = ROLE_SCOPE.GCL_PRODUCER;
+      if (req.user?.is_gcl_producer) {
+        whereClause[Op.or] = [
+          { gcl_producer_id: req.user.gcl_producer_id },
+          { gcl_producer_id: null },
+        ];
+      } else if (req.query.gcl_producer_id) {
+        whereClause[Op.or] = [
+          { gcl_producer_id: req.query.gcl_producer_id },
+          { gcl_producer_id: null },
+        ];
+      }
     } else if (scope === "purchasing_center" || scope === ROLE_SCOPE.PURCHASING_CENTER || req.user?.is_purchasing_center) {
       whereClause.scope = ROLE_SCOPE.PURCHASING_CENTER;
       if (req.user?.is_purchasing_center) {
@@ -775,7 +892,7 @@ const getRoleById = async (req, res) => {
     const { government_structure_id: queryStructureId } = req.query;
 
     let structureId = null;
-    if (!req.user?.is_regional && !req.user?.is_company && !req.user?.is_purchasing_center) {
+    if (!req.user?.is_regional && !req.user?.is_company && !req.user?.is_purchasing_center && !req.user?.is_gcl_producer) {
       try {
         structureId = resolveManageableStructureId(req, queryStructureId);
       } catch (error) {
@@ -844,7 +961,7 @@ const updateRole = async (req, res) => {
       req.body;
 
     let structureId = null;
-    if (!req.user?.is_regional && !req.user?.is_company && !req.user?.is_purchasing_center) {
+    if (!req.user?.is_regional && !req.user?.is_company && !req.user?.is_purchasing_center && !req.user?.is_gcl_producer) {
       try {
         structureId = resolveManageableStructureId(req, queryStructureId);
       } catch (error) {
@@ -891,7 +1008,8 @@ const updateRole = async (req, res) => {
         id,
         role.region_id,
         role.company_id,
-        role.purchasing_center_id
+        role.purchasing_center_id,
+        role.gcl_producer_id
       );
     }
 
@@ -919,6 +1037,8 @@ const updateRole = async (req, res) => {
         await assertValidCompanyPermissionIds(permissionIds, t);
       } else if (role.scope === ROLE_SCOPE.PURCHASING_CENTER || role.scope === "purchasing_center") {
         await assertValidPurchasingCenterPermissionIds(permissionIds, t);
+      } else if (role.scope === ROLE_SCOPE.GCL_PRODUCER || role.scope === "gcl_producer") {
+        await assertValidGclProducerPermissionIds(permissionIds, t);
       } else {
         await assertValidPermissionIds(permissionIds, t, {
           allowRegional: true,

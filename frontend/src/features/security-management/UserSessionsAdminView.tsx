@@ -81,7 +81,7 @@ import {
 } from "@/redux/api/sessionApi";
 
 interface UserSessionsAdminViewProps {
-  domain?: "federal" | "regional" | "company" | "purchasing_center";
+  domain?: "federal" | "regional" | "company" | "purchasing_center" | "gcl_producer";
   regionId?: string;
   companyId?: string;
   purchasingCenterId?: string;

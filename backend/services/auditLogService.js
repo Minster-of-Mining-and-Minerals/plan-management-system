@@ -25,6 +25,10 @@ const AUDIT_MODULES = {
   GOLD_PURCHASES: "gold_purchases",
   GOLD_REPORTS: "gold_reports",
   ASM_SELLERS: "asm_sellers",
+  GCL_PRODUCERS: "gcl_producers",
+  GCL_OPERATIONS: "gcl_operations",
+  GCL_STRUCTURES: "gcl_structures",
+  GCL_DAILY_REPORTS: "gcl_daily_reports",
 };
 
 const MODULE_LABELS = {
@@ -50,6 +54,10 @@ const MODULE_LABELS = {
   gold_purchases: "Gold Purchases",
   gold_reports: "Gold Reports",
   asm_sellers: "ASM Sellers",
+  gcl_producers: "GCL Producers",
+  gcl_operations: "GCL Operations",
+  gcl_structures: "GCL Departments",
+  gcl_daily_reports: "GCL Daily Reports",
 };
 
 function getClientIp(req) {

@@ -54,7 +54,10 @@ export default function ExternalLogin() {
       const regionId = fresh.user.region_id ?? session?.user?.region_id;
       const companyId = fresh.user.company_id ?? session?.user?.company_id;
       const purchasingCenterId = fresh.user.purchasing_center_id ?? session?.user?.purchasing_center_id;
-      if (purchasingCenterId && (!rawCallbackUrl || rawCallbackUrl === "/dashboard")) {
+      const gclProducerId = fresh.user.gcl_producer_id ?? session?.user?.gcl_producer_id;
+      if (gclProducerId && (!rawCallbackUrl || rawCallbackUrl === "/dashboard")) {
+        router.replace(`/gcl-producers/${gclProducerId}` as any);
+      } else if (purchasingCenterId && (!rawCallbackUrl || rawCallbackUrl === "/dashboard")) {
         router.replace(`/purchasing-centers/${purchasingCenterId}` as any);
       } else if (companyId && (!rawCallbackUrl || rawCallbackUrl === "/dashboard")) {
         router.replace(`/companies/${companyId}` as any);
@@ -68,7 +71,7 @@ export default function ExternalLogin() {
     return () => {
       cancelled = true;
     };
-  }, [status, session?.user?.region_id, session?.user?.company_id, session?.user?.purchasing_center_id, rawCallbackUrl, router]);
+  }, [status, session?.user?.region_id, session?.user?.company_id, session?.user?.purchasing_center_id, session?.user?.gcl_producer_id, rawCallbackUrl, router]);
 
   const [formData, setFormData] = useState({
     email: "",
@@ -95,7 +98,10 @@ export default function ExternalLogin() {
         const regionId = newSession?.user?.region_id;
         const companyId = newSession?.user?.company_id;
         const purchasingCenterId = newSession?.user?.purchasing_center_id;
-        if (purchasingCenterId && (!rawCallbackUrl || rawCallbackUrl === "/dashboard")) {
+        const gclProducerId = newSession?.user?.gcl_producer_id;
+        if (gclProducerId && (!rawCallbackUrl || rawCallbackUrl === "/dashboard")) {
+          router.replace(`/gcl-producers/${gclProducerId}` as any);
+        } else if (purchasingCenterId && (!rawCallbackUrl || rawCallbackUrl === "/dashboard")) {
           router.replace(`/purchasing-centers/${purchasingCenterId}` as any);
         } else if (companyId && (!rawCallbackUrl || rawCallbackUrl === "/dashboard")) {
           router.replace(`/companies/${companyId}` as any);

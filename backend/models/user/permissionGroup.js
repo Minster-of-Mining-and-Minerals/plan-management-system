@@ -54,6 +54,12 @@ module.exports = (sequelize, DataTypes) => {
                 foreignKey: "purchasing_center_id",
                 as: "purchasingCenter",
             });
+
+            // GCL Producer association for GCL producer permission groups
+            PermissionGroup.belongsTo(models.GclProducer, {
+                foreignKey: "gcl_producer_id",
+                as: "gclProducer",
+            });
         }
     }
 
@@ -86,6 +92,11 @@ module.exports = (sequelize, DataTypes) => {
             },
 
             purchasing_center_id: {
+                type: DataTypes.UUID,
+                allowNull: true,
+            },
+
+            gcl_producer_id: {
                 type: DataTypes.UUID,
                 allowNull: true,
             },

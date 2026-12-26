@@ -421,6 +421,30 @@ export const ROUTE_PERMISSION_RULES: RoutePermissionRule[] = [
   { pattern: "/regional/issues", anyPermissions: ["REGIONAL_ISSUES:READ", "REGIONAL_ISSUES:READ_ALL", "REGIONAL_ISSUES:CREATE", "REGIONAL_ISSUES:VIEW_DASHBOARD", "REGIONAL_ISSUES:MANAGE"] },
   { pattern: "/regional", anyPermissions: ["REGIONAL_DASHBOARD:VIEW", "REGIONAL_STRUCTURES:READ", "REGIONAL_USERS:READ", "REGIONAL_BRANDING:READ"] },
 
+  // Dynamic GCL Producer Workspace
+  { pattern: "/gcl-producers/[id]/departments/[departmentId]", anyPermissions: ["GCL_STRUCTURES:READ", "GCL_STRUCTURES:MANAGE"] },
+  { pattern: "/gcl-producers/[id]/departments", anyPermissions: ["GCL_STRUCTURES:READ", "GCL_STRUCTURES:MANAGE"] },
+  { pattern: "/gcl-producers/[id]/users/roles/new", anyPermissions: ["GCL_ROLES:CREATE", "GCL_ROLES:MANAGE"] },
+  { pattern: "/gcl-producers/[id]/users/roles/[roleId]", anyPermissions: ["GCL_ROLES:READ", "GCL_ROLES:MANAGE"] },
+  { pattern: "/gcl-producers/[id]/users/roles", anyPermissions: ["GCL_ROLES:READ", "GCL_ROLES:MANAGE"] },
+  { pattern: "/gcl-producers/[id]/users/permission-groups/new", anyPermissions: ["GCL_PERMISSION_GROUPS:CREATE", "GCL_PERMISSION_GROUPS:MANAGE"] },
+  { pattern: "/gcl-producers/[id]/users/permission-groups/[groupId]", anyPermissions: ["GCL_PERMISSION_GROUPS:READ", "GCL_PERMISSION_GROUPS:MANAGE"] },
+  { pattern: "/gcl-producers/[id]/users/permission-groups", anyPermissions: ["GCL_PERMISSION_GROUPS:READ", "GCL_PERMISSION_GROUPS:MANAGE"] },
+  { pattern: "/gcl-producers/[id]/users/permissions", anyPermissions: ["GCL_PERMISSIONS:READ", "GCL_PERMISSIONS:MANAGE", "GCL_USERS:READ", "GCL_USERS:MANAGE"] },
+  { pattern: "/gcl-producers/[id]/users/list", anyPermissions: ["GCL_USERS:READ", "GCL_USERS:MANAGE"] },
+  { pattern: "/gcl-producers/[id]/users/sessions", anyPermissions: ["USER_SESSION:VIEW", "GCL_USERS:READ", "GCL_USERS:MANAGE"] },
+  { pattern: "/gcl-producers/[id]/users", anyPermissions: ["GCL_USERS:READ", "GCL_USERS:MANAGE"] },
+  { pattern: "/gcl-producers/[id]/settings/audit-logs", anyPermissions: ["GCL_AUDIT_LOGS:READ", "SYSTEM_AUDIT_LOGS:READ"] },
+  { pattern: "/gcl-producers/[id]/settings", anyPermissions: ["GCL_BRANDING:READ", "GCL_BRANDING:MANAGE"] },
+  { pattern: "/gcl-producers/[id]", anyPermissions: ["GCL_DASHBOARD:VIEW"] },
+
+  // Private Admin GCL Operations
+  { pattern: "/admin/gcl-operations/producers/[id]", anyPermissions: ["GCL_PRODUCERS:READ", "GCL_PRODUCERS:MANAGE", "GCL_OPERATIONS:MANAGE"] },
+  { pattern: "/admin/gcl-operations/producers", anyPermissions: ["GCL_PRODUCERS:READ", "GCL_PRODUCERS:MANAGE", "GCL_OPERATIONS:MANAGE"] },
+  { pattern: "/admin/gcl-operations/sites", anyPermissions: ["GCL_SITES:READ", "GCL_SITES:MANAGE", "GCL_OPERATIONS:MANAGE"] },
+  { pattern: "/admin/gcl-operations/reports", anyPermissions: ["GCL_DAILY_REPORTS:READ", "GCL_DAILY_REPORTS:MANAGE", "GCL_OPERATIONS:READ"] },
+  { pattern: "/admin/gcl-operations", anyPermissions: ["GCL_OPERATIONS:READ", "GCL_OPERATIONS:MANAGE"] },
+
   // Dynamic Company Workspace
   { pattern: "/companies/[id]/licenses/[licenseId]", anyPermissions: ["COMPANY_PRODUCTION:READ", "COMPANY_DASHBOARD:VIEW"] },
   { pattern: "/companies/[id]/licenses", anyPermissions: ["COMPANY_PRODUCTION:READ", "COMPANY_DASHBOARD:VIEW"] },

@@ -1,0 +1,581 @@
+"use strict";
+
+const { Op } = require("sequelize");
+const {
+  GclProducer,
+  GclStructure,
+  GclProducerBrandingSetting,
+  GclSite,
+  GclFacility,
+  GclDailyReport,
+  User,
+  Role,
+  sequelize,
+} = require("../../models");
+
+function buildOperationalWindow(reportDate) {
+  const start = new Date(`${reportDate}T08:00:00.000Z`);
+  const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
+  return { start, end };
+}
+
+async function listProducers(query = {}, scopedProducerId = null) {
+  const where = {};
+  if (scopedProducerId) {
+    where.producer_id = scopedProducerId;
+  }
+  if (query.is_active !== undefined) {
+    where.is_active = String(query.is_active) === "true";
+  }
+  if (query.search) {
+    const q = `%${String(query.search).trim()}%`;
+    where[Op.or] = [{ name: { [Op.iLike]: q } }, { code: { [Op.iLike]: q } }];
+  }
+
+  return await GclProducer.findAll({
+    where,
+    include: [
+      { model: GclSite, as: "sites", required: false },
+      { model: User, as: "users", attributes: ["user_id", "full_name", "email", "is_active"], required: false },
+    ],
+    order: [["name", "ASC"]],
+  });
+}
+
+async function getProducerById(producerId) {
+  const producer = await GclProducer.findByPk(producerId, {
+    include: [
+      { model: GclProducerBrandingSetting, as: "branding", required: false },
+      { model: GclSite, as: "sites", include: [{ model: GclFacility, as: "facilities", required: false }], required: false },
+      {
+        model: User,
+        as: "users",
+        attributes: ["user_id", "full_name", "email", "phone_number", "is_active", "gcl_structure_id"],
+        required: false,
+      },
+    ],
+  });
+  if (!producer) {
+    const err = new Error("GCL producer not found.");
+    err.status = 404;
+    throw err;
+  }
+  return producer;
+}
+
+async function createProducer(data) {
+  const name = String(data.name || "").trim();
+  const code = String(data.code || "").trim().toUpperCase();
+  if (!name || !code) {
+    const err = new Error("Producer name and code are required.");
+    err.status = 400;
+    throw err;
+  }
+  return await GclProducer.create({
+    name,
+    code,
+    email: data.email || null,
+    phone_number: data.phone_number || null,
+    address: data.address || null,
+    description: data.description || null,
+    is_active: data.is_active !== undefined ? Boolean(data.is_active) : true,
+  });
+}
+
+async function updateProducer(producerId, data) {
+  const producer = await GclProducer.findByPk(producerId);
+  if (!producer) {
+    const err = new Error("GCL producer not found.");
+    err.status = 404;
+    throw err;
+  }
+  const updates = {};
+  for (const f of ["name", "email", "phone_number", "address", "description", "is_active", "logo_path"]) {
+    if (data[f] !== undefined) updates[f] = data[f];
+  }
+  if (data.code !== undefined) updates.code = String(data.code).trim().toUpperCase();
+  await producer.update(updates);
+  return await getProducerById(producerId);
+}
+
+async function deleteProducer(producerId) {
+  const producer = await GclProducer.findByPk(producerId);
+  if (!producer) {
+    const err = new Error("GCL producer not found.");
+    err.status = 404;
+    throw err;
+  }
+  await producer.destroy();
+  return { deleted: true, producer_id: producerId };
+}
+
+// ---------------- Departments (GclStructure) ----------------
+async function listStructures(producerId) {
+  return await GclStructure.findAll({
+    where: { gcl_producer_id: producerId },
+    include: [
+      { model: User, as: "users", attributes: ["user_id", "full_name", "email", "is_active"], required: false },
+    ],
+    order: [["level", "ASC"], ["name", "ASC"]],
+  });
+}
+
+async function createStructure(producerId, data) {
+  const name = String(data.name || "").trim();
+  if (!name) {
+    const err = new Error("Department name is required.");
+    err.status = 400;
+    throw err;
+  }
+  let level = 1;
+  if (data.parent_id) {
+    const parent = await GclStructure.findByPk(data.parent_id);
+    if (!parent || parent.gcl_producer_id !== producerId) {
+      const err = new Error("Parent department not found for this GCL producer.");
+      err.status = 400;
+      throw err;
+    }
+    level = (parent.level || 1) + 1;
+  }
+  return await GclStructure.create({
+    gcl_producer_id: producerId,
+    parent_id: data.parent_id || null,
+    name,
+    code: data.code || null,
+    level,
+    description: data.description || null,
+    is_active: data.is_active !== undefined ? Boolean(data.is_active) : true,
+  });
+}
+
+async function updateStructure(producerId, structureId, data) {
+  const row = await GclStructure.findOne({
+    where: { gcl_structure_id: structureId, gcl_producer_id: producerId },
+  });
+  if (!row) {
+    const err = new Error("GCL department not found.");
+    err.status = 404;
+    throw err;
+  }
+  const updates = {};
+  for (const f of ["name", "code", "description", "is_active"]) {
+    if (data[f] !== undefined) updates[f] = data[f];
+  }
+  await row.update(updates);
+  return row;
+}
+
+async function deleteStructure(producerId, structureId) {
+  const row = await GclStructure.findOne({
+    where: { gcl_structure_id: structureId, gcl_producer_id: producerId },
+  });
+  if (!row) {
+    const err = new Error("GCL department not found.");
+    err.status = 404;
+    throw err;
+  }
+  await row.destroy();
+  return { deleted: true, gcl_structure_id: structureId };
+}
+
+// ---------------- Branding & Settings ----------------
+async function getProducerBranding(producerId) {
+  const producer = await GclProducer.findByPk(producerId);
+  if (!producer) {
+    const err = new Error("GCL producer not found.");
+    err.status = 404;
+    throw err;
+  }
+  const branding = await GclProducerBrandingSetting.findOne({
+    where: { gcl_producer_id: producerId },
+  });
+  return branding || {
+    gcl_producer_id: producerId,
+    system_name_full: producer.name,
+    system_name_short: producer.code,
+    system_tagline: "GCL Natural Gas, LNG & Condensate Operations",
+    primary_color: "#0f766e",
+    secondary_color: "#0ea5e9",
+    theme_preference: "system",
+  };
+}
+
+async function upsertProducerBranding(producerId, data) {
+  const producer = await GclProducer.findByPk(producerId);
+  if (!producer) {
+    const err = new Error("GCL producer not found.");
+    err.status = 404;
+    throw err;
+  }
+  const existing = await GclProducerBrandingSetting.findOne({
+    where: { gcl_producer_id: producerId },
+  });
+  const allowedFields = [
+    "system_name_full",
+    "system_name_short",
+    "system_tagline",
+    "primary_color",
+    "secondary_color",
+    "accent_color",
+    "sidebar_color",
+    "header_color",
+    "theme_preference",
+  ];
+  const payload = { gcl_producer_id: producerId };
+  for (const f of allowedFields) {
+    if (data[f] !== undefined) payload[f] = data[f];
+  }
+  if (existing) {
+    await existing.update(payload);
+    return existing;
+  }
+  return await GclProducerBrandingSetting.create(payload);
+}
+
+// ---------------- Sites & Facilities ----------------
+async function listSites(query = {}) {
+  const where = {};
+  if (query.gcl_producer_id) where.gcl_producer_id = query.gcl_producer_id;
+  if (query.is_active !== undefined) where.is_active = String(query.is_active) === "true";
+
+  return await GclSite.findAll({
+    where,
+    include: [
+      { model: GclFacility, as: "facilities", required: false },
+      { model: GclProducer, as: "gclProducer", attributes: ["producer_id", "name", "code"], required: false },
+    ],
+    order: [["name", "ASC"]],
+  });
+}
+
+async function createSite(data) {
+  if (!data.name || !data.code) {
+    const err = new Error("Site name and code are required.");
+    err.status = 400;
+    throw err;
+  }
+  return await GclSite.create({
+    gcl_producer_id: data.gcl_producer_id || null,
+    name: String(data.name).trim(),
+    code: String(data.code).trim().toUpperCase(),
+    region: data.region || "Somali",
+    description: data.description || null,
+    is_active: data.is_active !== undefined ? Boolean(data.is_active) : true,
+  });
+}
+
+async function createFacility(siteId, data) {
+  const site = await GclSite.findByPk(siteId);
+  if (!site) {
+    const err = new Error("GCL site not found.");
+    err.status = 404;
+    throw err;
+  }
+  if (!data.name || !data.code) {
+    const err = new Error("Facility name and code are required.");
+    err.status = 400;
+    throw err;
+  }
+  return await GclFacility.create({
+    site_id: siteId,
+    gcl_producer_id: data.gcl_producer_id || site.gcl_producer_id || null,
+    name: String(data.name).trim(),
+    code: String(data.code).trim().toUpperCase(),
+    facility_type: data.facility_type || "lng_plant",
+    description: data.description || null,
+    is_active: data.is_active !== undefined ? Boolean(data.is_active) : true,
+  });
+}
+
+// ---------------- Daily Reports (CHPM ToR Sec. 6, 7, 8) ----------------
+async function listDailyReports(query = {}, scopedProducerId = null) {
+  const where = {};
+  if (scopedProducerId) where.gcl_producer_id = scopedProducerId;
+  else if (query.gcl_producer_id) where.gcl_producer_id = query.gcl_producer_id;
+  if (query.site_id) where.site_id = query.site_id;
+  if (query.facility_id) where.facility_id = query.facility_id;
+  if (query.status && query.status !== "all") where.status = query.status;
+  if (query.start_date || query.end_date) {
+    where.report_date = {};
+    if (query.start_date) where.report_date[Op.gte] = query.start_date;
+    if (query.end_date) where.report_date[Op.lte] = query.end_date;
+  }
+
+  return await GclDailyReport.findAll({
+    where,
+    include: [
+      { model: GclSite, as: "site", attributes: ["site_id", "name", "code"] },
+      { model: GclFacility, as: "facility", attributes: ["facility_id", "name", "code"], required: false },
+      { model: GclProducer, as: "gclProducer", attributes: ["producer_id", "name", "code"], required: false },
+      { model: User, as: "submitter", attributes: ["user_id", "full_name", "email"], required: false },
+      { model: User, as: "reviewer", attributes: ["user_id", "full_name", "email"], required: false },
+    ],
+    order: [["report_date", "DESC"], ["created_at", "DESC"]],
+  });
+}
+
+async function createDailyReport(data, userId, scopedProducerId = null) {
+  if (!data.site_id || !data.report_date) {
+    const err = new Error("site_id and report_date are required.");
+    err.status = 400;
+    throw err;
+  }
+
+  const dupWhere = {
+    site_id: data.site_id,
+    report_date: data.report_date,
+    facility_id: data.facility_id || null,
+  };
+  const existing = await GclDailyReport.findOne({ where: dupWhere });
+  if (existing) {
+    const err = new Error(
+      `A daily report already exists for this site/facility on ${data.report_date} (status: ${existing.status}).`
+    );
+    err.status = 409;
+    throw err;
+  }
+
+  const { start, end } = buildOperationalWindow(data.report_date);
+  return await GclDailyReport.create({
+    ...data,
+    gcl_producer_id: scopedProducerId || data.gcl_producer_id || null,
+    operational_window_start: start,
+    operational_window_end: end,
+    status: "draft",
+    created_by: userId || null,
+  });
+}
+
+async function updateDailyReport(reportId, data, scopedProducerId = null) {
+  const report = await GclDailyReport.findByPk(reportId);
+  if (!report) {
+    const err = new Error("Daily report not found.");
+    err.status = 404;
+    throw err;
+  }
+  if (scopedProducerId && report.gcl_producer_id !== scopedProducerId) {
+    const err = new Error("Forbidden: report belongs to another GCL producer.");
+    err.status = 403;
+    throw err;
+  }
+  if (report.status === "submitted" || report.status === "approved") {
+    const err = new Error(`Cannot edit a report in '${report.status}' state unless returned for correction.`);
+    err.status = 400;
+    throw err;
+  }
+  await report.update(data);
+  return report;
+}
+
+async function submitDailyReport(reportId, userId, scopedProducerId = null) {
+  const report = await GclDailyReport.findByPk(reportId);
+  if (!report) {
+    const err = new Error("Daily report not found.");
+    err.status = 404;
+    throw err;
+  }
+  if (scopedProducerId && report.gcl_producer_id !== scopedProducerId) {
+    const err = new Error("Forbidden: report belongs to another GCL producer.");
+    err.status = 403;
+    throw err;
+  }
+  await report.update({
+    status: "submitted",
+    submitted_by: userId,
+    submitted_at: new Date(),
+  });
+  return report;
+}
+
+async function reviewDailyReport(reportId, { decision, comments }, userId) {
+  if (!["approved", "returned"].includes(decision)) {
+    const err = new Error("Decision must be 'approved' or 'returned'.");
+    err.status = 400;
+    throw err;
+  }
+  if (decision === "returned" && (!comments || !String(comments).trim())) {
+    const err = new Error("Review comments are mandatory when returning a daily report for correction.");
+    err.status = 400;
+    throw err;
+  }
+  const report = await GclDailyReport.findByPk(reportId);
+  if (!report) {
+    const err = new Error("Daily report not found.");
+    err.status = 404;
+    throw err;
+  }
+  await report.update({
+    status: decision,
+    reviewed_by: userId,
+    reviewed_at: new Date(),
+    review_comments: comments || null,
+  });
+  return report;
+}
+
+// ---------------- Operations Dashboard (Approved Records Only - ToR Sec. 11.3) ----------------
+async function getOperationsDashboard(query = {}, scopedProducerId = null) {
+  const whereApproved = { status: "approved" };
+  if (scopedProducerId) whereApproved.gcl_producer_id = scopedProducerId;
+  else if (query.gcl_producer_id) whereApproved.gcl_producer_id = query.gcl_producer_id;
+  if (query.site_id) whereApproved.site_id = query.site_id;
+  if (query.facility_id) whereApproved.facility_id = query.facility_id;
+
+  const approvedReports = await GclDailyReport.findAll({
+    where: whereApproved,
+    include: [
+      { model: GclSite, as: "site", attributes: ["site_id", "name", "code"] },
+      { model: GclFacility, as: "facility", attributes: ["facility_id", "name", "code"], required: false },
+    ],
+    order: [["report_date", "DESC"]],
+    limit: 366,
+  });
+
+  const latest = approvedReports[0] || null;
+  const prev = approvedReports[1] || null;
+
+  const num = (v) => (v === null || v === undefined ? 0 : Number(v));
+  const pctChange = (currVal, prevVal) => {
+    if (currVal === null || prevVal === null || Number(prevVal) === 0) return null;
+    return Number((((Number(currVal) - Number(prevVal)) / Number(prevVal)) * 100).toFixed(1));
+  };
+
+  // Workflow counts (non-approved remain separate per ToR Sec. 11.3)
+  const workflowWhere = {};
+  if (scopedProducerId) workflowWhere.gcl_producer_id = scopedProducerId;
+  else if (query.gcl_producer_id) workflowWhere.gcl_producer_id = query.gcl_producer_id;
+  if (query.site_id) workflowWhere.site_id = query.site_id;
+
+  const allWorkflowCounts = await GclDailyReport.findAll({
+    where: workflowWhere,
+    attributes: ["status", [sequelize.fn("COUNT", sequelize.col("report_id")), "cnt"]],
+    group: ["status"],
+    raw: true,
+  });
+
+  const workflowSummary = { draft: 0, submitted: 0, approved: 0, returned: 0 };
+  for (const row of allWorkflowCounts) {
+    workflowSummary[row.status] = Number(row.cnt || 0);
+  }
+
+  // MTD & YTD sums from approved reports
+  const refDate = latest?.report_date || new Date().toISOString().slice(0, 10);
+  const refMonth = refDate.slice(0, 7);
+  const refYear = refDate.slice(0, 4);
+
+  const mtdRows = approvedReports.filter((r) => String(r.report_date).startsWith(refMonth));
+  const ytdRows = approvedReports.filter((r) => String(r.report_date).startsWith(refYear));
+  const sumField = (rows, field) =>
+    Number(rows.reduce((s, r) => s + num(r[field]), 0).toFixed(2));
+
+  const lngDispatchedLatest = latest
+    ? num(latest.lng_delivered_tank_ton) + num(latest.lng_delivered_truck_engine_ton)
+    : null;
+  const lngDispatchedPrev = prev
+    ? num(prev.lng_delivered_tank_ton) + num(prev.lng_delivered_truck_engine_ton)
+    : null;
+
+  return {
+    reference_date: latest?.report_date || null,
+    operational_window: latest
+      ? { start: latest.operational_window_start, end: latest.operational_window_end }
+      : null,
+    kpis: {
+      wellhead_gas_m3: {
+        value: latest ? num(latest.wellhead_gas_m3) : null,
+        unit: "m³",
+        change_pct: latest && prev ? pctChange(latest.wellhead_gas_m3, prev.wellhead_gas_m3) : null,
+      },
+      lng_produced_ton: {
+        value: latest ? num(latest.lng_produced_ton) : null,
+        unit: "Ton",
+        change_pct: latest && prev ? pctChange(latest.lng_produced_ton, prev.lng_produced_ton) : null,
+      },
+      condensate_produced_ton: {
+        value: latest ? num(latest.condensate_produced_ton) : null,
+        unit: "Ton",
+        change_pct: latest && prev ? pctChange(latest.condensate_produced_ton, prev.condensate_produced_ton) : null,
+      },
+      lng_dispatched_ton: {
+        value: lngDispatchedLatest,
+        unit: "Ton",
+        change_pct: pctChange(lngDispatchedLatest, lngDispatchedPrev),
+      },
+      lng_inventory_closing_ton: {
+        value: latest ? num(latest.lng_inventory_closing_ton) : null,
+        unit: "Ton",
+        as_of_date: latest?.report_date || null,
+      },
+    },
+    trend: [...approvedReports]
+      .slice(0, 14)
+      .reverse()
+      .map((r) => ({
+        report_date: r.report_date,
+        lng_produced_ton: num(r.lng_produced_ton),
+        condensate_produced_ton: num(r.condensate_produced_ton),
+        wellhead_gas_m3: num(r.wellhead_gas_m3),
+      })),
+    monthly_summary: [
+      { item: "Wellhead Gas Production", unit: "m³", mtd: sumField(mtdRows, "wellhead_gas_m3"), ytd: sumField(ytdRows, "wellhead_gas_m3") },
+      { item: "Gas Utilized for LNG Plant", unit: "m³", mtd: sumField(mtdRows, "gas_lng_plant_m3"), ytd: sumField(ytdRows, "gas_lng_plant_m3") },
+      { item: "Gas Utilized for Crypto Mining / 10 MW", unit: "m³", mtd: sumField(mtdRows, "gas_crypto_mining_m3"), ytd: sumField(ytdRows, "gas_crypto_mining_m3") },
+      { item: "LNG Produced", unit: "Ton", mtd: sumField(mtdRows, "lng_produced_ton"), ytd: sumField(ytdRows, "lng_produced_ton") },
+      { item: "LNG Dispatched (Off-Camp Tank)", unit: "Ton", mtd: sumField(mtdRows, "lng_delivered_tank_ton"), ytd: sumField(ytdRows, "lng_delivered_tank_ton") },
+      { item: "LNG Inventory (Closing)", unit: "Ton", mtd: latest ? num(latest.lng_inventory_closing_ton) : null, ytd: latest ? num(latest.lng_inventory_closing_ton) : null },
+      { item: "Condensate Produced", unit: "Ton", mtd: sumField(mtdRows, "condensate_produced_ton"), ytd: sumField(ytdRows, "condensate_produced_ton") },
+      { item: "Condensate Dispatched", unit: "Ton", mtd: sumField(mtdRows, "condensate_delivered_ton"), ytd: sumField(ytdRows, "condensate_delivered_ton") },
+      { item: "Condensate Inventory (Closing)", unit: "Ton", mtd: latest ? num(latest.condensate_inventory_closing_ton) : null, ytd: latest ? num(latest.condensate_inventory_closing_ton) : null },
+    ],
+    gas_utilization: latest
+      ? {
+          total_m3: num(latest.wellhead_gas_m3),
+          lng_plant_m3: num(latest.gas_lng_plant_m3),
+          crypto_mining_m3: num(latest.gas_crypto_mining_m3),
+          camp_m3: num(latest.gas_camp_m3),
+          other_m3: num(latest.gas_other_m3),
+        }
+      : null,
+    plant_operation: latest
+      ? {
+          plant_status: latest.plant_status,
+          operating_hours: latest.operating_hours !== null ? Number(latest.operating_hours) : null,
+          downtime_hours: latest.downtime_hours !== null ? Number(latest.downtime_hours) : null,
+          availability_pct: latest.availability_pct !== null ? Number(latest.availability_pct) : null,
+        }
+      : null,
+    recent_remarks: approvedReports
+      .filter((r) => r.highlights_remarks)
+      .slice(0, 5)
+      .map((r) => ({
+        report_id: r.report_id,
+        report_date: r.report_date,
+        site_name: r.site?.name,
+        remarks: r.highlights_remarks,
+      })),
+    workflow_summary: workflowSummary,
+  };
+}
+
+module.exports = {
+  listProducers,
+  getProducerById,
+  createProducer,
+  updateProducer,
+  deleteProducer,
+  listStructures,
+  createStructure,
+  updateStructure,
+  deleteStructure,
+  getProducerBranding,
+  upsertProducerBranding,
+  listSites,
+  createSite,
+  createFacility,
+  listDailyReports,
+  createDailyReport,
+  updateDailyReport,
+  submitDailyReport,
+  reviewDailyReport,
+  getOperationsDashboard,
+};
