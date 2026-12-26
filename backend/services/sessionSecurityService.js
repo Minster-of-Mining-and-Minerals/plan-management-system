@@ -73,6 +73,7 @@ async function logSecurityEvent({
         region_id: regionId,
         company_id: companyId,
         purchasing_center_id: purchasingCenterId,
+        gcl_producer_id: gclProducerId || null,
         details,
       },
       { transaction }
@@ -86,7 +87,7 @@ async function logSecurityEvent({
 /**
  * Check if a client IP is restricted for the given user/scope
  */
-async function checkIpRestriction(clientIp, { domain, organizationId, regionId, companyId, purchasingCenterId }) {
+async function checkIpRestriction(clientIp, { domain, organizationId, regionId, companyId, purchasingCenterId, gclProducerId }) {
   if (!clientIp) return null;
 
   const now = new Date();
@@ -117,6 +118,10 @@ async function checkIpRestriction(clientIp, { domain, organizationId, regionId, 
   if (purchasingCenterId) {
     scopeOr.push({ domain: "purchasing_center", purchasing_center_id: purchasingCenterId });
     scopeOr.push({ domain: "purchasing_center", organization_id: purchasingCenterId });
+  }
+  if (gclProducerId) {
+    scopeOr.push({ domain: "gcl_producer", gcl_producer_id: gclProducerId });
+    scopeOr.push({ domain: "gcl_producer", organization_id: gclProducerId });
   }
 
   whereConditions.push({ [Op.or]: scopeOr });
@@ -171,6 +176,10 @@ async function checkDeviceRestriction(deviceFingerprintHash, userId, { domain, o
     scopeOr.push({ user_id: null, domain: "purchasing_center", purchasing_center_id: purchasingCenterId });
     scopeOr.push({ user_id: null, domain: "purchasing_center", organization_id: purchasingCenterId });
   }
+  if (gclProducerId) {
+    scopeOr.push({ user_id: null, domain: "gcl_producer", gcl_producer_id: gclProducerId });
+    scopeOr.push({ user_id: null, domain: "gcl_producer", organization_id: gclProducerId });
+  }
 
   whereConditions.push({ [Op.or]: scopeOr });
 
@@ -191,6 +200,8 @@ async function createSession({ user, req, clientData = {} }) {
 
   const domain = user.purchasing_center_id
     ? "purchasing_center"
+    : user.gcl_producer_id
+    ? "gcl_producer"
     : user.company_id
     ? "company"
     : user.region_id
@@ -199,6 +210,7 @@ async function createSession({ user, req, clientData = {} }) {
 
   const organizationId =
     user.purchasing_center_id ||
+    user.gcl_producer_id ||
     user.company_id ||
     user.region_id ||
     user.government_structure_id ||
@@ -210,6 +222,7 @@ async function createSession({ user, req, clientData = {} }) {
     regionId: user.region_id || null,
     companyId: user.company_id || null,
     purchasingCenterId: user.purchasing_center_id || null,
+    gclProducerId: user.gcl_producer_id || null,
   };
 
   // 1. Check IP restriction
@@ -274,6 +287,7 @@ async function createSession({ user, req, clientData = {} }) {
     region_id: user.region_id || null,
     company_id: user.company_id || null,
     purchasing_center_id: user.purchasing_center_id || null,
+    gcl_producer_id: user.gcl_producer_id || null,
     government_structure_id: user.government_structure_id || null,
     status: "active",
     last_activity_at: new Date(),
@@ -335,6 +349,7 @@ async function validateSession({ sessionId, userId, req }) {
     regionId: session.region_id,
     companyId: session.company_id,
     purchasingCenterId: session.purchasing_center_id,
+    gclProducerId: session.gcl_producer_id,
   };
 
   // Check if device was restricted after login
@@ -441,6 +456,21 @@ function assertSessionScopeAccessible(session, actorUser) {
     }
     if (session.domain !== "purchasing_center") {
       const err = new Error("Access denied: session belongs outside purchasing center scope.");
+      err.status = 403;
+      throw err;
+    }
+    return true;
+  }
+
+  // GCL Producer Admin boundary
+  if (actorUser.is_gcl_producer) {
+    if (session.gcl_producer_id && session.gcl_producer_id !== actorUser.gcl_producer_id) {
+      const err = new Error("Access denied: session belongs to another GCL producer.");
+      err.status = 403;
+      throw err;
+    }
+    if (session.domain !== "gcl_producer") {
+      const err = new Error("Access denied: session belongs outside GCL producer scope.");
       err.status = 403;
       throw err;
     }
@@ -598,6 +628,7 @@ async function terminateAllUserSessions({
     regionId: actorUser.region_id,
     companyId: actorUser.company_id,
     purchasingCenterId: actorUser.purchasing_center_id,
+    gclProducerId: actorUser.gcl_producer_id,
     details: {
       terminatedCount: activeSessions.length,
       exceptSessionId,
@@ -701,6 +732,7 @@ async function restrictDevice({
     region_id: actorUser.region_id || null,
     company_id: actorUser.company_id || null,
     purchasing_center_id: actorUser.purchasing_center_id || null,
+    gcl_producer_id: actorUser.gcl_producer_id || null,
     restriction_reason: reason.trim(),
     restricted_by: actorUser.user_id,
     restricted_at: new Date(),
@@ -721,6 +753,8 @@ async function restrictDevice({
     sessionWhere.company_id = actorUser.company_id;
   } else if (actorUser.is_purchasing_center && actorUser.purchasing_center_id) {
     sessionWhere.purchasing_center_id = actorUser.purchasing_center_id;
+  } else if (actorUser.is_gcl_producer && actorUser.gcl_producer_id) {
+    sessionWhere.gcl_producer_id = actorUser.gcl_producer_id;
   }
 
   const affectedSessions = await UserSession.findAll({ where: sessionWhere });
@@ -748,6 +782,7 @@ async function restrictDevice({
     regionId: actorUser.region_id,
     companyId: actorUser.company_id,
     purchasingCenterId: actorUser.purchasing_center_id,
+    gclProducerId: actorUser.gcl_producer_id,
     details: {
       restrictionId: restriction.restriction_id,
       reason: reason.trim(),
@@ -873,6 +908,7 @@ async function restrictIp({
     region_id: actorUser.region_id || null,
     company_id: actorUser.company_id || null,
     purchasing_center_id: actorUser.purchasing_center_id || null,
+    gcl_producer_id: actorUser.gcl_producer_id || null,
     restriction_reason: reason.trim(),
     restricted_by: actorUser.user_id,
     restricted_at: new Date(),
@@ -891,6 +927,8 @@ async function restrictIp({
     sessionWhere.company_id = actorUser.company_id;
   } else if (actorUser.is_purchasing_center && actorUser.purchasing_center_id) {
     sessionWhere.purchasing_center_id = actorUser.purchasing_center_id;
+  } else if (actorUser.is_gcl_producer && actorUser.gcl_producer_id) {
+    sessionWhere.gcl_producer_id = actorUser.gcl_producer_id;
   }
 
   const affectedSessions = await UserSession.findAll({ where: sessionWhere });
@@ -917,6 +955,7 @@ async function restrictIp({
     regionId: actorUser.region_id,
     companyId: actorUser.company_id,
     purchasingCenterId: actorUser.purchasing_center_id,
+    gclProducerId: actorUser.gcl_producer_id,
     details: {
       restrictionId: restriction.restriction_id,
       reason: reason.trim(),

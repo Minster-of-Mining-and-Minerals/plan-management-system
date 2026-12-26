@@ -29,17 +29,19 @@ export default function CreateRole({
   forceRegional = false,
   forceCompany = false,
   forcePurchasingCenter = false,
+  forceGclProducer = false,
 }: {
   roleId?: string;
   backPath?: string;
   forceRegional?: boolean;
   forceCompany?: boolean;
   forcePurchasingCenter?: boolean;
+  forceGclProducer?: boolean;
 }) {
   const { id: paramId } = useParams<{ id?: string }>();
   const router = useRouter();
   const { data: session } = useSession();
-  const isScopedRole = forceRegional || forceCompany || forcePurchasingCenter;
+  const isScopedRole = forceRegional || forceCompany || forcePurchasingCenter || forceGclProducer;
   const id = isScopedRole ? roleId : (roleId || paramId);
   const isEditMode = Boolean(id && id !== "create" && id !== "new");
 
@@ -76,19 +78,32 @@ export default function CreateRole({
     can("PURCHASING_CENTER_ROLES:CREATE") ||
     can("PURCHASING_CENTER_ROLES:MANAGE") ||
     can("PURCHASING_CENTERS:MANAGE");
+  const canCreateGclProducer =
+    isSuperAdmin ||
+    can("GCL_ROLES:CREATE") ||
+    can("GCL_ROLES:MANAGE") ||
+    can("GCL_PRODUCERS:MANAGE");
+
+  const isGclProducerRole =
+    forceGclProducer ||
+    roleResponse?.scope === "gcl_producer" ||
+    (scopeParam === "gcl_producer" && canCreateGclProducer);
 
   const isPurchasingCenterRole =
-    forcePurchasingCenter ||
-    roleResponse?.scope === "purchasing_center" ||
-    (scopeParam === "purchasing_center" && canCreatePurchasingCenter);
+    !isGclProducerRole &&
+    (forcePurchasingCenter ||
+      roleResponse?.scope === "purchasing_center" ||
+      (scopeParam === "purchasing_center" && canCreatePurchasingCenter));
 
   const isCompanyRole =
+    !isGclProducerRole &&
     !isPurchasingCenterRole &&
     (forceCompany ||
       roleResponse?.scope === "company" ||
       (scopeParam === "company" && canCreateCompany));
 
   const isRegionalRole =
+    !isGclProducerRole &&
     !isPurchasingCenterRole &&
     !isCompanyRole &&
     (forceRegional ||
@@ -106,10 +121,13 @@ export default function CreateRole({
     !structureId &&
     !isRegionalRole &&
     !isCompanyRole &&
-    !isPurchasingCenterRole;
+    !isPurchasingCenterRole &&
+    !isGclProducerRole;
 
   const permissionQueryArgs =
-    isPurchasingCenterRole
+    isGclProducerRole
+      ? { scope: "gcl_producer" as const }
+      : isPurchasingCenterRole
       ? { scope: "purchasing_center" as const }
       : isCompanyRole
       ? { scope: "company" as const }
@@ -150,9 +168,17 @@ export default function CreateRole({
       return r.startsWith("company_") || r === "companies";
     };
 
+    const isGclProducerResource = (resource: string) => {
+      const r = (resource || "").toLowerCase();
+      return r.startsWith("gcl_") && r !== "gcl_producers" && r !== "gcl_operations";
+    };
+
     const activePermissions = (permissionsResponse || []).filter(
       (p: Permission) => {
         if (p.is_active !== true) return false;
+        if (isGclProducerRole) {
+          return isGclProducerResource(p.resource);
+        }
         if (isPurchasingCenterRole) {
           return isPurchasingCenterResource(p.resource);
         }
@@ -168,7 +194,8 @@ export default function CreateRole({
         return (
           !isRegionalResource(p.resource) &&
           !isCompanyResource(p.resource) &&
-          !isPurchasingCenterResource(p.resource)
+          !isPurchasingCenterResource(p.resource) &&
+          !isGclProducerResource(p.resource)
         );
       }
     );
@@ -195,6 +222,7 @@ export default function CreateRole({
     isRegionalRole,
     isCompanyRole,
     isPurchasingCenterRole,
+    isGclProducerRole,
     isSuperAdmin,
     editingSystemRole,
   ]);
@@ -383,7 +411,7 @@ export default function CreateRole({
       return;
     }
 
-    if (!isEditMode && !isGlobalRoleCreation && !structureId && !isRegionalRole && !isCompanyRole && !isPurchasingCenterRole) {
+    if (!isEditMode && !isGlobalRoleCreation && !structureId && !isRegionalRole && !isCompanyRole && !isPurchasingCenterRole && !isGclProducerRole) {
       actionFeedback.error("Select a structure before creating a role.");
       return;
     }
@@ -402,7 +430,9 @@ export default function CreateRole({
         actionFeedback.success("Role updated successfully!");
         router.push(
           backPath ||
-            (isPurchasingCenterRole
+            (isGclProducerRole
+              ? "/users/roles?tab=gcl_producer"
+              : isPurchasingCenterRole
               ? "/users/roles?tab=purchasing_center"
               : isCompanyRole
               ? "/users/roles?tab=company"
@@ -415,7 +445,12 @@ export default function CreateRole({
           name: name.trim(),
           description: description.trim(),
           permission_ids: selectedPermissionIds,
-          ...(isPurchasingCenterRole
+          ...(isGclProducerRole
+            ? {
+                scope: "gcl_producer" as any,
+                gcl_producer_id: (session?.user as any)?.gcl_producer_id || paramId || undefined,
+              }
+            : isPurchasingCenterRole
             ? {
                 scope: "purchasing_center" as any,
                 purchasing_center_id: (session?.user as any)?.purchasing_center_id || paramId || undefined,

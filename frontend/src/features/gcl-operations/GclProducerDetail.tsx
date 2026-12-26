@@ -17,7 +17,8 @@ import {
   Trash2,
   Users,
   Mail,
-  Phone,
+  Shield,
+  KeyRound,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -53,16 +54,19 @@ import {
 import { useGetUsersQuery, useCreateUserMutation } from "@/redux/api/userApi";
 import { useGetRolesQuery } from "@/redux/api/roleApi";
 import { GclOperationsDashboardView } from "./GclOperationsDashboardView";
+import { GclUserManagement } from "./GclUserManagement";
+import GclRoleList from "@/features/template/component/roleList/GclRoleList";
+import PermissionList from "@/features/template/component/permissionList/permissionList";
 import type { ActionButton } from "@/types/tableLayout";
 
-type TabType = "overview" | "facilities" | "departments" | "users";
+type TabType = "overview" | "facilities" | "departments" | "users" | "roles" | "permissions";
 
 export function GclProducerDetail({ producerId }: { producerId: string }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const tabParam = searchParams.get("tab") as TabType | null;
   const [activeTab, setActiveTab] = useState<TabType>(
-    tabParam && ["overview", "facilities", "departments", "users"].includes(tabParam)
+    tabParam && ["overview", "facilities", "departments", "users", "roles", "permissions"].includes(tabParam)
       ? tabParam
       : "overview"
   );
@@ -336,54 +340,6 @@ export function GclProducerDetail({ producerId }: { producerId: string }) {
     },
   ], [producerId, deleteDept, refetchDept]);
 
-  const userColumns = useMemo<ColumnDef<any>[]>(() => [
-    {
-      accessorKey: "full_name",
-      header: "User",
-      cell: ({ row }) => (
-        <div>
-          <div className="font-semibold">{row.original.full_name}</div>
-          <div className="text-xs text-muted-foreground flex items-center gap-1">
-            <Mail className="w-3 h-3" /> {row.original.email}
-          </div>
-        </div>
-      ),
-    },
-    {
-      accessorKey: "phone_number",
-      header: "Phone",
-      cell: ({ row }) => (
-        <span className="text-xs flex items-center gap-1">
-          <Phone className="w-3 h-3 text-muted-foreground" />
-          {row.original.phone_number || "—"}
-        </span>
-      ),
-    },
-    {
-      id: "department",
-      header: "Department",
-      cell: ({ row }) => <span className="text-xs">{row.original.gclStructure?.name || "—"}</span>,
-    },
-    {
-      id: "roles",
-      header: "Roles",
-      cell: ({ row }) => (
-        <div className="flex flex-wrap gap-1">
-          {(row.original.roles || []).map((r: any) => (
-            <Badge key={r.role_id} variant="outline" className="text-[10px]">
-              {r.name}
-            </Badge>
-          ))}
-        </div>
-      ),
-    },
-    {
-      accessorKey: "is_active",
-      header: "Status",
-      cell: ({ row }) => <ActiveStatusBadge isActive={row.original.is_active} />,
-    },
-  ], []);
-
   if (isLoading) return <Loading01 />;
   if (isError || !producer) {
     return <div className="p-8 text-center text-sm text-muted-foreground">GCL Producer not found.</div>;
@@ -394,6 +350,8 @@ export function GclProducerDetail({ producerId }: { producerId: string }) {
     { id: "facilities", label: `Facilities (${facilities.length})`, icon: <Factory className="w-4 h-4" /> },
     { id: "departments", label: `Departments (${departments.length})`, icon: <Layers className="w-4 h-4" /> },
     { id: "users", label: `Users (${users.length})`, icon: <Users className="w-4 h-4" /> },
+    { id: "roles", label: "Roles", icon: <Shield className="w-4 h-4" /> },
+    { id: "permissions", label: "Permissions", icon: <KeyRound className="w-4 h-4" /> },
   ];
 
   return (
@@ -516,27 +474,20 @@ export function GclProducerDetail({ producerId }: { producerId: string }) {
       )}
 
       {activeTab === "users" && (
-        <TableLayout
-          title="GCL Producer Users"
-          description={`Manage user accounts, department assignments, and GCL-scoped roles for ${producer.name}.`}
-          actions={[
-            {
-              label: "Create User",
-              icon: <Plus className="h-4 w-4" />,
-              variant: "default",
-              onClick: () => {
-                const defaultRole =
-                  (gclRoles as any[]).find((r) => String(r.name).toLowerCase().includes("administrator")) ||
-                  (gclRoles as any[])[0];
-                setUserRoleId(defaultRole?.role_id || "");
-                setUserModalOpen(true);
-              },
-            } as ActionButton,
-          ]}
-        >
-          <DataTable columns={userColumns} data={users} isLoading={isUsersLoading} />
-        </TableLayout>
+        <GclUserManagement
+          producerId={producerId}
+          producerName={producer.name}
+        />
       )}
+
+      {activeTab === "roles" && (
+        <GclRoleList
+          producerId={producerId}
+          basePath={`/gcl-producers/${producerId}/users/roles`}
+        />
+      )}
+
+      {activeTab === "permissions" && <PermissionList isGclProducerOnly />}
 
       {/* Facility Modal */}
       <Dialog open={facModalOpen} onOpenChange={setFacModalOpen}>

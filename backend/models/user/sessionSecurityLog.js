@@ -71,6 +71,10 @@ module.exports = (sequelize, DataTypes) => {
         type: DataTypes.UUID,
         allowNull: true,
       },
+      gcl_producer_id: {
+        type: DataTypes.UUID,
+        allowNull: true,
+      },
       details: {
         type: DataTypes.JSONB,
         allowNull: true,

@@ -46,20 +46,26 @@ export default function PermissionList({
   isRegionalOnly = false,
   isCompanyOnly = false,
   isPurchasingCenterOnly = false,
+  isGclProducerOnly = false,
 }: {
   isRegionalOnly?: boolean;
   isCompanyOnly?: boolean;
   isPurchasingCenterOnly?: boolean;
+  isGclProducerOnly?: boolean;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const tabParam = searchParams.get("tab");
-  const activeTab = isPurchasingCenterOnly
+  const activeTab = isGclProducerOnly
+    ? "gcl_producer"
+    : isPurchasingCenterOnly
     ? "purchasing_center"
     : isCompanyOnly
     ? "company"
     : isRegionalOnly
     ? "regional"
+    : tabParam === "gcl_producer"
+    ? "gcl_producer"
     : tabParam === "purchasing_center"
     ? "purchasing_center"
     : tabParam === "company"
@@ -73,11 +79,12 @@ export default function PermissionList({
   const [expandedResource, setExpandedResource] = useState<string | null>(null);
 
   const queryParams = useMemo(() => {
+    if (isGclProducerOnly) return { scope: "gcl_producer" as const };
     if (isPurchasingCenterOnly) return { scope: "purchasing_center" as const };
     if (isCompanyOnly) return { scope: "company" as const };
     if (isRegionalOnly) return { scope: "regional" as const };
     return undefined;
-  }, [isRegionalOnly, isCompanyOnly, isPurchasingCenterOnly]);
+  }, [isRegionalOnly, isCompanyOnly, isPurchasingCenterOnly, isGclProducerOnly]);
 
   const {
     data: apiResponse,
@@ -145,15 +152,23 @@ export default function PermissionList({
     return r.startsWith("company_") || r === "companies";
   };
 
-  // Divide permissions into System vs Regional vs Company vs Purchasing Center
-  const { systemPermissions, regionalPermissions, companyPermissions, purchasingCenterPermissions } = useMemo(() => {
+  const isGclProducerResource = (resource: string) => {
+    const r = resource.toLowerCase();
+    return r.startsWith("gcl_") && r !== "gcl_producers" && r !== "gcl_operations";
+  };
+
+  // Divide permissions into System vs Regional vs Company vs Purchasing Center vs GCL Producer
+  const { systemPermissions, regionalPermissions, companyPermissions, purchasingCenterPermissions, gclProducerPermissions } = useMemo(() => {
     const system: Permission[] = [];
     const regional: Permission[] = [];
     const company: Permission[] = [];
     const purchasingCenter: Permission[] = [];
+    const gclProducer: Permission[] = [];
 
     for (const p of permissions) {
-      if (isPurchasingCenterResource(p.resource)) {
+      if (isGclProducerResource(p.resource)) {
+        gclProducer.push(p);
+      } else if (isPurchasingCenterResource(p.resource)) {
         purchasingCenter.push(p);
       } else if (isCompanyResource(p.resource)) {
         company.push(p);
@@ -163,15 +178,25 @@ export default function PermissionList({
         system.push(p);
       }
     }
-    return { systemPermissions: system, regionalPermissions: regional, companyPermissions: company, purchasingCenterPermissions: purchasingCenter };
+    return {
+      systemPermissions: system,
+      regionalPermissions: regional,
+      companyPermissions: company,
+      purchasingCenterPermissions: purchasingCenter,
+      gclProducerPermissions: gclProducer,
+    };
   }, [permissions]);
 
-  const currentPermissions = isPurchasingCenterOnly
+  const currentPermissions = isGclProducerOnly
+    ? permissions.filter((p) => isGclProducerResource(p.resource))
+    : isPurchasingCenterOnly
     ? permissions.filter((p) => isPurchasingCenterResource(p.resource))
     : isCompanyOnly
     ? permissions.filter((p) => isCompanyResource(p.resource))
     : isRegionalOnly
     ? permissions.filter((p) => isRegionalResource(p.resource))
+    : activeTab === "gcl_producer"
+    ? gclProducerPermissions
     : activeTab === "purchasing_center"
     ? purchasingCenterPermissions
     : activeTab === "company"
@@ -296,14 +321,18 @@ export default function PermissionList({
       <div className="w-full bg-white dark:bg-card border border-border rounded-xl shadow-sm overflow-hidden">
         <PermissionHeader
           title={
-            isCompanyOnly
+            isGclProducerOnly
+              ? "GCL Producer Permission Management"
+              : isCompanyOnly
               ? "Company Permission Management"
               : isRegionalOnly
               ? "Regional Permission Management"
               : "Permission Management"
           }
           description={
-            isCompanyOnly
+            isGclProducerOnly
+              ? "View and manage permissions applicable to GCL producer operations and workspace access"
+              : isCompanyOnly
               ? "View and manage permissions applicable to company operations and workspace access"
               : isRegionalOnly
               ? "View and manage permissions applicable to regional operations and security"
@@ -312,8 +341,8 @@ export default function PermissionList({
         />
 
         <div className="p-6 space-y-6">
-          {/* Tab bar dividing System vs Regional vs Company Permissions */}
-          {!isRegionalOnly && !isCompanyOnly && (
+          {/* Tab bar dividing System vs Regional vs Company vs GCL Permissions */}
+          {!isRegionalOnly && !isCompanyOnly && !isPurchasingCenterOnly && !isGclProducerOnly && (
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full sm:w-auto">
                 <TabsList>
@@ -329,11 +358,17 @@ export default function PermissionList({
                     <Building2 className="h-4 w-4" />
                     <span>Company Permissions ({companyPermissions.length})</span>
                   </TabsTrigger>
+                  <TabsTrigger value="gcl_producer">
+                    <Building2 className="h-4 w-4" />
+                    <span>GCL Permissions ({gclProducerPermissions.length})</span>
+                  </TabsTrigger>
                 </TabsList>
               </Tabs>
 
               <span className="text-xs text-muted-foreground hidden sm:inline">
-                {activeTab === "company"
+                {activeTab === "gcl_producer"
+                  ? "Restricted to GCL producer management domain"
+                  : activeTab === "company"
                   ? "Restricted to company management domain"
                   : activeTab === "regional"
                   ? "Restricted to regional management domain"

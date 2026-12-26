@@ -76,6 +76,10 @@ module.exports = (sequelize, DataTypes) => {
         type: DataTypes.UUID,
         allowNull: true,
       },
+      gcl_producer_id: {
+        type: DataTypes.UUID,
+        allowNull: true,
+      },
       restriction_reason: {
         type: DataTypes.STRING(255),
         allowNull: false,

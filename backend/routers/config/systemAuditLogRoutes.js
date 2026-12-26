@@ -18,6 +18,7 @@ const AUDIT_READ_PERMS = [
   ["REGIONAL_AUDIT_LOGS", "READ"],
   ["COMPANY_AUDIT_LOGS", "READ"],
   ["PURCHASING_CENTER_AUDIT_LOGS", "READ"],
+  ["GCL_AUDIT_LOGS", "READ"],
 ];
 
 router.use(authenticateToken);

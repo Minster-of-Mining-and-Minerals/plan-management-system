@@ -13,7 +13,7 @@ const listQuerySchema = Joi.object({
     .valid("create", "update", "delete", "restore", "view", "download_attachment", "login", "logout")
     .optional(),
   portal: Joi.string()
-    .valid("federal", "company", "regional", "zone", "woreda", "purchasing_center")
+    .valid("federal", "company", "regional", "zone", "woreda", "purchasing_center", "gcl_producer")
     .optional(),
   entity_id: Joi.string().guid({ version: ["uuidv4", "uuidv5"] }).optional(),
   search: Joi.string().trim().max(200).optional(),

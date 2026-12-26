@@ -14,7 +14,7 @@ async function resolveAuditLogUserWhere(req, query = {}) {
     const portal = query.portal;
     const entityId = query.entity_id;
     if (portal === "federal") {
-      return { region_id: null, company_id: null, purchasing_center_id: null };
+      return { region_id: null, company_id: null, purchasing_center_id: null, gcl_producer_id: null };
     }
     if (portal === "company") {
       return { company_id: entityId || { [Op.ne]: null } };
@@ -25,20 +25,23 @@ async function resolveAuditLogUserWhere(req, query = {}) {
     if (portal === "purchasing_center") {
       return { purchasing_center_id: entityId || { [Op.ne]: null } };
     }
+    if (portal === "gcl_producer") {
+      return { gcl_producer_id: entityId || { [Op.ne]: null } };
+    }
     return null;
   }
   if (req.user?.is_regional && req.user?.region_id) {
-    const descIds =
-      Array.isArray(req.user.descendant_region_ids) && req.user.descendant_region_ids.length
-        ? req.user.descendant_region_ids
-        : [req.user.region_id];
-    return { region_id: { [Op.in]: descIds } };
+    // Strict exact unit isolation: Region sees only Region, Zone sees only Zone, Woreda sees only Woreda
+    return { region_id: req.user.region_id };
   }
   if (req.user?.is_company && req.user?.company_id) {
     return { company_id: req.user.company_id };
   }
   if (req.user?.is_purchasing_center && req.user?.purchasing_center_id) {
     return { purchasing_center_id: req.user.purchasing_center_id };
+  }
+  if (req.user?.is_gcl_producer && req.user?.gcl_producer_id) {
+    return { gcl_producer_id: req.user.gcl_producer_id };
   }
   const perms = new Set(
     (req.user?.permissions || []).map((p) => String(p).toUpperCase())
@@ -63,6 +66,7 @@ async function resolveAuditLogUserWhere(req, query = {}) {
       region_id: null,
       company_id: null,
       purchasing_center_id: null,
+      gcl_producer_id: null,
     };
   }
   return { user_id: req.user?.user_id || null };
@@ -141,7 +145,7 @@ const getSystemAuditLogById = async (req, res) => {
         {
           model: User,
           as: "changedByUser",
-          attributes: ["user_id", "full_name", "email", "government_structure_id", "region_id", "company_id", "purchasing_center_id"],
+          attributes: ["user_id", "full_name", "email", "government_structure_id", "region_id", "company_id", "purchasing_center_id", "gcl_producer_id"],
         },
       ],
     });
@@ -161,16 +165,17 @@ const getSystemAuditLogById = async (req, res) => {
         );
         allowed = visibleIds.has(actor.government_structure_id);
       } else if (req.user?.region_id && actor?.region_id) {
-        const descIds =
-          Array.isArray(req.user.descendant_region_ids) && req.user.descendant_region_ids.length
-            ? req.user.descendant_region_ids
-            : [req.user.region_id];
-        allowed = descIds.includes(actor.region_id);
+        allowed = actor.region_id === req.user.region_id;
       } else if (req.user?.company_id && actor?.company_id === req.user.company_id) {
         allowed = true;
       } else if (
         req.user?.purchasing_center_id &&
         actor?.purchasing_center_id === req.user.purchasing_center_id
+      ) {
+        allowed = true;
+      } else if (
+        req.user?.gcl_producer_id &&
+        actor?.gcl_producer_id === req.user.gcl_producer_id
       ) {
         allowed = true;
       } else if (actor?.user_id && actor.user_id === req.user?.user_id) {

@@ -11,7 +11,7 @@ export default function GclProducerUserSessionsPage() {
     <div className="p-2">
       <UserSessionsAdminView
         domain="gcl_producer"
-        companyId={producerId}
+        gclProducerId={producerId}
         title="GCL Producer User Sessions & Device Control"
         description="Monitor and manage active user sessions and authorized devices for this GCL producer"
       />

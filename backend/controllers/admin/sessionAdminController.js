@@ -10,6 +10,7 @@ const {
   Region,
   Company,
   PurchasingCenter,
+  GclProducer,
   GovernmentStructure,
 } = db;
 const {
@@ -37,7 +38,7 @@ async function resolveFederalSectorUserIds(actorUser) {
   );
   if (isSuperAdmin) return null;
   if (actorUser.company_support_company_id) return null;
-  if (actorUser.is_regional || actorUser.is_company || actorUser.is_purchasing_center) {
+  if (actorUser.is_regional || actorUser.is_company || actorUser.is_purchasing_center || actorUser.is_gcl_producer) {
     return null;
   }
   if (!actorUser.government_structure_id) return null;
@@ -71,16 +72,17 @@ function applyScopeFilter(whereClause, actorUser, sectorUserIds = null, userFiel
 
   if (actorUser.is_regional) {
     whereClause.domain = "regional";
-    const descIds = Array.isArray(actorUser.descendant_region_ids) && actorUser.descendant_region_ids.length
-      ? actorUser.descendant_region_ids
-      : [actorUser.region_id];
-    whereClause.region_id = { [Op.in]: descIds };
+    // Strict exact unit isolation: Region sees only Region, Zone sees only Zone, Woreda sees only Woreda
+    whereClause.region_id = actorUser.region_id;
   } else if (actorUser.is_company) {
     whereClause.domain = "company";
     whereClause.company_id = actorUser.company_id;
   } else if (actorUser.is_purchasing_center) {
     whereClause.domain = "purchasing_center";
     whereClause.purchasing_center_id = actorUser.purchasing_center_id;
+  } else if (actorUser.is_gcl_producer) {
+    whereClause.domain = "gcl_producer";
+    whereClause.gcl_producer_id = actorUser.gcl_producer_id;
   } else if (actorUser.is_federal || actorUser.government_structure_id) {
     whereClause.domain = "federal";
     if (Array.isArray(sectorUserIds)) {
@@ -101,6 +103,7 @@ function applySuperAdminQueryScope(whereClause, actorUser, query = {}) {
   if (query.region_id) whereClause.region_id = query.region_id;
   if (query.company_id) whereClause.company_id = query.company_id;
   if (query.purchasing_center_id) whereClause.purchasing_center_id = query.purchasing_center_id;
+  if (query.gcl_producer_id) whereClause.gcl_producer_id = query.gcl_producer_id;
   return whereClause;
 }
 
@@ -207,6 +210,7 @@ const getSessions = async (req, res) => {
       region_id = "",
       company_id = "",
       purchasing_center_id = "",
+      gcl_producer_id = "",
       user_id = "",
     } = req.query;
 
@@ -239,6 +243,7 @@ const getSessions = async (req, res) => {
       if (region_id) whereClause.region_id = region_id;
       if (company_id) whereClause.company_id = company_id;
       if (purchasing_center_id) whereClause.purchasing_center_id = purchasing_center_id;
+      if (gcl_producer_id) whereClause.gcl_producer_id = gcl_producer_id;
     }
 
     // Search filter across IP, device, browser, OS, and User name/email
@@ -271,11 +276,13 @@ const getSessions = async (req, res) => {
             "region_id",
             "company_id",
             "purchasing_center_id",
+            "gcl_producer_id",
           ],
           include: [
             { model: Region, as: "region", attributes: ["region_id", "name"] },
             { model: Company, as: "company", attributes: ["company_id", "name"] },
             { model: PurchasingCenter, as: "purchasingCenter", attributes: ["purchasing_center_id", "name"] },
+            { model: GclProducer, as: "gclProducer", attributes: ["producer_id", "name"] },
             { model: GovernmentStructure, as: "governmentStructure", attributes: ["government_structure_id", "name"] },
           ],
         },
@@ -304,6 +311,7 @@ const getSessions = async (req, res) => {
               s.user.region?.name ||
               s.user.company?.name ||
               s.user.purchasingCenter?.name ||
+              s.user.gclProducer?.name ||
               s.user.governmentStructure?.name ||
               "Federal Authority",
           }

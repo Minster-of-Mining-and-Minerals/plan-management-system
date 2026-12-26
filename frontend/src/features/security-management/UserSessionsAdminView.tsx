@@ -85,6 +85,7 @@ interface UserSessionsAdminViewProps {
   regionId?: string;
   companyId?: string;
   purchasingCenterId?: string;
+  gclProducerId?: string;
   title?: string;
   description?: string;
 }
@@ -108,6 +109,7 @@ export function UserSessionsAdminView({
   regionId,
   companyId,
   purchasingCenterId,
+  gclProducerId,
   title = "User Sessions & Device Control",
   description = "Manage active sessions, revoke credentials, and enforce device & IP security policies",
 }: UserSessionsAdminViewProps) {
@@ -134,6 +136,7 @@ export function UserSessionsAdminView({
     region_id: regionId,
     company_id: companyId,
     purchasing_center_id: purchasingCenterId,
+    gcl_producer_id: gclProducerId,
   };
 
   // Query Params

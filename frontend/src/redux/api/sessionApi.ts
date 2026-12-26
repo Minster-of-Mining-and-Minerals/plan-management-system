@@ -212,6 +212,7 @@ export const sessionApi = baseApi.injectEndpoints({
         region_id?: string;
         company_id?: string;
         purchasing_center_id?: string;
+        gcl_producer_id?: string;
       } | void
     >({
       query: (params) =>
@@ -233,6 +234,7 @@ export const sessionApi = baseApi.injectEndpoints({
         region_id?: string;
         company_id?: string;
         purchasing_center_id?: string;
+        gcl_producer_id?: string;
         user_id?: string;
       } | void
     >({

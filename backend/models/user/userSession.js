@@ -115,6 +115,10 @@ module.exports = (sequelize, DataTypes) => {
         type: DataTypes.UUID,
         allowNull: true,
       },
+      gcl_producer_id: {
+        type: DataTypes.UUID,
+        allowNull: true,
+      },
       government_structure_id: {
         type: DataTypes.UUID,
         allowNull: true,
