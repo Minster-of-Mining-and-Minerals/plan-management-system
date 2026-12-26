@@ -55,6 +55,7 @@ async function logSecurityEvent({
   regionId = null,
   companyId = null,
   purchasingCenterId = null,
+  gclProducerId = null,
   details = null,
   transaction = null,
 }) {
@@ -142,7 +143,7 @@ async function checkIpRestriction(clientIp, { domain, organizationId, regionId, 
 /**
  * Check if a device fingerprint is restricted for the given user/scope
  */
-async function checkDeviceRestriction(deviceFingerprintHash, userId, { domain, organizationId, regionId, companyId, purchasingCenterId }) {
+async function checkDeviceRestriction(deviceFingerprintHash, userId, { domain, organizationId, regionId, companyId, purchasingCenterId, gclProducerId }) {
   if (!deviceFingerprintHash) return null;
 
   const now = new Date();
