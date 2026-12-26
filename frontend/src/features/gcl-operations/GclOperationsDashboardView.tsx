@@ -1,19 +1,22 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useMemo } from "react";
 import {
   Flame,
   Factory,
   Droplets,
   Truck,
-  Package,
+  Database,
   Clock,
   CheckCircle2,
   AlertTriangle,
-  Activity,
+  BarChart2,
+  Settings,
+  FileText,
+  Calendar,
+  Building2,
   RefreshCw,
 } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import Loading01 from "@/features/template/component/Loading/Loading01";
@@ -30,11 +33,16 @@ import {
   YAxis,
   CartesianGrid,
   Tooltip,
-  Legend,
+  LabelList,
+  PieChart,
+  Pie,
+  Cell,
 } from "recharts";
 
 export function GclOperationsDashboardView({ producerId }: { producerId?: string }) {
   const [selectedSiteId, setSelectedSiteId] = useState<string>("all");
+  const [selectedPeriod, setSelectedPeriod] = useState<string>("today");
+
   const { data: sites = [] } = useGetGclSitesQuery(
     producerId ? { gcl_producer_id: producerId } : undefined
   );
@@ -48,329 +56,493 @@ export function GclOperationsDashboardView({ producerId }: { producerId?: string
     ...(selectedSiteId !== "all" ? { site_id: selectedSiteId } : {}),
   });
 
+  const selectedSiteLabel = useMemo(() => {
+    if (selectedSiteId === "all") return "Calub – LNG Plant (All Sites)";
+    const s = sites.find((x) => x.site_id === selectedSiteId);
+    return s ? `${s.name} (${s.code})` : "Calub – LNG Plant";
+  }, [selectedSiteId, sites]);
+
+  const gasUtilData = useMemo(() => {
+    const gu = dashboard?.gas_utilization;
+    if (!gu) return [];
+    const items = [
+      { name: "To LNG Plant", value: Number(gu.lng_plant_m3 || 0), color: "#16a34a" },
+      { name: "To Crypto Mining", value: Number(gu.crypto_mining_m3 || 0), color: "#2563eb" },
+    ];
+    const campOther = Number(gu.camp_m3 || 0) + Number(gu.other_m3 || 0);
+    if (campOther > 0) {
+      items.push({ name: "Camp / Other", value: campOther, color: "#0ea5e9" });
+    }
+    return items.filter((i) => i.value > 0);
+  }, [dashboard?.gas_utilization]);
+
+  const gasUtilTotal = useMemo(
+    () => gasUtilData.reduce((s, d) => s + d.value, 0) || Number(dashboard?.gas_utilization?.total_m3 || 0),
+    [gasUtilData, dashboard?.gas_utilization]
+  );
+
   if (isLoading) return <Loading01 />;
 
   const kpis = dashboard?.kpis;
-  const fmt = (v: number | null | undefined) =>
-    v === null || v === undefined ? "—" : Number(v).toLocaleString();
+  const fmt = (v: number | null | undefined, decimals = 2) => {
+    if (v === null || v === undefined) return "—";
+    return Number(v).toLocaleString(undefined, {
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals,
+    });
+  };
+  const fmtInt = (v: number | null | undefined) => {
+    if (v === null || v === undefined) return "—";
+    return Number(v).toLocaleString(undefined, { maximumFractionDigits: 0 });
+  };
+
+  const renderDelta = (pct: number | null | undefined) => {
+    if (pct === null || pct === undefined) {
+      return <span className="text-[11px] text-slate-400">No prior day comparison</span>;
+    }
+    const positive = pct >= 0;
+    return (
+      <span
+        className={`text-[11px] font-semibold flex items-center gap-1 ${
+          positive ? "text-emerald-600" : "text-rose-600"
+        }`}
+      >
+        <span>{positive ? "▲" : "▼"}</span>
+        <span>
+          {positive ? "+" : ""}
+          {pct}% vs. yesterday
+        </span>
+      </span>
+    );
+  };
 
   return (
-    <div className="space-y-6">
-      {/* Header & Site Filter */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="space-y-5 bg-slate-50/60 dark:bg-transparent p-1 rounded-xl">
+      {/* Top Header Bar matching Reference Template */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">
-            GCL Production Dashboard
+          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
+            Production Dashboard
           </h1>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Calub &amp; Hilala Natural Gas, LNG &amp; Condensate Operational Performance (Approved Records Only)
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            {selectedSiteLabel} &mdash; Operational Performance Overview
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            value={selectedSiteId}
-            onChange={(e) => setSelectedSiteId(e.target.value)}
-            className="h-9 rounded-md border border-input bg-background px-3 text-xs"
-          >
-            <option value="all">All Sites &amp; Facilities</option>
-            {sites.map((s) => (
-              <option key={s.site_id} value={s.site_id}>
-                {s.name} ({s.code})
-              </option>
-            ))}
-          </select>
+        <div className="flex flex-wrap items-center gap-3">
+          {/* Site / Facility Selector Pill */}
+          <div className="flex flex-col">
+            <span className="text-[10px] font-medium text-slate-500 mb-1">Site / Facility</span>
+            <div className="flex items-center gap-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-2.5 h-9 shadow-2xs">
+              <Building2 className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+              <select
+                value={selectedSiteId}
+                onChange={(e) => setSelectedSiteId(e.target.value)}
+                className="bg-transparent text-xs font-medium text-slate-800 dark:text-slate-200 focus:outline-none pr-2"
+              >
+                <option value="all">Calub &ndash; LNG Plant (All)</option>
+                {sites.map((s) => (
+                  <option key={s.site_id} value={s.site_id}>
+                    {s.name} ({s.code})
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
 
-          <Badge variant="outline" className="h-9 px-3 text-xs gap-1.5 font-mono">
-            <Clock className="h-3.5 w-3.5 text-teal-600" />
-            {dashboard?.reference_date
-              ? `${dashboard.reference_date} (08:00–08:00)`
-              : "08:00–08:00 Window"}
-          </Badge>
+          {/* Period Selector Pill */}
+          <div className="flex flex-col">
+            <span className="text-[10px] font-medium text-slate-500 mb-1">Period</span>
+            <div className="flex items-center gap-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-2.5 h-9 shadow-2xs">
+              <Calendar className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+              <select
+                value={selectedPeriod}
+                onChange={(e) => setSelectedPeriod(e.target.value)}
+                className="bg-transparent text-xs font-medium text-slate-800 dark:text-slate-200 focus:outline-none pr-2"
+              >
+                <option value="today">Today</option>
+                <option value="weekly">Weekly</option>
+                <option value="monthly">Monthly (MTD)</option>
+                <option value="ytd">YTD</option>
+              </select>
+            </div>
+          </div>
 
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => refetch()}
-            disabled={isFetching}
-            className="h-9 text-xs gap-1.5"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? "animate-spin" : ""}`} />
-            Refresh
-          </Button>
+          {/* Operational Day Window Pill */}
+          <div className="flex flex-col">
+            <span className="text-[10px] font-medium text-transparent select-none mb-1">Window</span>
+            <div className="flex items-center gap-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-3 h-9 shadow-2xs text-xs">
+              <Calendar className="h-3.5 w-3.5 text-slate-500" />
+              <div className="leading-tight">
+                <div className="font-semibold text-slate-800 dark:text-slate-200">
+                  {dashboard?.reference_date || "Latest Approved"}
+                </div>
+                <div className="text-[10px] text-slate-500">(08:00 &ndash; 08:00)</div>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-col">
+            <span className="text-[10px] font-medium text-transparent select-none mb-1">Sync</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => refetch()}
+              disabled={isFetching}
+              className="h-9 text-xs gap-1.5 bg-white dark:bg-slate-900"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? "animate-spin" : ""}`} />
+              Refresh
+            </Button>
+          </div>
         </div>
       </div>
 
-      {/* Workflow Status Strip (kept separate from approved totals per ToR Sec. 11.3) */}
-      <div className="flex flex-wrap items-center gap-2 text-xs">
-        <span className="text-muted-foreground font-medium">Report Workflow:</span>
-        <Badge variant="secondary" className="text-[11px]">
-          Draft: {dashboard?.workflow_summary?.draft ?? 0}
-        </Badge>
-        <Badge className="bg-amber-100 text-amber-800 hover:bg-amber-100 text-[11px]">
-          Pending Review: {dashboard?.workflow_summary?.submitted ?? 0}
-        </Badge>
-        <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100 text-[11px]">
-          Approved: {dashboard?.workflow_summary?.approved ?? 0}
-        </Badge>
-        <Badge variant="destructive" className="text-[11px]">
-          Returned: {dashboard?.workflow_summary?.returned ?? 0}
-        </Badge>
-      </div>
-
-      {/* Top 5 KPI Cards (CHPM ToR Annex B) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-        <Card className="border-t-4 border-t-sky-600">
-          <CardHeader className="pb-2 flex flex-row items-center justify-between space-y-0">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
+      {/* Row 1: 5 KPI Cards (matching reference template) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+        {/* 1. Wellhead Gas Production */}
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs flex items-start gap-3">
+          <div className="w-10 h-10 rounded-full bg-blue-50 dark:bg-blue-950/60 flex items-center justify-center shrink-0">
+            <Flame className="h-5 w-5 text-blue-600" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-[11px] font-semibold text-slate-500 truncate">
               Wellhead Gas Production
-            </CardTitle>
-            <Flame className="h-4 w-4 text-sky-600" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-xl font-bold font-mono">
-              {fmt(kpis?.wellhead_gas_m3?.value)} <span className="text-xs font-normal">m³</span>
             </div>
-            {kpis?.wellhead_gas_m3?.change_pct !== null && kpis?.wellhead_gas_m3?.change_pct !== undefined && (
-              <p className="text-[11px] text-muted-foreground mt-1">
-                {kpis.wellhead_gas_m3.change_pct >= 0 ? "+" : ""}
-                {kpis.wellhead_gas_m3.change_pct}% vs. yesterday
-              </p>
-            )}
-          </CardContent>
-        </Card>
+            <div className="text-lg font-extrabold text-slate-900 dark:text-slate-100 mt-0.5 font-mono">
+              {fmtInt(kpis?.wellhead_gas_m3?.value)} <span className="text-xs font-bold">m³</span>
+            </div>
+            <div className="mt-1">{renderDelta(kpis?.wellhead_gas_m3?.change_pct)}</div>
+          </div>
+        </div>
 
-        <Card className="border-t-4 border-t-emerald-600">
-          <CardHeader className="pb-2 flex flex-row items-center justify-between space-y-0">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
+        {/* 2. LNG Produced */}
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs flex items-start gap-3">
+          <div className="w-10 h-10 rounded-full bg-emerald-50 dark:bg-emerald-950/60 flex items-center justify-center shrink-0">
+            <Factory className="h-5 w-5 text-emerald-600" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-[11px] font-semibold text-slate-500 truncate">
               LNG Produced
-            </CardTitle>
-            <Factory className="h-4 w-4 text-emerald-600" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-xl font-bold font-mono">
-              {fmt(kpis?.lng_produced_ton?.value)} <span className="text-xs font-normal">Ton</span>
             </div>
-            {kpis?.lng_produced_ton?.change_pct !== null && kpis?.lng_produced_ton?.change_pct !== undefined && (
-              <p className="text-[11px] text-muted-foreground mt-1">
-                {kpis.lng_produced_ton.change_pct >= 0 ? "+" : ""}
-                {kpis.lng_produced_ton.change_pct}% vs. yesterday
-              </p>
-            )}
-          </CardContent>
-        </Card>
+            <div className="text-lg font-extrabold text-slate-900 dark:text-slate-100 mt-0.5 font-mono">
+              {fmt(kpis?.lng_produced_ton?.value)} <span className="text-xs font-bold">Ton</span>
+            </div>
+            <div className="mt-1">{renderDelta(kpis?.lng_produced_ton?.change_pct)}</div>
+          </div>
+        </div>
 
-        <Card className="border-t-4 border-t-amber-500">
-          <CardHeader className="pb-2 flex flex-row items-center justify-between space-y-0">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
+        {/* 3. Condensate Produced */}
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs flex items-start gap-3">
+          <div className="w-10 h-10 rounded-full bg-amber-50 dark:bg-amber-950/60 flex items-center justify-center shrink-0">
+            <Droplets className="h-5 w-5 text-amber-500" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-[11px] font-semibold text-slate-500 truncate">
               Condensate Produced
-            </CardTitle>
-            <Droplets className="h-4 w-4 text-amber-500" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-xl font-bold font-mono">
-              {fmt(kpis?.condensate_produced_ton?.value)} <span className="text-xs font-normal">Ton</span>
             </div>
-            {kpis?.condensate_produced_ton?.change_pct !== null && kpis?.condensate_produced_ton?.change_pct !== undefined && (
-              <p className="text-[11px] text-muted-foreground mt-1">
-                {kpis.condensate_produced_ton.change_pct >= 0 ? "+" : ""}
-                {kpis.condensate_produced_ton.change_pct}% vs. yesterday
-              </p>
-            )}
-          </CardContent>
-        </Card>
+            <div className="text-lg font-extrabold text-slate-900 dark:text-slate-100 mt-0.5 font-mono">
+              {fmt(kpis?.condensate_produced_ton?.value)} <span className="text-xs font-bold">Ton</span>
+            </div>
+            <div className="mt-1">{renderDelta(kpis?.condensate_produced_ton?.change_pct)}</div>
+          </div>
+        </div>
 
-        <Card className="border-t-4 border-t-indigo-600">
-          <CardHeader className="pb-2 flex flex-row items-center justify-between space-y-0">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
+        {/* 4. LNG Dispatched */}
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs flex items-start gap-3">
+          <div className="w-10 h-10 rounded-full bg-sky-50 dark:bg-sky-950/60 flex items-center justify-center shrink-0">
+            <Truck className="h-5 w-5 text-sky-600" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-[11px] font-semibold text-slate-500 truncate">
               LNG Dispatched
-            </CardTitle>
-            <Truck className="h-4 w-4 text-indigo-600" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-xl font-bold font-mono">
-              {fmt(kpis?.lng_dispatched_ton?.value)} <span className="text-xs font-normal">Ton</span>
             </div>
-            {kpis?.lng_dispatched_ton?.change_pct !== null && kpis?.lng_dispatched_ton?.change_pct !== undefined && (
-              <p className="text-[11px] text-muted-foreground mt-1">
-                {kpis.lng_dispatched_ton.change_pct >= 0 ? "+" : ""}
-                {kpis.lng_dispatched_ton.change_pct}% vs. yesterday
-              </p>
-            )}
-          </CardContent>
-        </Card>
+            <div className="text-lg font-extrabold text-slate-900 dark:text-slate-100 mt-0.5 font-mono">
+              {fmt(kpis?.lng_dispatched_ton?.value)} <span className="text-xs font-bold">Ton</span>
+            </div>
+            <div className="mt-1">{renderDelta(kpis?.lng_dispatched_ton?.change_pct)}</div>
+          </div>
+        </div>
 
-        <Card className="border-t-4 border-t-slate-600">
-          <CardHeader className="pb-2 flex flex-row items-center justify-between space-y-0">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
+        {/* 5. LNG Inventory (Closing) */}
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs flex items-start gap-3">
+          <div className="w-10 h-10 rounded-full bg-amber-50 dark:bg-amber-950/60 flex items-center justify-center shrink-0">
+            <Database className="h-5 w-5 text-amber-600" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-[11px] font-semibold text-slate-500 truncate">
               LNG Inventory (Closing)
-            </CardTitle>
-            <Package className="h-4 w-4 text-slate-600" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-xl font-bold font-mono">
-              {fmt(kpis?.lng_inventory_closing_ton?.value)} <span className="text-xs font-normal">Ton</span>
             </div>
-            <p className="text-[11px] text-muted-foreground mt-1">
+            <div className="text-lg font-extrabold text-slate-900 dark:text-slate-100 mt-0.5 font-mono">
+              {fmt(kpis?.lng_inventory_closing_ton?.value)} <span className="text-xs font-bold">Ton</span>
+            </div>
+            <div className="mt-1 text-[11px] text-slate-400">
               {kpis?.lng_inventory_closing_ton?.as_of_date
                 ? `As of ${kpis.lng_inventory_closing_ton.as_of_date}`
-                : "No approved snapshot"}
-            </p>
-          </CardContent>
-        </Card>
+                : "Closing Snapshot"}
+            </div>
+          </div>
+        </div>
       </div>
 
-      {/* Trend Chart + Monthly Summary Table */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <Card className="lg:col-span-7">
-          <CardHeader>
-            <CardTitle className="text-sm font-semibold">
-              Daily Production Trend &mdash; LNG &amp; Condensate
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="h-[320px]">
+      {/* Row 2: Daily Production Trend + Monthly Production Summary */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        {/* Left: Daily Production Trend */}
+        <div className="lg:col-span-7 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs">
+          <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center gap-2 text-sm font-bold text-slate-800 dark:text-slate-100">
+              <BarChart2 className="h-4 w-4 text-slate-600" />
+              <span>Daily Production Trend &ndash; LNG &amp; Condensate</span>
+            </div>
+            <div className="flex items-center gap-4 text-[11px] text-slate-600 dark:text-slate-300">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-3 h-2.5 rounded-xs bg-blue-500 inline-block" />
+                LNG Produced (Ton)
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-3 h-2.5 rounded-xs bg-amber-400 inline-block" />
+                Condensate Produced (Ton)
+              </span>
+            </div>
+          </div>
+
+          <div className="h-[290px]">
             {!(dashboard?.trend?.length) ? (
-              <div className="h-full flex items-center justify-center text-xs text-muted-foreground">
+              <div className="h-full flex items-center justify-center text-xs text-slate-400">
                 No approved daily production records yet.
               </div>
             ) : (
               <ResponsiveContainer width="100%" height="100%">
-                <ComposedChart data={dashboard.trend}>
-                  <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
-                  <XAxis dataKey="report_date" tick={{ fontSize: 11 }} />
-                  <YAxis yAxisId="left" tick={{ fontSize: 11 }} />
-                  <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 11 }} />
+                <ComposedChart data={dashboard.trend} margin={{ top: 20, right: 16, left: 0, bottom: 4 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                  <XAxis dataKey="report_date" tick={{ fontSize: 11, fill: "#64748b" }} />
+                  <YAxis
+                    yAxisId="left"
+                    tick={{ fontSize: 11, fill: "#64748b" }}
+                    label={{ value: "LNG (Ton)", angle: -90, position: "insideLeft", style: { fontSize: 10, fill: "#64748b" } }}
+                  />
+                  <YAxis
+                    yAxisId="right"
+                    orientation="right"
+                    tick={{ fontSize: 11, fill: "#64748b" }}
+                    label={{ value: "Condensate (Ton)", angle: 90, position: "insideRight", style: { fontSize: 10, fill: "#64748b" } }}
+                  />
                   <Tooltip />
-                  <Legend />
-                  <Bar yAxisId="left" dataKey="lng_produced_ton" name="LNG Produced (Ton)" fill="#0f766e" radius={[4, 4, 0, 0]} />
-                  <Line yAxisId="right" type="monotone" dataKey="condensate_produced_ton" name="Condensate Produced (Ton)" stroke="#f59e0b" strokeWidth={2} />
+                  <Bar yAxisId="left" dataKey="lng_produced_ton" name="LNG Produced (Ton)" fill="#3b82f6" barSize={28} radius={[4, 4, 0, 0]}>
+                    <LabelList dataKey="lng_produced_ton" position="top" style={{ fontSize: 10, fontWeight: 700, fill: "#1e293b" }} />
+                  </Bar>
+                  <Line
+                    yAxisId="right"
+                    type="monotone"
+                    dataKey="condensate_produced_ton"
+                    name="Condensate Produced (Ton)"
+                    stroke="#f59e0b"
+                    strokeWidth={2.5}
+                    dot={{ r: 4, fill: "#f59e0b", stroke: "#ffffff", strokeWidth: 1.5 }}
+                  />
                 </ComposedChart>
               </ResponsiveContainer>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </div>
 
-        <Card className="lg:col-span-5">
-          <CardHeader>
-            <CardTitle className="text-sm font-semibold">
-              Monthly Production Summary (MTD &amp; YTD)
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="p-0">
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs text-left">
-                <thead className="bg-muted/50 border-b text-[11px] uppercase text-muted-foreground">
-                  <tr>
-                    <th className="py-2.5 px-3">Item</th>
-                    <th className="py-2.5 px-2">Unit</th>
-                    <th className="py-2.5 px-3 text-right">MTD</th>
-                    <th className="py-2.5 px-3 text-right">YTD</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y">
-                  {(dashboard?.monthly_summary || []).map((row) => (
-                    <tr key={row.item} className="hover:bg-muted/20">
-                      <td className="py-2 px-3 font-medium">{row.item}</td>
-                      <td className="py-2 px-2 text-muted-foreground">{row.unit}</td>
-                      <td className="py-2 px-3 text-right font-mono">{fmt(row.mtd)}</td>
-                      <td className="py-2 px-3 text-right font-mono font-semibold">{fmt(row.ytd)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+        {/* Right: Monthly Production Summary */}
+        <div className="lg:col-span-5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs">
+          <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center gap-2 text-sm font-bold text-slate-800 dark:text-slate-100">
+              <BarChart2 className="h-4 w-4 text-slate-600" />
+              <span>Monthly Production Summary (MTD &amp; YTD)</span>
             </div>
-          </CardContent>
-        </Card>
+            <Badge variant="outline" className="text-[10px]">Approved Only</Badge>
+          </div>
+
+          <div className="border rounded-lg overflow-hidden">
+            <table className="w-full text-xs text-left">
+              <thead className="bg-slate-100/80 dark:bg-slate-800 text-[11px] font-bold text-slate-600 dark:text-slate-300 border-b">
+                <tr>
+                  <th className="py-2 px-3">Item</th>
+                  <th className="py-2 px-2">Unit</th>
+                  <th className="py-2 px-3 text-right">MTD</th>
+                  <th className="py-2 px-3 text-right">YTD</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {(dashboard?.monthly_summary || []).map((row) => {
+                  const isLngRow = row.item === "LNG Produced";
+                  const isCondensateRow = row.item === "Condensate Produced";
+                  const rowBg = isLngRow
+                    ? "bg-emerald-50/90 dark:bg-emerald-950/40 font-semibold"
+                    : isCondensateRow
+                    ? "bg-amber-50/90 dark:bg-amber-950/40 font-semibold"
+                    : "hover:bg-slate-50/70 dark:hover:bg-slate-800/30";
+                  return (
+                    <tr key={row.item} className={rowBg}>
+                      <td className="py-2 px-3 text-slate-800 dark:text-slate-200">{row.item}</td>
+                      <td className="py-2 px-2 text-slate-500">{row.unit}</td>
+                      <td className="py-2 px-3 text-right font-mono text-slate-800 dark:text-slate-200">
+                        {fmt(row.mtd)}
+                      </td>
+                      <td className="py-2 px-3 text-right font-mono text-slate-900 dark:text-slate-100">
+                        {row.item.includes("Inventory") ? "—" : fmt(row.ytd)}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
       </div>
 
-      {/* Bottom Row: Gas Utilization, Plant Operation, Recent Remarks */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-sm font-semibold">Gas Utilization (Latest Approved)</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2 text-xs">
-            <div className="flex justify-between py-1 border-b">
-              <span className="text-muted-foreground">Wellhead Total</span>
-              <span className="font-mono font-bold">{fmt(dashboard?.gas_utilization?.total_m3)} m³</span>
-            </div>
-            <div className="flex justify-between py-1 border-b">
-              <span className="text-muted-foreground">To LNG Plant</span>
-              <span className="font-mono">{fmt(dashboard?.gas_utilization?.lng_plant_m3)} m³</span>
-            </div>
-            <div className="flex justify-between py-1 border-b">
-              <span className="text-muted-foreground">To Crypto Mining / 10 MW</span>
-              <span className="font-mono">{fmt(dashboard?.gas_utilization?.crypto_mining_m3)} m³</span>
-            </div>
-            <div className="flex justify-between py-1">
-              <span className="text-muted-foreground">Camp / Other</span>
-              <span className="font-mono">
-                {fmt((dashboard?.gas_utilization?.camp_m3 || 0) + (dashboard?.gas_utilization?.other_m3 || 0))} m³
-              </span>
-            </div>
-          </CardContent>
-        </Card>
+      {/* Row 3: Gas Utilization Donut + Plant Operation + Recent Operations / Remarks */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {/* 1. Gas Utilization - Today */}
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs">
+          <div className="flex items-center gap-2 text-sm font-bold text-slate-800 dark:text-slate-100 mb-3">
+            <Flame className="h-4 w-4 text-slate-600" />
+            <span>Gas Utilization &ndash; Today</span>
+          </div>
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-sm font-semibold flex items-center gap-2">
-              <Activity className="h-4 w-4 text-teal-600" />
-              Plant Operation
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3 text-xs">
-            <div className="grid grid-cols-3 gap-2 text-center">
-              <div className="p-2.5 rounded-lg bg-muted/40">
-                <div className="text-muted-foreground text-[10px]">Operating Hrs</div>
-                <div className="text-sm font-bold font-mono mt-0.5">
-                  {dashboard?.plant_operation?.operating_hours !== null && dashboard?.plant_operation?.operating_hours !== undefined
-                    ? `${dashboard.plant_operation.operating_hours} hr`
-                    : "Not reported"}
-                </div>
-              </div>
-              <div className="p-2.5 rounded-lg bg-muted/40">
-                <div className="text-muted-foreground text-[10px]">Downtime</div>
-                <div className="text-sm font-bold font-mono mt-0.5">
-                  {dashboard?.plant_operation?.downtime_hours !== null && dashboard?.plant_operation?.downtime_hours !== undefined
-                    ? `${dashboard.plant_operation.downtime_hours} hr`
-                    : "Not reported"}
-                </div>
-              </div>
-              <div className="p-2.5 rounded-lg bg-muted/40">
-                <div className="text-muted-foreground text-[10px]">Availability</div>
-                <div className="text-sm font-bold font-mono mt-0.5">
-                  {dashboard?.plant_operation?.availability_pct !== null && dashboard?.plant_operation?.availability_pct !== undefined
-                    ? `${dashboard.plant_operation.availability_pct}%`
-                    : "Not reported"}
-                </div>
-              </div>
+          {gasUtilData.length === 0 ? (
+            <div className="h-44 flex items-center justify-center text-xs text-slate-400">
+              No approved gas utilization data.
             </div>
-          </CardContent>
-        </Card>
+          ) : (
+            <div className="flex items-center gap-4">
+              <div className="relative w-40 h-40 shrink-0">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={gasUtilData}
+                      dataKey="value"
+                      nameKey="name"
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={44}
+                      outerRadius={68}
+                      paddingAngle={2}
+                    >
+                      {gasUtilData.map((entry) => (
+                        <Cell key={entry.name} fill={entry.color} />
+                      ))}
+                    </Pie>
+                    <Tooltip />
+                  </PieChart>
+                </ResponsiveContainer>
+                <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center">
+                  <span className="text-xs font-extrabold font-mono text-slate-900 dark:text-slate-100">
+                    {fmtInt(gasUtilTotal)}
+                  </span>
+                  <span className="text-[10px] text-slate-500">m³ Total Gas</span>
+                </div>
+              </div>
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-sm font-semibold">Recent Operations &amp; Remarks</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2 text-xs">
-            {!(dashboard?.recent_remarks?.length) ? (
-              <p className="text-muted-foreground">No recent operational remarks recorded.</p>
-            ) : (
-              dashboard.recent_remarks.map((r) => (
-                <div key={r.report_id} className="flex items-start gap-2 py-1.5 border-b last:border-0">
-                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                  <div>
-                    <div className="font-mono text-[10px] text-muted-foreground">
-                      {r.report_date} {r.site_name ? `• ${r.site_name}` : ""}
+              <div className="space-y-3 text-xs flex-1 min-w-0">
+                {gasUtilData.map((d) => {
+                  const pct = gasUtilTotal > 0 ? ((d.value / gasUtilTotal) * 100).toFixed(1) : "0.0";
+                  return (
+                    <div key={d.name} className="space-y-0.5">
+                      <div className="flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-200">
+                        <span className="w-2.5 h-2.5 rounded-xs shrink-0" style={{ backgroundColor: d.color }} />
+                        <span className="truncate">{d.name}</span>
+                      </div>
+                      <div className="font-mono text-[11px] text-slate-600 dark:text-slate-400 pl-4">
+                        {fmtInt(d.value)} m³ ({pct}%)
+                      </div>
                     </div>
-                    <p className="text-foreground">{r.remarks}</p>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* 2. Plant Operation */}
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs">
+          <div className="flex items-center gap-2 text-sm font-bold text-slate-800 dark:text-slate-100 mb-3">
+            <Settings className="h-4 w-4 text-slate-600" />
+            <span>Plant Operation</span>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2.5 h-[156px]">
+            <div className="rounded-xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-900/50 p-3 flex flex-col items-center justify-center text-center">
+              <div className="w-9 h-9 rounded-full bg-emerald-100 dark:bg-emerald-900/60 flex items-center justify-center mb-2">
+                <Clock className="h-4.5 w-4.5 text-emerald-600" />
+              </div>
+              <div className="text-[11px] text-slate-600 dark:text-slate-300">Operating Hours</div>
+              <div className="text-sm font-extrabold font-mono text-slate-900 dark:text-slate-100 mt-1">
+                {dashboard?.plant_operation?.operating_hours !== null && dashboard?.plant_operation?.operating_hours !== undefined
+                  ? `${dashboard.plant_operation.operating_hours} hr`
+                  : "Not reported"}
+              </div>
+            </div>
+
+            <div className="rounded-xl bg-rose-50/80 dark:bg-rose-950/30 border border-rose-100 dark:border-rose-900/50 p-3 flex flex-col items-center justify-center text-center">
+              <div className="w-9 h-9 rounded-full bg-rose-100 dark:bg-rose-900/60 flex items-center justify-center mb-2">
+                <Clock className="h-4.5 w-4.5 text-rose-600" />
+              </div>
+              <div className="text-[11px] text-slate-600 dark:text-slate-300">Downtime</div>
+              <div className="text-sm font-extrabold font-mono text-slate-900 dark:text-slate-100 mt-1">
+                {dashboard?.plant_operation?.downtime_hours !== null && dashboard?.plant_operation?.downtime_hours !== undefined
+                  ? `${dashboard.plant_operation.downtime_hours} hr`
+                  : "Not reported"}
+              </div>
+            </div>
+
+            <div className="rounded-xl bg-sky-50/80 dark:bg-sky-950/30 border border-sky-100 dark:border-sky-900/50 p-3 flex flex-col items-center justify-center text-center">
+              <div className="w-9 h-9 rounded-full bg-sky-100 dark:bg-sky-900/60 flex items-center justify-center mb-2">
+                <BarChart2 className="h-4.5 w-4.5 text-blue-600" />
+              </div>
+              <div className="text-[11px] text-slate-600 dark:text-slate-300">Plant Availability</div>
+              <div className="text-sm font-extrabold font-mono text-slate-900 dark:text-slate-100 mt-1">
+                {dashboard?.plant_operation?.availability_pct !== null && dashboard?.plant_operation?.availability_pct !== undefined
+                  ? `${dashboard.plant_operation.availability_pct}%`
+                  : "Not reported"}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* 3. Recent Operations / Remarks */}
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs">
+          <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center gap-2 text-sm font-bold text-slate-800 dark:text-slate-100">
+              <FileText className="h-4 w-4 text-slate-600" />
+              <span>Recent Operations / Remarks</span>
+            </div>
+            <div className="flex items-center gap-1 text-[10px] text-slate-400">
+              <span>Submitted: {dashboard?.workflow_summary?.submitted ?? 0}</span>
+            </div>
+          </div>
+
+          <div className="space-y-2.5 text-xs">
+            {!(dashboard?.recent_remarks?.length) ? (
+              <p className="text-slate-400 py-8 text-center">
+                No recent approved operational remarks recorded.
+              </p>
+            ) : (
+              dashboard.recent_remarks.map((r) => {
+                const isWarning = /interrupt|downtime|maint|stop|alert|issue/i.test(r.remarks);
+                return (
+                  <div key={r.report_id} className="flex items-start gap-2.5">
+                    {isWarning ? (
+                      <AlertTriangle className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
+                    ) : (
+                      <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                    )}
+                    <div className="min-w-0">
+                      <span className="text-slate-700 dark:text-slate-200">{r.remarks}</span>
+                      <span className="ml-1.5 text-[10px] font-mono text-slate-400">
+                        ({r.report_date})
+                      </span>
+                    </div>
                   </div>
-                </div>
-              ))
+                );
+              })
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       </div>
     </div>
   );

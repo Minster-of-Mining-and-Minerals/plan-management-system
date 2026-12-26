@@ -1,23 +1,31 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { ColumnDef } from "@tanstack/react-table";
 import {
   Building2,
   Plus,
-  Search,
   UserPlus,
   ExternalLink,
   Edit,
   Trash2,
   CheckCircle2,
   XCircle,
+  Eye,
+  Mail,
+  Users,
+  MapPin,
 } from "lucide-react";
+import { DataTable } from "@/features/template/component/tableList/DataTable";
+import { TableLayout } from "@/features/template/component/tableList/TableLayout";
+import { ActiveStatusBadge } from "@/components/ui/active-status-badge";
+import { matchesActiveInactiveFilter } from "@/utils/tableUtils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
   DialogContent,
@@ -26,7 +34,6 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { actionFeedback } from "@/components/action-feedback";
-import Loading01 from "@/features/template/component/Loading/Loading01";
 import {
   useGetGclProducersQuery,
   useCreateGclProducerMutation,
@@ -36,12 +43,17 @@ import {
 } from "@/redux/api/gclApi";
 import { useCreateUserMutation } from "@/redux/api/userApi";
 import { useGetRolesQuery } from "@/redux/api/roleApi";
+import type { FilterField, ActionButton } from "@/types/tableLayout";
 
 export function GclProducersManagementView() {
-  const [search, setSearch] = useState("");
-  const { data: producers = [], isLoading, refetch } = useGetGclProducersQuery(
-    search ? { search } : undefined
-  );
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const searchQuery = searchParams.get("search") || "";
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+
+  const { data: producers = [], isLoading, refetch } = useGetGclProducersQuery({
+    search: searchQuery || undefined,
+  });
   const { data: gclRoles = [] } = useGetRolesQuery({ scope: "gcl_producer" } as any);
 
   const [createProducer, { isLoading: isCreating }] = useCreateGclProducerMutation();
@@ -106,7 +118,7 @@ export function GclProducersManagementView() {
           address,
           description,
         }).unwrap();
-        actionFeedback.success("GCL producer created.");
+        actionFeedback.success("GCL producer registered.");
       }
       setIsProducerModalOpen(false);
       refetch();
@@ -171,148 +183,195 @@ export function GclProducersManagementView() {
     }
   };
 
-  if (isLoading) return <Loading01 />;
+  const filteredData = useMemo(() => {
+    const eff = statusFilter === "all" ? "" : statusFilter;
+    return producers.filter((p) => matchesActiveInactiveFilter(eff, p.is_active));
+  }, [producers, statusFilter]);
+
+  const columns = useMemo<ColumnDef<GclProducer>[]>(() => {
+    return [
+      {
+        accessorKey: "name",
+        header: "GCL Producer",
+        cell: ({ row }) => {
+          const p = row.original;
+          return (
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-lg border border-border bg-muted flex items-center justify-center shrink-0">
+                <Building2 className="w-5 h-5 text-muted-foreground" />
+              </div>
+              <div className="min-w-0">
+                <div className="font-medium text-foreground flex items-center gap-2">
+                  <span>{p.name}</span>
+                  <span className="text-xs px-2 py-0.5 rounded-full bg-primary/10 text-primary font-mono font-semibold">
+                    {p.code}
+                  </span>
+                </div>
+                {p.email && (
+                  <div className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
+                    <Mail className="w-3 h-3" />
+                    <span>{p.email}</span>
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        },
+      },
+      {
+        id: "sites_count",
+        header: "Sites",
+        cell: ({ row }) => (
+          <div className="flex items-center gap-1.5 text-sm font-semibold text-emerald-600">
+            <MapPin className="w-4 h-4" />
+            <span>{row.original.sites?.length ?? 0}</span>
+          </div>
+        ),
+      },
+      {
+        id: "users_count",
+        header: "Active Users",
+        cell: ({ row }) => (
+          <div className="flex items-center gap-1.5 text-sm">
+            <Users className="w-4 h-4 text-muted-foreground" />
+            <span>{row.original.users?.length ?? 0}</span>
+          </div>
+        ),
+      },
+      {
+        accessorKey: "is_active",
+        header: "Status",
+        cell: ({ row }) => <ActiveStatusBadge isActive={row.original.is_active} />,
+      },
+      {
+        accessorKey: "created_at",
+        header: "Registered",
+        cell: ({ row }) => (
+          <span className="text-xs text-muted-foreground">
+            {row.original.created_at ? new Date(row.original.created_at).toLocaleDateString() : "—"}
+          </span>
+        ),
+      },
+      {
+        id: "actions",
+        header: "Actions",
+        cell: ({ row }) => {
+          const p = row.original;
+          return (
+            <div className="flex items-center gap-1">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => router.push(`/admin/gcl-operations/producers/${p.producer_id}`)}
+                className="h-8 px-2 text-primary hover:text-primary hover:bg-primary/10"
+                title="Manage GCL Producer"
+              >
+                <Eye className="w-4 h-4 mr-1" />
+                <span className="text-xs">Manage</span>
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => openCreateAdminUser(p)}
+                className="h-8 px-2 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50"
+                title="Create Producer Admin User"
+              >
+                <UserPlus className="w-4 h-4 mr-1" />
+                <span className="text-xs">User</span>
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                asChild
+                className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
+                title="Open /gcl-producers Portal"
+              >
+                <Link href={`/gcl-producers/${p.producer_id}`}>
+                  <ExternalLink className="w-4 h-4" />
+                </Link>
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => openEditModal(p)}
+                className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
+                title="Edit Producer Info"
+              >
+                <Edit className="w-4 h-4" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => handleToggleActive(p)}
+                className={`h-8 w-8 p-0 ${
+                  p.is_active
+                    ? "text-destructive hover:text-destructive hover:bg-destructive/10"
+                    : "text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50"
+                }`}
+                title={p.is_active ? "Deactivate Producer" : "Activate Producer"}
+              >
+                {p.is_active ? <XCircle className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => handleDelete(p)}
+                className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
+                title="Delete Producer"
+              >
+                <Trash2 className="w-4 h-4" />
+              </Button>
+            </div>
+          );
+        },
+      },
+    ];
+  }, [router]);
+
+  const filterFields = useMemo<FilterField[]>(() => [
+    {
+      key: "status",
+      label: "Status",
+      type: "select",
+      options: [
+        { label: "All Statuses", value: "all" },
+        { label: "Active", value: "active" },
+        { label: "Inactive", value: "inactive" },
+      ],
+      value: statusFilter,
+      onChange: (val) => setStatusFilter(String(val || "all")),
+    },
+  ], [statusFilter]);
+
+  const actionButtons = useMemo<ActionButton[]>(() => [
+    {
+      label: "Register GCL Producer",
+      icon: <Plus className="h-4 w-4" />,
+      variant: "default",
+      onClick: openCreateModal,
+    },
+  ], []);
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">GCL Producers Management</h1>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Register GCL producer organizations, manage their administration users, and open their /gcl-producers workspace.
-          </p>
-        </div>
-
-        <Button onClick={openCreateModal} size="sm" className="gap-1.5 text-xs">
-          <Plus className="h-4 w-4" />
-          New GCL Producer
-        </Button>
-      </div>
-
-      <div className="relative max-w-sm">
-        <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-        <Input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search GCL producers by name or code..."
-          className="pl-9 h-9 text-xs"
-        />
-      </div>
-
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-sm font-semibold flex items-center gap-2">
-            <Building2 className="h-4 w-4 text-teal-600" />
-            GCL Producers ({producers.length})
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="p-0">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-muted/50 border-b text-[11px] uppercase text-muted-foreground">
-                <tr>
-                  <th className="py-3 px-4">Producer</th>
-                  <th className="py-3 px-3">Code</th>
-                  <th className="py-3 px-3">Contact</th>
-                  <th className="py-3 px-3 text-center">Users</th>
-                  <th className="py-3 px-3 text-center">Status</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {producers.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="py-10 text-center text-muted-foreground">
-                      No GCL producers registered yet. Click &ldquo;New GCL Producer&rdquo; to create one.
-                    </td>
-                  </tr>
-                ) : (
-                  producers.map((p) => (
-                    <tr key={p.producer_id} className="hover:bg-muted/20">
-                      <td className="py-3 px-4">
-                        <div className="font-semibold text-foreground">{p.name}</div>
-                        {p.address && <div className="text-[11px] text-muted-foreground">{p.address}</div>}
-                      </td>
-                      <td className="py-3 px-3 font-mono">{p.code}</td>
-                      <td className="py-3 px-3">
-                        <div>{p.email || "—"}</div>
-                        <div className="text-[11px] text-muted-foreground">{p.phone_number || ""}</div>
-                      </td>
-                      <td className="py-3 px-3 text-center font-mono">
-                        {p.users?.length || 0}
-                      </td>
-                      <td className="py-3 px-3 text-center">
-                        <Badge
-                          variant={p.is_active ? "default" : "secondary"}
-                          className={p.is_active ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-100" : ""}
-                        >
-                          {p.is_active ? "Active" : "Inactive"}
-                        </Badge>
-                      </td>
-                      <td className="py-3 px-4 text-right">
-                        <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => openCreateAdminUser(p)}
-                            className="h-7 text-xs px-2 gap-1"
-                          >
-                            <UserPlus className="h-3 w-3" />
-                            Create User
-                          </Button>
-                          <Button size="sm" variant="outline" asChild className="h-7 text-xs px-2 gap-1">
-                            <Link href={`/gcl-producers/${p.producer_id}`}>
-                              <ExternalLink className="h-3 w-3" />
-                              Open Portal
-                            </Link>
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => openEditModal(p)}
-                            className="h-7 px-2 text-xs"
-                          >
-                            <Edit className="h-3.5 w-3.5" />
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => handleToggleActive(p)}
-                            className="h-7 px-2 text-xs"
-                            title={p.is_active ? "Deactivate" : "Activate"}
-                          >
-                            {p.is_active ? (
-                              <XCircle className="h-3.5 w-3.5 text-amber-600" />
-                            ) : (
-                              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                            )}
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => handleDelete(p)}
-                            className="h-7 px-2 text-xs text-rose-600"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </CardContent>
-      </Card>
+      <TableLayout
+        title="GCL Producers Management"
+        description="Federal administration of GCL producer organizations, independent organizational departments, user accounts, and branding."
+        filters={filterFields}
+        actions={actionButtons}
+      >
+        <DataTable columns={columns} data={filteredData} isLoading={isLoading} />
+      </TableLayout>
 
       {/* Create / Edit Producer Modal */}
       <Dialog open={isProducerModalOpen} onOpenChange={setIsProducerModalOpen}>
-        <DialogContent className="max-w-lg max-h-[80vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>{editingProducer ? "Edit GCL Producer" : "Create GCL Producer"}</DialogTitle>
-          </DialogHeader>
-          <form onSubmit={handleSaveProducer} className="space-y-3">
+        <DialogContent className="sm:max-w-[550px] max-h-[80vh] overflow-y-auto">
+          <form onSubmit={handleSaveProducer} className="space-y-4">
+            <DialogHeader>
+              <DialogTitle>
+                {editingProducer ? "Edit GCL Producer Details" : "Register New GCL Producer"}
+              </DialogTitle>
+            </DialogHeader>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
                 <Label className="text-xs">Producer Name *</Label>
@@ -337,14 +396,14 @@ export function GclProducersManagementView() {
             </div>
             <div className="space-y-1">
               <Label className="text-xs">Description</Label>
-              <Input value={description} onChange={(e) => setDescription(e.target.value)} className="h-9 text-xs" />
+              <Textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} className="text-xs" />
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" size="sm" onClick={() => setIsProducerModalOpen(false)}>
                 Cancel
               </Button>
               <Button type="submit" size="sm" disabled={isCreating || isUpdating}>
-                {editingProducer ? "Save Changes" : "Create Producer"}
+                {editingProducer ? "Save Changes" : "Register Producer"}
               </Button>
             </DialogFooter>
           </form>
@@ -353,42 +412,44 @@ export function GclProducersManagementView() {
 
       {/* Create GCL Producer Admin User Modal */}
       <Dialog open={!!userTargetProducer} onOpenChange={(o) => !o && setUserTargetProducer(null)}>
-        <DialogContent className="max-w-md max-h-[80vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Create GCL Producer User &mdash; {userTargetProducer?.name}</DialogTitle>
-          </DialogHeader>
-          <form onSubmit={handleCreateAdminUser} className="space-y-3">
-            <div className="space-y-1">
-              <Label className="text-xs">Full Name *</Label>
-              <Input value={userFullName} onChange={(e) => setUserFullName(e.target.value)} required className="h-9 text-xs" />
+        <DialogContent className="sm:max-w-[460px] max-h-[80vh] overflow-y-auto">
+          <form onSubmit={handleCreateAdminUser} className="space-y-4">
+            <DialogHeader>
+              <DialogTitle>Create GCL Producer User &mdash; {userTargetProducer?.name}</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-3">
+              <div className="space-y-1">
+                <Label className="text-xs">Full Name *</Label>
+                <Input value={userFullName} onChange={(e) => setUserFullName(e.target.value)} required className="h-9 text-xs" />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Email *</Label>
+                <Input type="email" value={userEmail} onChange={(e) => setUserEmail(e.target.value)} required className="h-9 text-xs" />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Phone Number</Label>
+                <Input value={userPhone} onChange={(e) => setUserPhone(e.target.value)} className="h-9 text-xs" />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">GCL Producer Role *</Label>
+                <select
+                  value={userRoleId}
+                  onChange={(e) => setUserRoleId(e.target.value)}
+                  required
+                  className="w-full h-9 rounded-md border border-input bg-background px-2.5 text-xs"
+                >
+                  <option value="">Select Role...</option>
+                  {(gclRoles as any[]).map((r) => (
+                    <option key={r.role_id} value={r.role_id}>
+                      {r.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                Default initial password is <span className="font-mono font-semibold">12345678</span>.
+              </p>
             </div>
-            <div className="space-y-1">
-              <Label className="text-xs">Email *</Label>
-              <Input type="email" value={userEmail} onChange={(e) => setUserEmail(e.target.value)} required className="h-9 text-xs" />
-            </div>
-            <div className="space-y-1">
-              <Label className="text-xs">Phone Number</Label>
-              <Input value={userPhone} onChange={(e) => setUserPhone(e.target.value)} className="h-9 text-xs" />
-            </div>
-            <div className="space-y-1">
-              <Label className="text-xs">GCL Producer Role *</Label>
-              <select
-                value={userRoleId}
-                onChange={(e) => setUserRoleId(e.target.value)}
-                required
-                className="w-full h-9 rounded-md border border-input bg-background px-2.5 text-xs"
-              >
-                <option value="">Select Role...</option>
-                {(gclRoles as any[]).map((r) => (
-                  <option key={r.role_id} value={r.role_id}>
-                    {r.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <p className="text-[11px] text-muted-foreground">
-              Default initial password is <span className="font-mono font-semibold">12345678</span> (user will be prompted to change on first login).
-            </p>
             <DialogFooter>
               <Button type="button" variant="outline" size="sm" onClick={() => setUserTargetProducer(null)}>
                 Cancel

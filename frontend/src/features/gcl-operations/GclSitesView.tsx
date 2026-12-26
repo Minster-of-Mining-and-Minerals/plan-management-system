@@ -1,21 +1,25 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
+import { ColumnDef } from "@tanstack/react-table";
 import { MapPin, Plus, Building2 } from "lucide-react";
+import { DataTable } from "@/features/template/component/tableList/DataTable";
+import { TableLayout } from "@/features/template/component/tableList/TableLayout";
+import { ActiveStatusBadge } from "@/components/ui/active-status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { actionFeedback } from "@/components/action-feedback";
-import Loading01 from "@/features/template/component/Loading/Loading01";
 import {
   useGetGclSitesQuery,
   useCreateGclSiteMutation,
   useCreateGclFacilityMutation,
   useGetGclProducersQuery,
+  type GclSite,
 } from "@/redux/api/gclApi";
+import type { ActionButton } from "@/types/tableLayout";
 
 export function GclSitesView() {
   const { data: sites = [], isLoading, refetch } = useGetGclSitesQuery();
@@ -71,74 +75,97 @@ export function GclSitesView() {
     }
   };
 
-  if (isLoading) return <Loading01 />;
+  const columns = useMemo<ColumnDef<GclSite>[]>(() => [
+    {
+      accessorKey: "name",
+      header: "Site",
+      cell: ({ row }) => (
+        <div className="flex items-center gap-2.5">
+          <div className="w-9 h-9 rounded-lg border border-border bg-muted flex items-center justify-center shrink-0">
+            <MapPin className="h-4 w-4 text-primary" />
+          </div>
+          <div>
+            <div className="font-semibold text-foreground flex items-center gap-2">
+              <span>{row.original.name}</span>
+              <span className="text-xs px-2 py-0.5 rounded-full bg-primary/10 text-primary font-mono">
+                {row.original.code}
+              </span>
+            </div>
+            <div className="text-xs text-muted-foreground">Region: {row.original.region || "—"}</div>
+          </div>
+        </div>
+      ),
+    },
+    {
+      id: "producer",
+      header: "GCL Producer",
+      cell: ({ row }) => (
+        <span className="text-xs font-medium">
+          {row.original.gclProducer?.name || "Global / Unassigned"}
+        </span>
+      ),
+    },
+    {
+      id: "facilities",
+      header: "Facilities",
+      cell: ({ row }) => {
+        const facs = row.original.facilities || [];
+        if (facs.length === 0) return <span className="text-xs text-muted-foreground italic">None</span>;
+        return (
+          <div className="flex flex-wrap gap-1">
+            {facs.map((f) => (
+              <Badge key={f.facility_id} variant="outline" className="text-[11px] gap-1">
+                <Building2 className="h-3 w-3" />
+                {f.name}
+              </Badge>
+            ))}
+          </div>
+        );
+      },
+    },
+    {
+      accessorKey: "is_active",
+      header: "Status",
+      cell: ({ row }) => <ActiveStatusBadge isActive={row.original.is_active} />,
+    },
+    {
+      id: "actions",
+      header: "Actions",
+      cell: ({ row }) => (
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-8 text-xs gap-1"
+          onClick={() => setFacSiteId(row.original.site_id)}
+        >
+          <Plus className="h-3.5 w-3.5" />
+          Add Facility
+        </Button>
+      ),
+    },
+  ], []);
+
+  const actionButtons = useMemo<ActionButton[]>(() => [
+    {
+      label: "New Site",
+      icon: <Plus className="h-4 w-4" />,
+      variant: "default",
+      onClick: () => setSiteModalOpen(true),
+    },
+  ], []);
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">GCL Sites &amp; Facilities</h1>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Configurable site and facility hierarchy (Calub initial deployment, Hilala &amp; future sites).
-          </p>
-        </div>
-        <Button size="sm" onClick={() => setSiteModalOpen(true)} className="gap-1.5 text-xs">
-          <Plus className="h-4 w-4" />
-          New Site
-        </Button>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {sites.map((site) => (
-          <Card key={site.site_id}>
-            <CardHeader className="pb-3 flex flex-row items-center justify-between">
-              <div>
-                <CardTitle className="text-base flex items-center gap-2">
-                  <MapPin className="h-4 w-4 text-teal-600" />
-                  {site.name} <span className="font-mono text-xs text-muted-foreground">({site.code})</span>
-                </CardTitle>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  Region: {site.region || "—"} {site.gclProducer ? `• Producer: ${site.gclProducer.name}` : ""}
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <Badge variant={site.is_active ? "default" : "secondary"}>
-                  {site.is_active ? "Active" : "Inactive"}
-                </Badge>
-                <Button size="sm" variant="outline" className="h-7 text-xs gap-1" onClick={() => setFacSiteId(site.site_id)}>
-                  <Plus className="h-3 w-3" />
-                  Facility
-                </Button>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              {!(site.facilities?.length) ? (
-                <p className="text-xs text-muted-foreground">No facilities configured yet.</p>
-              ) : (
-                site.facilities.map((f) => (
-                  <div key={f.facility_id} className="flex items-center justify-between p-2.5 rounded-lg border text-xs">
-                    <div className="flex items-center gap-2">
-                      <Building2 className="h-3.5 w-3.5 text-muted-foreground" />
-                      <div>
-                        <div className="font-semibold">{f.name}</div>
-                        <div className="text-[11px] text-muted-foreground font-mono">
-                          {f.code} &bull; {f.facility_type}
-                        </div>
-                      </div>
-                    </div>
-                    <Badge variant="outline" className="text-[10px]">
-                      {f.is_active ? "Active" : "Inactive"}
-                    </Badge>
-                  </div>
-                ))
-              )}
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+      <TableLayout
+        title="GCL Sites & Facilities"
+        description="Configurable site and facility hierarchy (Calub initial deployment, Hilala & future sites)."
+        actions={actionButtons}
+      >
+        <DataTable columns={columns} data={sites} isLoading={isLoading} />
+      </TableLayout>
 
       <Dialog open={siteModalOpen} onOpenChange={setSiteModalOpen}>
-        <DialogContent className="max-w-md max-h-[80vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-[460px] max-h-[80vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Create GCL Site</DialogTitle>
           </DialogHeader>
@@ -177,7 +204,7 @@ export function GclSitesView() {
       </Dialog>
 
       <Dialog open={!!facSiteId} onOpenChange={(o) => !o && setFacSiteId(null)}>
-        <DialogContent className="max-w-md max-h-[80vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-[460px] max-h-[80vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Add Facility</DialogTitle>
           </DialogHeader>
