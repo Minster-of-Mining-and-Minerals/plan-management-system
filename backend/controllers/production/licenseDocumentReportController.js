@@ -77,6 +77,117 @@ async function listAllDocumentReports(req, res) {
   }
 }
 
+/**
+ * Excel export of the Document Reports tab (exploration / document-only reporting).
+ * Same filters as listAllDocumentReports plus the tab's search text.
+ * Attached documents are NOT exported, only a "Has Attachment" Yes/No column.
+ */
+async function exportAllDocumentReports(req, res) {
+  try {
+    const XLSX = require("xlsx");
+    const where = {};
+    if (req.user?.company_id) {
+      where.company_id = req.user.company_id;
+    } else if (req.query.company_id) {
+      where.company_id = req.query.company_id;
+    }
+    if (req.query.license_id) where.license_id = req.query.license_id;
+    if (req.query.assignment_id) where.assignment_id = req.query.assignment_id;
+    if (req.query.status) where.status = req.query.status;
+    if (req.query.start_date || req.query.end_date) {
+      where.report_date = {};
+      if (req.query.start_date) where.report_date[Op.gte] = req.query.start_date;
+      if (req.query.end_date) where.report_date[Op.lte] = req.query.end_date;
+    }
+
+    const reports = await LicenseDocumentReport.findAll({
+      where,
+      include: [
+        { model: Company, as: "company", attributes: ["company_id", "name", "code"] },
+        {
+          model: CompanyLicense,
+          as: "license",
+          attributes: ["license_id", "license_number", "license_name", "license_type_id", "region"],
+          required: Boolean(req.query.license_type_id),
+          ...(req.query.license_type_id ? { where: { license_type_id: req.query.license_type_id } } : {}),
+          include: [{ model: LicenseType, as: "licenseType", attributes: ["license_type_id", "name", "code", "reporting_mode"] }],
+        },
+        {
+          model: CompanyProductionAssignment,
+          as: "assignment",
+          attributes: ["assignment_id", "production_item_id", "mineral_id"],
+          required: Boolean(req.query.production_item_id),
+          ...(req.query.production_item_id
+            ? {
+                where: {
+                  [Op.or]: [
+                    { production_item_id: req.query.production_item_id },
+                    { mineral_id: req.query.production_item_id },
+                  ],
+                },
+              }
+            : {}),
+          include: [{ model: ProductionItem, as: "productionItem", attributes: ["production_item_id", "name", "code"] }],
+        },
+        { model: User, as: "submitter", attributes: ["user_id", "full_name", "email", "phone_number"] },
+        { model: User, as: "reviewer", attributes: ["user_id", "full_name"] },
+      ],
+      order: [["report_date", "DESC"], ["created_at", "DESC"]],
+    });
+
+    const q = String(req.query.search || "").trim().toLowerCase();
+    const rows = q
+      ? reports.filter((r) =>
+          [
+            r.title,
+            r.company?.name,
+            r.license?.license_number,
+            r.license?.licenseType?.name,
+            r.assignment?.productionItem?.name,
+            r.reporting_period_label,
+          ].some((v) => String(v || "").toLowerCase().includes(q))
+        )
+      : reports;
+
+    const fmtDate = (d) => (d ? new Date(d).toISOString().slice(0, 10) : "");
+    const sheetData = rows.map((r) => ({
+      Company: r.company?.name || "",
+      "Company Code": r.company?.code || "",
+      "License Number": r.license?.license_number || "",
+      "License Type": r.license?.licenseType?.name || "",
+      Region: r.license?.region || "",
+      "Item / Mineral": r.assignment?.productionItem?.name || "—",
+      "Reporting Period": r.reporting_period_label || "",
+      "Report Title": r.title || "",
+      "Report Date": r.report_date || "",
+      "Submitted On": fmtDate(r.created_at),
+      "Submitted By": r.submitter?.full_name || "—",
+      "Submitter Email": r.submitter?.email || "—",
+      "Submitter Phone": r.submitter?.phone_number || "—",
+      Status: r.status || "",
+      "Reviewed By": r.reviewer?.full_name || "",
+      "Reviewed On": fmtDate(r.reviewed_at),
+      "Review Comment": r.review_comment || "",
+      Notes: r.notes || "",
+      "Has Attachment": Array.isArray(r.attachments) && r.attachments.length > 0 ? "Yes" : "No",
+    }));
+
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.json_to_sheet(
+      sheetData.length > 0 ? sheetData : [{ Message: "No document reports match the selected filters." }]
+    );
+    XLSX.utils.book_append_sheet(wb, ws, "Document Reports");
+    const buffer = XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
+    const filename = `exploration-document-reports-${new Date().toISOString().slice(0, 10)}.xlsx`;
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    return res.status(200).send(buffer);
+  } catch (err) {
+    console.error("Error exporting document reports:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+}
+
 async function listLicenseDocumentReports(req, res) {
   try {
     const { id: licenseId } = req.params;
@@ -258,6 +369,7 @@ async function reviewLicenseDocumentReport(req, res) {
 
 module.exports = {
   listAllDocumentReports,
+  exportAllDocumentReports,
   listLicenseDocumentReports,
   createLicenseDocumentReport,
   updateLicenseDocumentReport,

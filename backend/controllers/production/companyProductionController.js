@@ -1086,6 +1086,18 @@ async function exportReportsHandler(req, res, next) {
   }
 }
 
+async function exportReportListHandler(req, res, next) {
+  try {
+    const companyScope = req.user && req.user.company_id ? req.user.company_id : null;
+    const { buffer, filename } = await companyProductionService.exportReportListWorkbook(req.query, companyScope);
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    return res.status(200).send(buffer);
+  } catch (err) {
+    next(err);
+  }
+}
+
 async function setCompanyZeroTargetPermissionHandler(req, res, next) {
   try {
     if (req.user && req.user.company_id) {
@@ -1149,6 +1161,7 @@ module.exports = {
   listReportsHandler,
   getMonthlyOverviewHandler,
   exportReportsHandler,
+  exportReportListHandler,
   setCompanyZeroTargetPermissionHandler,
   getPerformanceHandler,
   getFederalDashboardHandler,

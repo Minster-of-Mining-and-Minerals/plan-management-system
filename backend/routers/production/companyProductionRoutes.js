@@ -188,6 +188,7 @@ router.post("/assignments/:id/responsibilities", responsibilityAccess, companyPr
 // -------------------------------------------------------------
 router.get("/reports/monthly-overview", reportReadAccess, companyProductionController.getMonthlyOverviewHandler);
 router.get("/reports/export", reportReadAccess, companyProductionController.exportReportsHandler);
+router.get("/reports/list/export", reportReadAccess, companyProductionController.exportReportListHandler);
 router.get("/reports", reportReadAccess, companyProductionController.listReportsHandler);
 router.post("/reports", reportSubmitAccess, companyProductionController.submitReportHandler);
 router.get("/reports/:id", reportReadAccess, companyProductionController.getReportByIdHandler);

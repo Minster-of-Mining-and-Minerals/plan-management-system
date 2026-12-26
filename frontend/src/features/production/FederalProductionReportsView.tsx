@@ -59,6 +59,8 @@ export function FederalProductionReportsView() {
   const [selectedYear, setSelectedYear] = useState<string>("");
   const [exportScope, setExportScope] = useState<"monthly" | "annual">("monthly");
   const [isExporting, setIsExporting] = useState(false);
+  const [isExportingList, setIsExportingList] = useState(false);
+  const [includeUsersInListExport, setIncludeUsersInListExport] = useState<boolean>(true);
   const [startDate, setStartDate] = useState<string>("");
   const [endDate, setEndDate] = useState<string>("");
   const [search, setSearch] = useState("");
@@ -169,6 +171,41 @@ export function FederalProductionReportsView() {
       actionFeedback.error(err?.message || "Failed to export production reports.");
     } finally {
       setIsExporting(false);
+    }
+  };
+
+  // Export for the "Production Reports" tab only: same filters as its list (all pages) + search.
+  const handleExportReportList = async () => {
+    try {
+      setIsExportingList(true);
+      const session = await getSession();
+      const token = (session as any)?.accessToken || localStorage.getItem("authToken") || "";
+      const { page: _page, limit: _limit, ...filters } = queryParams;
+      const exportQuery: Record<string, string> = {
+        ...filters,
+        include_users: includeUsersInListExport ? "true" : "false",
+      };
+      if (search.trim()) exportQuery.search = search.trim();
+      const qs = new URLSearchParams(exportQuery).toString();
+      const baseUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
+      const res = await fetch(`${baseUrl}/production/company/reports/list/export?${qs}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) {
+        throw new Error(`Export failed (${res.status})`);
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `production-reports-list-${new Date().toISOString().slice(0, 10)}.xlsx`;
+      a.click();
+      URL.revokeObjectURL(url);
+      actionFeedback.success("Production reports exported to Excel.");
+    } catch (err: any) {
+      actionFeedback.error(err?.message || "Failed to export production reports.");
+    } finally {
+      setIsExportingList(false);
     }
   };
 
@@ -457,18 +494,6 @@ export function FederalProductionReportsView() {
             Document Reports
           </Button>
         </div>
-
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          disabled={isExporting}
-          onClick={handleExportExcel}
-          className="text-xs gap-1.5 border-emerald-500/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10"
-        >
-          <Download className="h-3.5 w-3.5" />
-          {isExporting ? "Exporting..." : "Export Excel (.xlsx)"}
-        </Button>
       </div>
 
       {activeTab === "monthly_overview" ? (
@@ -893,7 +918,7 @@ export function FederalProductionReportsView() {
             />
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
             {(selectedCompanyId !== "all" ||
               selectedItemId !== "all" ||
               selectedStatus !== "all" ||
@@ -917,6 +942,25 @@ export function FederalProductionReportsView() {
                 Clear Filters
               </Button>
             )}
+            <label className="inline-flex items-center gap-2 text-xs text-foreground cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={includeUsersInListExport}
+                onChange={(e) => setIncludeUsersInListExport(e.target.checked)}
+                className="h-4 w-4 rounded border-input accent-emerald-600"
+              />
+              <span>Include reporter details (Full Name, Email, Phone)</span>
+            </label>
+            <Button
+              type="button"
+              size="sm"
+              onClick={handleExportReportList}
+              disabled={isExportingList}
+              className="h-9 px-4 text-xs gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
+            >
+              <Download className="h-3.5 w-3.5" />
+              {isExportingList ? "Exporting..." : "Export Excel (.xlsx)"}
+            </Button>
           </div>
         </div>
       </div>

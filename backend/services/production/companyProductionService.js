@@ -4666,7 +4666,71 @@ async function exportProductionReportsWorkbook(query = {}) {
   return { buffer, filename };
 }
 
+/**
+ * Excel export of the "Production Reports" tab list: the same filters as listReports
+ * (all pages) plus the tab's search text. Attachments are not exported, only Yes/No.
+ */
+async function exportReportListWorkbook(query = {}, companyScope = null) {
+  const XLSX = require("xlsx");
+  const includeUsers = String(query.include_users ?? "true").toLowerCase() !== "false";
+  const { reports } = await listReports({ ...query, page: 1, limit: 100000 }, companyScope);
+
+  const q = String(query.search || "").trim().toLowerCase();
+  const rows = q
+    ? reports.filter((r) =>
+        [r.company?.name, r.productionItem?.name, r.notes].some((v) => String(v || "").toLowerCase().includes(q))
+      )
+    : reports;
+
+  const submitterIds = [...new Set(rows.map((r) => r.submitted_by).filter(Boolean))];
+  const phoneById = new Map();
+  if (includeUsers && submitterIds.length > 0) {
+    const users = await User.findAll({ where: { user_id: submitterIds }, attributes: ["user_id", "phone_number"] });
+    users.forEach((u) => phoneById.set(u.user_id, u.phone_number));
+  }
+
+  const fmtDate = (d) => (d ? new Date(d).toISOString().slice(0, 10) : "");
+  const sheetData = rows.map((r) => {
+    const license = r.assignment?.license;
+    const row = {
+      Company: r.company?.name || "",
+      "Company Code": r.company?.code || "",
+      "License Number": license?.license_number || "",
+      "License Type": license?.licenseType?.name || "",
+      "Mineral / Item": r.productionItem?.name || r.mineral?.name || "",
+      "Reporting Period": r.period_label || "",
+      "Report Date": r.report_date || "",
+      Quantity: r.quantity_reported ?? "",
+      Unit: r.reportedUnit?.symbol || r.productionItem?.baseUnit?.symbol || r.mineral?.baseUnit?.symbol || "",
+      Status: r.status || "",
+      Locked: r.is_locked === false ? "No" : "Yes",
+      "Submitted On": fmtDate(r.created_at),
+      "Reviewed By": r.reviewedByUser?.full_name || "",
+      "Reviewed On": fmtDate(r.reviewed_at),
+      "Review Comment": r.review_comments || "",
+      Notes: r.notes || "",
+      "Has Attachment": Array.isArray(r.evidence_attachments) && r.evidence_attachments.length > 0 ? "Yes" : "No",
+    };
+    if (includeUsers) {
+      row["Submitted By"] = r.submittedByUser?.full_name || "—";
+      row.Email = r.submittedByUser?.email || "—";
+      row["Phone Number"] = phoneById.get(r.submitted_by) || "—";
+    }
+    return row;
+  });
+
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.json_to_sheet(
+    sheetData.length > 0 ? sheetData : [{ Message: "No production reports match the selected filters." }]
+  );
+  XLSX.utils.book_append_sheet(wb, ws, "Production Reports");
+  const buffer = XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
+  const filename = `production-reports-list-${new Date().toISOString().slice(0, 10)}.xlsx`;
+  return { buffer, filename };
+}
+
 module.exports = {
+  exportReportListWorkbook,
   listCompanyPlans,
   createCompanyPlan,
   updateCompanyPlan,

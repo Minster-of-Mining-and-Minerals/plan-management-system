@@ -39,6 +39,7 @@ router.use(authenticateToken);
 
 // Document-only license reporting (must precede /:id)
 router.get("/document-reports/all", licenseReadAccess, licenseDocumentReportController.listAllDocumentReports);
+router.get("/document-reports/all/export", licenseReadAccess, licenseDocumentReportController.exportAllDocumentReports);
 router.put("/document-reports/:reportId", docReportWriteAccess, licenseDocumentReportController.updateLicenseDocumentReport);
 router.post("/document-reports/:reportId/review", licenseManageAccess, licenseDocumentReportController.reviewLicenseDocumentReport);
 

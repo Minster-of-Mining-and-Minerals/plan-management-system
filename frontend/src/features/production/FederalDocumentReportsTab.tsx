@@ -12,7 +12,9 @@ import {
   MessageSquare,
   Building2,
   Filter,
+  Download,
 } from "lucide-react";
+import { getSession } from "next-auth/react";
 import { ColumnDef } from "@tanstack/react-table";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -48,6 +50,7 @@ export function FederalDocumentReportsTab() {
   const [startDate, setStartDate] = useState<string>("");
   const [endDate, setEndDate] = useState<string>("");
   const [search, setSearch] = useState("");
+  const [isExporting, setIsExporting] = useState(false);
   const [previewAttachment, setPreviewAttachment] =
     useState<PreviewableAttachment | null>(null);
 
@@ -113,6 +116,38 @@ export function FederalDocumentReportsTab() {
       refetch();
     } catch (err: any) {
       toast.error(err?.data?.message || "Failed to review document report");
+    }
+  };
+
+  // Export only this tab's (exploration / document-only) reports, with the current filters + search.
+  // Attached documents are not exported; the file has a "Has Attachment" Yes/No column.
+  const handleExportExcel = async () => {
+    try {
+      setIsExporting(true);
+      const session = await getSession();
+      const token = (session as any)?.accessToken || localStorage.getItem("authToken") || "";
+      const exportQuery: Record<string, string> = { ...(queryParams || {}) };
+      if (search.trim()) exportQuery.search = search.trim();
+      const qs = new URLSearchParams(exportQuery).toString();
+      const baseUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
+      const res = await fetch(`${baseUrl}/licenses/document-reports/all/export?${qs}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) {
+        throw new Error(`Export failed (${res.status})`);
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `exploration-document-reports-${new Date().toISOString().slice(0, 10)}.xlsx`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success("Document reports exported to Excel.");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to export document reports.");
+    } finally {
+      setIsExporting(false);
     }
   };
 
@@ -291,15 +326,27 @@ export function FederalDocumentReportsTab() {
             <Filter className="h-3.5 w-3.5" />
             <span>Filter Document Submissions</span>
           </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={clearFilters}
-            className="h-7 px-2 text-xs text-muted-foreground"
-          >
-            Clear Filters
-          </Button>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={clearFilters}
+              className="h-7 px-2 text-xs text-muted-foreground"
+            >
+              Clear Filters
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={handleExportExcel}
+              disabled={isExporting}
+              className="h-8 px-3 text-xs gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
+            >
+              <Download className="h-3.5 w-3.5" />
+              {isExporting ? "Exporting..." : "Export Excel (.xlsx)"}
+            </Button>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-6 gap-3">
