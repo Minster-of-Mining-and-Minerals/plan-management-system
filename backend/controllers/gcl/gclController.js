@@ -233,6 +233,55 @@ async function createFacilityHandler(req, res, next) {
   }
 }
 
+async function listFacilitiesHandler(req, res, next) {
+  try {
+    const producerId = req.params.id || req.query.gcl_producer_id || scopedProducerOf(req);
+    const data = await gclService.listFacilities(producerId);
+    return res.status(200).json({ success: true, data });
+  } catch (err) {
+    return sendErr(res, next, err);
+  }
+}
+
+async function createProducerFacilityHandler(req, res, next) {
+  try {
+    const scopedId = scopedProducerOf(req);
+    if (scopedId && scopedId !== req.params.id) {
+      return res.status(403).json({ success: false, message: "Forbidden." });
+    }
+    const data = await gclService.createFacilityForProducer(req.params.id, req.body);
+    return res.status(201).json({ success: true, message: "Facility created successfully.", data });
+  } catch (err) {
+    return sendErr(res, next, err);
+  }
+}
+
+async function updateProducerFacilityHandler(req, res, next) {
+  try {
+    const scopedId = scopedProducerOf(req);
+    if (scopedId && scopedId !== req.params.id) {
+      return res.status(403).json({ success: false, message: "Forbidden." });
+    }
+    const data = await gclService.updateFacilityForProducer(req.params.id, req.params.facilityId, req.body);
+    return res.status(200).json({ success: true, message: "Facility updated successfully.", data });
+  } catch (err) {
+    return sendErr(res, next, err);
+  }
+}
+
+async function deleteProducerFacilityHandler(req, res, next) {
+  try {
+    const scopedId = scopedProducerOf(req);
+    if (scopedId && scopedId !== req.params.id) {
+      return res.status(403).json({ success: false, message: "Forbidden." });
+    }
+    const data = await gclService.deleteFacilityForProducer(req.params.id, req.params.facilityId);
+    return res.status(200).json({ success: true, message: "Facility deleted successfully.", data });
+  } catch (err) {
+    return sendErr(res, next, err);
+  }
+}
+
 // Daily Reports & Dashboard
 async function listDailyReportsHandler(req, res, next) {
   try {
@@ -325,6 +374,10 @@ module.exports = {
   listSitesHandler,
   createSiteHandler,
   createFacilityHandler,
+  listFacilitiesHandler,
+  createProducerFacilityHandler,
+  updateProducerFacilityHandler,
+  deleteProducerFacilityHandler,
   listDailyReportsHandler,
   createDailyReportHandler,
   updateDailyReportHandler,

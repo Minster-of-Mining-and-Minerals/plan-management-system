@@ -29,6 +29,15 @@ module.exports = (sequelize, DataTypes) => {
         as: "permissionGroups",
         onDelete: "CASCADE",
       });
+      GclProducer.belongsTo(models.Region, {
+        foreignKey: "region_id",
+        as: "region",
+      });
+      GclProducer.hasMany(models.GclFacility, {
+        foreignKey: "gcl_producer_id",
+        as: "facilities",
+        onDelete: "CASCADE",
+      });
       GclProducer.hasMany(models.GclSite, {
         foreignKey: "gcl_producer_id",
         as: "sites",
@@ -66,6 +75,14 @@ module.exports = (sequelize, DataTypes) => {
         allowNull: true,
       },
       address: {
+        type: DataTypes.TEXT,
+        allowNull: true,
+      },
+      region_id: {
+        type: DataTypes.UUID,
+        allowNull: true,
+      },
+      location_details: {
         type: DataTypes.TEXT,
         allowNull: true,
       },

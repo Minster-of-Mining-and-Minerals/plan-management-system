@@ -40,7 +40,7 @@ module.exports = (sequelize, DataTypes) => {
         primaryKey: true,
       },
       gcl_producer_id: { type: DataTypes.UUID, allowNull: true },
-      site_id: { type: DataTypes.UUID, allowNull: false },
+      site_id: { type: DataTypes.UUID, allowNull: true },
       facility_id: { type: DataTypes.UUID, allowNull: true },
       report_date: { type: DataTypes.DATEONLY, allowNull: false },
       operational_window_start: { type: DataTypes.DATE, allowNull: true },

@@ -22,7 +22,7 @@ import { Button } from "@/components/ui/button";
 import Loading01 from "@/features/template/component/Loading/Loading01";
 import {
   useGetGclDashboardQuery,
-  useGetGclSitesQuery,
+  useGetGclFacilitiesQuery,
 } from "@/redux/api/gclApi";
 import {
   ResponsiveContainer,
@@ -40,11 +40,11 @@ import {
 } from "recharts";
 
 export function GclOperationsDashboardView({ producerId }: { producerId?: string }) {
-  const [selectedSiteId, setSelectedSiteId] = useState<string>("all");
+  const [selectedFacilityId, setSelectedFacilityId] = useState<string>("all");
   const [selectedPeriod, setSelectedPeriod] = useState<string>("today");
 
-  const { data: sites = [] } = useGetGclSitesQuery(
-    producerId ? { gcl_producer_id: producerId } : undefined
+  const { data: facilities = [] } = useGetGclFacilitiesQuery(
+    producerId ? { producerId } : undefined
   );
   const {
     data: dashboard,
@@ -53,14 +53,14 @@ export function GclOperationsDashboardView({ producerId }: { producerId?: string
     refetch,
   } = useGetGclDashboardQuery({
     ...(producerId ? { producerId } : {}),
-    ...(selectedSiteId !== "all" ? { site_id: selectedSiteId } : {}),
+    ...(selectedFacilityId !== "all" ? { facility_id: selectedFacilityId } : {}),
   });
 
-  const selectedSiteLabel = useMemo(() => {
-    if (selectedSiteId === "all") return "Calub – LNG Plant (All Sites)";
-    const s = sites.find((x) => x.site_id === selectedSiteId);
-    return s ? `${s.name} (${s.code})` : "Calub – LNG Plant";
-  }, [selectedSiteId, sites]);
+  const selectedFacilityLabel = useMemo(() => {
+    if (selectedFacilityId === "all") return "Calub – LNG Plant (All Facilities)";
+    const f = facilities.find((x) => x.facility_id === selectedFacilityId);
+    return f ? `${f.name} (${f.code})` : "Calub – LNG Plant";
+  }, [selectedFacilityId, facilities]);
 
   const gasUtilData = useMemo(() => {
     const gu = dashboard?.gas_utilization;
@@ -125,25 +125,25 @@ export function GclOperationsDashboardView({ producerId }: { producerId?: string
             Production Dashboard
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            {selectedSiteLabel} &mdash; Operational Performance Overview
+            {selectedFacilityLabel} &mdash; Operational Performance Overview
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          {/* Site / Facility Selector Pill */}
+          {/* Facility Selector Pill */}
           <div className="flex flex-col">
-            <span className="text-[10px] font-medium text-slate-500 mb-1">Site / Facility</span>
+            <span className="text-[10px] font-medium text-slate-500 mb-1">Facility</span>
             <div className="flex items-center gap-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-2.5 h-9 shadow-2xs">
               <Building2 className="h-3.5 w-3.5 text-slate-500 shrink-0" />
               <select
-                value={selectedSiteId}
-                onChange={(e) => setSelectedSiteId(e.target.value)}
+                value={selectedFacilityId}
+                onChange={(e) => setSelectedFacilityId(e.target.value)}
                 className="bg-transparent text-xs font-medium text-slate-800 dark:text-slate-200 focus:outline-none pr-2"
               >
-                <option value="all">Calub &ndash; LNG Plant (All)</option>
-                {sites.map((s) => (
-                  <option key={s.site_id} value={s.site_id}>
-                    {s.name} ({s.code})
+                <option value="all">All Facilities</option>
+                {facilities.map((f) => (
+                  <option key={f.facility_id} value={f.facility_id}>
+                    {f.name} ({f.code})
                   </option>
                 ))}
               </select>

@@ -1,14 +1,11 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ColumnDef } from "@tanstack/react-table";
 import {
   Building2,
   Plus,
-  UserPlus,
-  ExternalLink,
   Edit,
   Trash2,
   CheckCircle2,
@@ -17,6 +14,7 @@ import {
   Mail,
   Users,
   MapPin,
+  Factory,
 } from "lucide-react";
 import { DataTable } from "@/features/template/component/tableList/DataTable";
 import { TableLayout } from "@/features/template/component/tableList/TableLayout";
@@ -41,8 +39,7 @@ import {
   useDeleteGclProducerMutation,
   type GclProducer,
 } from "@/redux/api/gclApi";
-import { useCreateUserMutation } from "@/redux/api/userApi";
-import { useGetRolesQuery } from "@/redux/api/roleApi";
+import { useGetRegionsQuery } from "@/redux/api/regionApi";
 import type { FilterField, ActionButton } from "@/types/tableLayout";
 
 export function GclProducersManagementView() {
@@ -54,34 +51,34 @@ export function GclProducersManagementView() {
   const { data: producers = [], isLoading, refetch } = useGetGclProducersQuery({
     search: searchQuery || undefined,
   });
-  const { data: gclRoles = [] } = useGetRolesQuery({ scope: "gcl_producer" } as any);
+  const { data: regionsData = [] } = useGetRegionsQuery();
+  const regions = useMemo(() => {
+    const arr = Array.isArray(regionsData) ? regionsData : (regionsData as any)?.data || [];
+    return arr.filter((r: any) => !r.unit_level || r.unit_level === "region");
+  }, [regionsData]);
 
   const [createProducer, { isLoading: isCreating }] = useCreateGclProducerMutation();
   const [updateProducer, { isLoading: isUpdating }] = useUpdateGclProducerMutation();
   const [deleteProducer] = useDeleteGclProducerMutation();
-  const [createUser, { isLoading: isCreatingUser }] = useCreateUserMutation();
 
   // Producer Create/Edit Modal
   const [isProducerModalOpen, setIsProducerModalOpen] = useState(false);
   const [editingProducer, setEditingProducer] = useState<GclProducer | null>(null);
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
+  const [regionId, setRegionId] = useState("");
+  const [locationDetails, setLocationDetails] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [address, setAddress] = useState("");
   const [description, setDescription] = useState("");
 
-  // Create Admin User Modal
-  const [userTargetProducer, setUserTargetProducer] = useState<GclProducer | null>(null);
-  const [userFullName, setUserFullName] = useState("");
-  const [userEmail, setUserEmail] = useState("");
-  const [userPhone, setUserPhone] = useState("");
-  const [userRoleId, setUserRoleId] = useState("");
-
   const openCreateModal = () => {
     setEditingProducer(null);
     setName("");
     setCode("");
+    setRegionId("");
+    setLocationDetails("");
     setEmail("");
     setPhone("");
     setAddress("");
@@ -93,6 +90,8 @@ export function GclProducersManagementView() {
     setEditingProducer(p);
     setName(p.name);
     setCode(p.code);
+    setRegionId(p.region_id || "");
+    setLocationDetails(p.location_details || "");
     setEmail(p.email || "");
     setPhone(p.phone_number || "");
     setAddress(p.address || "");
@@ -103,21 +102,24 @@ export function GclProducersManagementView() {
   const handleSaveProducer = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
+      const payload = {
+        name,
+        code,
+        region_id: regionId || null,
+        location_details: locationDetails || null,
+        email: email || null,
+        phone_number: phone || null,
+        address: address || null,
+        description: description || null,
+      };
       if (editingProducer) {
         await updateProducer({
           id: editingProducer.producer_id,
-          data: { name, code, email, phone_number: phone, address, description },
+          data: payload,
         }).unwrap();
         actionFeedback.success("GCL producer updated.");
       } else {
-        await createProducer({
-          name,
-          code,
-          email,
-          phone_number: phone,
-          address,
-          description,
-        }).unwrap();
+        await createProducer(payload).unwrap();
         actionFeedback.success("GCL producer registered.");
       }
       setIsProducerModalOpen(false);
@@ -148,38 +150,6 @@ export function GclProducersManagementView() {
       refetch();
     } catch (err: any) {
       actionFeedback.error(err?.data?.message || "Failed to delete GCL producer.");
-    }
-  };
-
-  const openCreateAdminUser = (p: GclProducer) => {
-    setUserTargetProducer(p);
-    setUserFullName("");
-    setUserEmail("");
-    setUserPhone("");
-    const defaultRole =
-      (gclRoles as any[]).find((r) => String(r.name).toLowerCase().includes("administrator")) ||
-      (gclRoles as any[])[0];
-    setUserRoleId(defaultRole?.role_id || "");
-  };
-
-  const handleCreateAdminUser = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!userTargetProducer) return;
-    try {
-      await createUser({
-        full_name: userFullName,
-        email: userEmail,
-        phone_number: userPhone || undefined,
-        gcl_producer_id: userTargetProducer.producer_id,
-        role_ids: userRoleId ? [userRoleId] : [],
-      } as any).unwrap();
-      actionFeedback.success(
-        `GCL Producer user created for ${userTargetProducer.name} (default password: 12345678).`
-      );
-      setUserTargetProducer(null);
-      refetch();
-    } catch (err: any) {
-      actionFeedback.error(err?.data?.message || "Failed to create GCL producer user.");
     }
   };
 
@@ -219,12 +189,29 @@ export function GclProducersManagementView() {
         },
       },
       {
-        id: "sites_count",
-        header: "Sites",
+        id: "region",
+        header: "Region & Location",
+        cell: ({ row }) => (
+          <div className="text-xs">
+            <div className="font-medium flex items-center gap-1 text-foreground">
+              <MapPin className="w-3.5 h-3.5 text-muted-foreground" />
+              <span>{row.original.region?.name || "—"}</span>
+            </div>
+            {row.original.location_details && (
+              <div className="text-[11px] text-muted-foreground mt-0.5">
+                {row.original.location_details}
+              </div>
+            )}
+          </div>
+        ),
+      },
+      {
+        id: "facilities_count",
+        header: "Facilities",
         cell: ({ row }) => (
           <div className="flex items-center gap-1.5 text-sm font-semibold text-emerald-600">
-            <MapPin className="w-4 h-4" />
-            <span>{row.original.sites?.length ?? 0}</span>
+            <Factory className="w-4 h-4" />
+            <span>{row.original.facilities?.length ?? 0}</span>
           </div>
         ),
       },
@@ -264,38 +251,17 @@ export function GclProducersManagementView() {
                 size="sm"
                 onClick={() => router.push(`/admin/gcl-operations/producers/${p.producer_id}`)}
                 className="h-8 px-2 text-primary hover:text-primary hover:bg-primary/10"
-                title="Manage GCL Producer"
+                title="View GCL Producer Details"
               >
                 <Eye className="w-4 h-4 mr-1" />
-                <span className="text-xs">Manage</span>
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => openCreateAdminUser(p)}
-                className="h-8 px-2 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50"
-                title="Create Producer Admin User"
-              >
-                <UserPlus className="w-4 h-4 mr-1" />
-                <span className="text-xs">User</span>
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                asChild
-                className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
-                title="Open /gcl-producers Portal"
-              >
-                <Link href={`/gcl-producers/${p.producer_id}`}>
-                  <ExternalLink className="w-4 h-4" />
-                </Link>
+                <span className="text-xs">View</span>
               </Button>
               <Button
                 variant="ghost"
                 size="sm"
                 onClick={() => openEditModal(p)}
                 className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
-                title="Edit Producer Info"
+                title="Edit GCL Producer"
               >
                 <Edit className="w-4 h-4" />
               </Button>
@@ -356,7 +322,7 @@ export function GclProducersManagementView() {
     <div className="space-y-6">
       <TableLayout
         title="GCL Producers Management"
-        description="Federal administration of GCL producer organizations, independent organizational departments, user accounts, and branding."
+        description="Federal administration of GCL producer sites, facilities, organizational departments, user accounts, and branding."
         filters={filterFields}
         actions={actionButtons}
       >
@@ -375,11 +341,36 @@ export function GclProducersManagementView() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
                 <Label className="text-xs">Producer Name *</Label>
-                <Input value={name} onChange={(e) => setName(e.target.value)} required className="h-9 text-xs" />
+                <Input value={name} onChange={(e) => setName(e.target.value)} required placeholder="e.g. Calub" className="h-9 text-xs" />
               </div>
               <div className="space-y-1">
                 <Label className="text-xs">Code *</Label>
-                <Input value={code} onChange={(e) => setCode(e.target.value)} required placeholder="e.g. GCL-CALUB" className="h-9 text-xs font-mono" />
+                <Input value={code} onChange={(e) => setCode(e.target.value)} required placeholder="e.g. CALUB" className="h-9 text-xs font-mono" />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Region *</Label>
+                <select
+                  value={regionId}
+                  onChange={(e) => setRegionId(e.target.value)}
+                  required
+                  className="w-full h-9 rounded-md border border-input bg-background px-2.5 text-xs"
+                >
+                  <option value="">Select Region...</option>
+                  {regions.map((r: any) => (
+                    <option key={r.region_id} value={r.region_id}>
+                      {r.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Specific Location</Label>
+                <Input
+                  value={locationDetails}
+                  onChange={(e) => setLocationDetails(e.target.value)}
+                  placeholder="e.g. Calub Gas Field, Shilabo"
+                  className="h-9 text-xs"
+                />
               </div>
               <div className="space-y-1">
                 <Label className="text-xs">Email</Label>
@@ -404,58 +395,6 @@ export function GclProducersManagementView() {
               </Button>
               <Button type="submit" size="sm" disabled={isCreating || isUpdating}>
                 {editingProducer ? "Save Changes" : "Register Producer"}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      {/* Create GCL Producer Admin User Modal */}
-      <Dialog open={!!userTargetProducer} onOpenChange={(o) => !o && setUserTargetProducer(null)}>
-        <DialogContent className="sm:max-w-[460px] max-h-[80vh] overflow-y-auto">
-          <form onSubmit={handleCreateAdminUser} className="space-y-4">
-            <DialogHeader>
-              <DialogTitle>Create GCL Producer User &mdash; {userTargetProducer?.name}</DialogTitle>
-            </DialogHeader>
-            <div className="space-y-3">
-              <div className="space-y-1">
-                <Label className="text-xs">Full Name *</Label>
-                <Input value={userFullName} onChange={(e) => setUserFullName(e.target.value)} required className="h-9 text-xs" />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Email *</Label>
-                <Input type="email" value={userEmail} onChange={(e) => setUserEmail(e.target.value)} required className="h-9 text-xs" />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Phone Number</Label>
-                <Input value={userPhone} onChange={(e) => setUserPhone(e.target.value)} className="h-9 text-xs" />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">GCL Producer Role *</Label>
-                <select
-                  value={userRoleId}
-                  onChange={(e) => setUserRoleId(e.target.value)}
-                  required
-                  className="w-full h-9 rounded-md border border-input bg-background px-2.5 text-xs"
-                >
-                  <option value="">Select Role...</option>
-                  {(gclRoles as any[]).map((r) => (
-                    <option key={r.role_id} value={r.role_id}>
-                      {r.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <p className="text-[11px] text-muted-foreground">
-                Default initial password is <span className="font-mono font-semibold">12345678</span>.
-              </p>
-            </div>
-            <DialogFooter>
-              <Button type="button" variant="outline" size="sm" onClick={() => setUserTargetProducer(null)}>
-                Cancel
-              </Button>
-              <Button type="submit" size="sm" disabled={isCreatingUser}>
-                Create User
               </Button>
             </DialogFooter>
           </form>

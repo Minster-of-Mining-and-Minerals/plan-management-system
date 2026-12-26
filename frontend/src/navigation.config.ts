@@ -264,12 +264,6 @@ export const PRIVATE_CATEGORIZED_NAVIGATION: NavCategory[] = [
             anyPermissions: ["GCL_PRODUCERS:READ", "GCL_PRODUCERS:MANAGE", "GCL_OPERATIONS:MANAGE"],
           },
           {
-            title: "Sites & Facilities",
-            url: "/admin/gcl-operations/sites",
-            icon: MapPin,
-            anyPermissions: ["GCL_SITES:READ", "GCL_SITES:MANAGE", "GCL_OPERATIONS:MANAGE"],
-          },
-          {
             title: "Daily Reports",
             url: "/admin/gcl-operations/reports",
             icon: ClipboardCheck,

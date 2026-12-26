@@ -106,7 +106,14 @@ router.delete("/producers/:id/structures/:structureId", structureManageAccess, g
 router.get("/producers/:id/branding", brandingReadAccess, gclController.getBrandingHandler);
 router.put("/producers/:id/branding", brandingManageAccess, gclController.upsertBrandingHandler);
 
-// Sites & Facilities
+// Producer Facilities
+router.get("/facilities", siteReadAccess, gclController.listFacilitiesHandler);
+router.get("/producers/:id/facilities", siteReadAccess, gclController.listFacilitiesHandler);
+router.post("/producers/:id/facilities", producerManageAccess, gclController.createProducerFacilityHandler);
+router.put("/producers/:id/facilities/:facilityId", producerManageAccess, gclController.updateProducerFacilityHandler);
+router.delete("/producers/:id/facilities/:facilityId", producerManageAccess, gclController.deleteProducerFacilityHandler);
+
+// Sites & Facilities (legacy compatibility)
 router.get("/sites", siteReadAccess, gclController.listSitesHandler);
 router.post("/sites", siteManageAccess, gclController.createSiteHandler);
 router.post("/sites/:siteId/facilities", siteManageAccess, gclController.createFacilityHandler);

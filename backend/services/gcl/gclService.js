@@ -8,6 +8,7 @@ const {
   GclSite,
   GclFacility,
   GclDailyReport,
+  Region,
   User,
   Role,
   sequelize,
@@ -35,7 +36,9 @@ async function listProducers(query = {}, scopedProducerId = null) {
   return await GclProducer.findAll({
     where,
     include: [
-      { model: GclSite, as: "sites", required: false },
+      { model: Region, as: "region", attributes: ["region_id", "name", "code"], required: false },
+      { model: GclFacility, as: "facilities", required: false },
+      { model: GclStructure, as: "structures", attributes: ["gcl_structure_id"], required: false },
       { model: User, as: "users", attributes: ["user_id", "full_name", "email", "is_active"], required: false },
     ],
     order: [["name", "ASC"]],
@@ -45,8 +48,9 @@ async function listProducers(query = {}, scopedProducerId = null) {
 async function getProducerById(producerId) {
   const producer = await GclProducer.findByPk(producerId, {
     include: [
+      { model: Region, as: "region", attributes: ["region_id", "name", "code"], required: false },
       { model: GclProducerBrandingSetting, as: "branding", required: false },
-      { model: GclSite, as: "sites", include: [{ model: GclFacility, as: "facilities", required: false }], required: false },
+      { model: GclFacility, as: "facilities", required: false },
       {
         model: User,
         as: "users",
@@ -71,15 +75,18 @@ async function createProducer(data) {
     err.status = 400;
     throw err;
   }
-  return await GclProducer.create({
+  const created = await GclProducer.create({
     name,
     code,
     email: data.email || null,
     phone_number: data.phone_number || null,
     address: data.address || null,
+    region_id: data.region_id || null,
+    location_details: data.location_details || null,
     description: data.description || null,
     is_active: data.is_active !== undefined ? Boolean(data.is_active) : true,
   });
+  return await getProducerById(created.producer_id);
 }
 
 async function updateProducer(producerId, data) {
@@ -90,8 +97,8 @@ async function updateProducer(producerId, data) {
     throw err;
   }
   const updates = {};
-  for (const f of ["name", "email", "phone_number", "address", "description", "is_active", "logo_path"]) {
-    if (data[f] !== undefined) updates[f] = data[f];
+  for (const f of ["name", "email", "phone_number", "address", "region_id", "location_details", "description", "is_active", "logo_path"]) {
+    if (data[f] !== undefined) updates[f] = data[f] === "" ? null : data[f];
   }
   if (data.code !== undefined) updates.code = String(data.code).trim().toUpperCase();
   await producer.update(updates);
@@ -287,6 +294,70 @@ async function createFacility(siteId, data) {
   });
 }
 
+async function listFacilities(producerId = null) {
+  const where = {};
+  if (producerId) where.gcl_producer_id = producerId;
+  return await GclFacility.findAll({
+    where,
+    include: [{ model: GclProducer, as: "gclProducer", attributes: ["producer_id", "name", "code"], required: false }],
+    order: [["name", "ASC"]],
+  });
+}
+
+async function createFacilityForProducer(producerId, data) {
+  const producer = await GclProducer.findByPk(producerId);
+  if (!producer) {
+    const err = new Error("GCL producer not found.");
+    err.status = 404;
+    throw err;
+  }
+  if (!data.name || !data.code) {
+    const err = new Error("Facility name and code are required.");
+    err.status = 400;
+    throw err;
+  }
+  return await GclFacility.create({
+    gcl_producer_id: producerId,
+    site_id: data.site_id || null,
+    name: String(data.name).trim(),
+    code: String(data.code).trim().toUpperCase(),
+    facility_type: data.facility_type || "lng_plant",
+    description: data.description || null,
+    is_active: data.is_active !== undefined ? Boolean(data.is_active) : true,
+  });
+}
+
+async function updateFacilityForProducer(producerId, facilityId, data) {
+  const fac = await GclFacility.findOne({
+    where: { facility_id: facilityId, gcl_producer_id: producerId },
+  });
+  if (!fac) {
+    const err = new Error("Facility not found for this GCL producer.");
+    err.status = 404;
+    throw err;
+  }
+  const updates = {};
+  for (const f of ["name", "facility_type", "description", "is_active"]) {
+    if (data[f] !== undefined) updates[f] = data[f];
+  }
+  if (data.code !== undefined) updates.code = String(data.code).trim().toUpperCase();
+  await fac.update(updates);
+  return fac;
+}
+
+async function deleteFacilityForProducer(producerId, facilityId) {
+  const fac = await GclFacility.findOne({
+    where: { facility_id: facilityId, gcl_producer_id: producerId },
+  });
+  if (!fac) {
+    const err = new Error("Facility not found for this GCL producer.");
+    err.status = 404;
+    throw err;
+  }
+  await fac.destroy();
+  return { deleted: true, facility_id: facilityId };
+}
+
 // ---------------- Daily Reports (CHPM ToR Sec. 6, 7, 8) ----------------
 async function listDailyReports(query = {}, scopedProducerId = null) {
   const where = {};
@@ -304,7 +375,7 @@ async function listDailyReports(query = {}, scopedProducerId = null) {
   return await GclDailyReport.findAll({
     where,
     include: [
-      { model: GclSite, as: "site", attributes: ["site_id", "name", "code"] },
+      { model: GclSite, as: "site", attributes: ["site_id", "name", "code"], required: false },
       { model: GclFacility, as: "facility", attributes: ["facility_id", "name", "code"], required: false },
       { model: GclProducer, as: "gclProducer", attributes: ["producer_id", "name", "code"], required: false },
       { model: User, as: "submitter", attributes: ["user_id", "full_name", "email"], required: false },
@@ -315,21 +386,22 @@ async function listDailyReports(query = {}, scopedProducerId = null) {
 }
 
 async function createDailyReport(data, userId, scopedProducerId = null) {
-  if (!data.site_id || !data.report_date) {
-    const err = new Error("site_id and report_date are required.");
+  const resolvedProducerId = scopedProducerId || data.gcl_producer_id || null;
+  if ((!resolvedProducerId && !data.site_id) || !data.report_date) {
+    const err = new Error("gcl_producer_id and report_date are required.");
     err.status = 400;
     throw err;
   }
 
   const dupWhere = {
-    site_id: data.site_id,
     report_date: data.report_date,
     facility_id: data.facility_id || null,
+    ...(resolvedProducerId ? { gcl_producer_id: resolvedProducerId } : { site_id: data.site_id }),
   };
   const existing = await GclDailyReport.findOne({ where: dupWhere });
   if (existing) {
     const err = new Error(
-      `A daily report already exists for this site/facility on ${data.report_date} (status: ${existing.status}).`
+      `A daily report already exists for this producer/facility on ${data.report_date} (status: ${existing.status}).`
     );
     err.status = 409;
     throw err;
@@ -338,7 +410,8 @@ async function createDailyReport(data, userId, scopedProducerId = null) {
   const { start, end } = buildOperationalWindow(data.report_date);
   return await GclDailyReport.create({
     ...data,
-    gcl_producer_id: scopedProducerId || data.gcl_producer_id || null,
+    gcl_producer_id: resolvedProducerId,
+    site_id: data.site_id || null,
     operational_window_start: start,
     operational_window_end: end,
     status: "draft",
@@ -572,6 +645,10 @@ module.exports = {
   listSites,
   createSite,
   createFacility,
+  listFacilities,
+  createFacilityForProducer,
+  updateFacilityForProducer,
+  deleteFacilityForProducer,
   listDailyReports,
   createDailyReport,
   updateDailyReport,

@@ -14,7 +14,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { actionFeedback } from "@/components/action-feedback";
 import {
   useGetGclDailyReportsQuery,
-  useGetGclSitesQuery,
+  useGetGclProducersQuery,
+  useGetGclFacilitiesQuery,
   useCreateGclDailyReportMutation,
   useSubmitGclDailyReportMutation,
   useReviewGclDailyReportMutation,
@@ -27,14 +28,19 @@ export function GclDailyReportsView() {
   const { data: reports = [], isLoading, refetch } = useGetGclDailyReportsQuery(
     statusFilter !== "all" ? { status: statusFilter } : undefined
   );
-  const { data: sites = [] } = useGetGclSitesQuery();
+  const { data: producers = [] } = useGetGclProducersQuery();
+  const [selectedProducerId, setSelectedProducerId] = useState("");
+  const { data: facilities = [] } = useGetGclFacilitiesQuery(
+    selectedProducerId ? { producerId: selectedProducerId } : undefined,
+    { skip: !selectedProducerId }
+  );
 
   const [createReport, { isLoading: isCreating }] = useCreateGclDailyReportMutation();
   const [submitReport] = useSubmitGclDailyReportMutation();
   const [reviewReport, { isLoading: isReviewing }] = useReviewGclDailyReportMutation();
 
   const [isCreateOpen, setIsCreateOpen] = useState(false);
-  const [siteId, setSiteId] = useState("");
+  const [facilityId, setFacilityId] = useState("");
   const [reportDate, setReportDate] = useState(new Date().toISOString().slice(0, 10));
   const [wellheadGas, setWellheadGas] = useState("");
   const [lngProduced, setLngProduced] = useState("");
@@ -51,7 +57,8 @@ export function GclDailyReportsView() {
     e.preventDefault();
     try {
       await createReport({
-        site_id: siteId,
+        gcl_producer_id: selectedProducerId,
+        facility_id: facilityId || null,
         report_date: reportDate,
         wellhead_gas_m3: wellheadGas ? Number(wellheadGas) : null,
         lng_produced_ton: lngProduced ? Number(lngProduced) : null,
@@ -103,11 +110,11 @@ export function GclDailyReportsView() {
       cell: ({ row }) => <span className="font-mono font-semibold">{row.original.report_date}</span>,
     },
     {
-      id: "site",
-      header: "Site / Facility",
+      id: "producer",
+      header: "GCL Producer / Facility",
       cell: ({ row }) => (
         <div>
-          <div className="font-medium">{row.original.site?.name || "—"}</div>
+          <div className="font-medium">{row.original.gclProducer?.name || row.original.site?.name || "—"}</div>
           {row.original.facility?.name && (
             <div className="text-xs text-muted-foreground">{row.original.facility.name}</div>
           )}
@@ -235,16 +242,33 @@ export function GclDailyReportsView() {
           <form onSubmit={handleCreate} className="space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
-                <Label className="text-xs">Site *</Label>
+                <Label className="text-xs">GCL Producer *</Label>
                 <select
-                  value={siteId}
-                  onChange={(e) => setSiteId(e.target.value)}
+                  value={selectedProducerId}
+                  onChange={(e) => {
+                    setSelectedProducerId(e.target.value);
+                    setFacilityId("");
+                  }}
                   required
                   className="w-full h-9 rounded-md border border-input bg-background px-2.5 text-xs"
                 >
-                  <option value="">Select Site...</option>
-                  {sites.map((s) => (
-                    <option key={s.site_id} value={s.site_id}>{s.name}</option>
+                  <option value="">Select Producer...</option>
+                  {producers.map((p) => (
+                    <option key={p.producer_id} value={p.producer_id}>{p.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Facility</Label>
+                <select
+                  value={facilityId}
+                  onChange={(e) => setFacilityId(e.target.value)}
+                  disabled={!selectedProducerId}
+                  className="w-full h-9 rounded-md border border-input bg-background px-2.5 text-xs"
+                >
+                  <option value="">All / Producer Level</option>
+                  {facilities.map((f) => (
+                    <option key={f.facility_id} value={f.facility_id}>{f.name}</option>
                   ))}
                 </select>
               </div>

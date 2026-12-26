@@ -441,7 +441,6 @@ export const ROUTE_PERMISSION_RULES: RoutePermissionRule[] = [
   // Private Admin GCL Operations
   { pattern: "/admin/gcl-operations/producers/[id]", anyPermissions: ["GCL_PRODUCERS:READ", "GCL_PRODUCERS:MANAGE", "GCL_OPERATIONS:MANAGE"] },
   { pattern: "/admin/gcl-operations/producers", anyPermissions: ["GCL_PRODUCERS:READ", "GCL_PRODUCERS:MANAGE", "GCL_OPERATIONS:MANAGE"] },
-  { pattern: "/admin/gcl-operations/sites", anyPermissions: ["GCL_SITES:READ", "GCL_SITES:MANAGE", "GCL_OPERATIONS:MANAGE"] },
   { pattern: "/admin/gcl-operations/reports", anyPermissions: ["GCL_DAILY_REPORTS:READ", "GCL_DAILY_REPORTS:MANAGE", "GCL_OPERATIONS:READ"] },
   { pattern: "/admin/gcl-operations", anyPermissions: ["GCL_OPERATIONS:READ", "GCL_OPERATIONS:MANAGE"] },
 

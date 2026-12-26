@@ -29,7 +29,7 @@ module.exports = (sequelize, DataTypes) => {
       },
       site_id: {
         type: DataTypes.UUID,
-        allowNull: false,
+        allowNull: true,
       },
       gcl_producer_id: {
         type: DataTypes.UUID,

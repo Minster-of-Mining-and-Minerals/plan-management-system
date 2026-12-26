@@ -7,9 +7,14 @@ export interface GclProducer {
   email?: string | null;
   phone_number?: string | null;
   address?: string | null;
+  region_id?: string | null;
+  location_details?: string | null;
   description?: string | null;
   logo_path?: string | null;
   is_active: boolean;
+  region?: { region_id: string; name: string; code?: string } | null;
+  facilities?: GclFacility[];
+  structures?: any[];
   sites?: GclSite[];
   users?: any[];
   created_at?: string;
@@ -85,6 +90,7 @@ export interface GclDailyReport {
   review_comments?: string | null;
   site?: { site_id: string; name: string; code: string };
   facility?: { facility_id: string; name: string; code: string } | null;
+  gclProducer?: { producer_id: string; name: string; code: string } | null;
   submitter?: { user_id: string; full_name: string; email: string } | null;
   reviewer?: { user_id: string; full_name: string; email: string } | null;
 }
@@ -245,6 +251,49 @@ export const gclApi = baseApi.injectEndpoints({
       invalidatesTags: ["GclSites"],
     }),
 
+    getGclFacilities: builder.query<GclFacility[], { producerId?: string } | void>({
+      query: (params) => {
+        const p = params || {};
+        return {
+          url: p.producerId ? `/gcl/producers/${p.producerId}/facilities` : "/gcl/facilities",
+          method: "GET",
+        };
+      },
+      transformResponse: (res: { success: boolean; data: GclFacility[] }) => res.data || [],
+      providesTags: ["GclSites"],
+    }),
+
+    createProducerFacility: builder.mutation<GclFacility, { producerId: string; data: Partial<GclFacility> }>({
+      query: ({ producerId, data }) => ({
+        url: `/gcl/producers/${producerId}/facilities`,
+        method: "POST",
+        body: data,
+      }),
+      transformResponse: (res: { success: boolean; data: GclFacility }) => res.data,
+      invalidatesTags: (_r, _e, { producerId }) => ["GclSites", { type: "GclProducers", id: producerId }, { type: "GclProducers", id: "LIST" }],
+    }),
+
+    updateProducerFacility: builder.mutation<
+      GclFacility,
+      { producerId: string; facilityId: string; data: Partial<GclFacility> }
+    >({
+      query: ({ producerId, facilityId, data }) => ({
+        url: `/gcl/producers/${producerId}/facilities/${facilityId}`,
+        method: "PUT",
+        body: data,
+      }),
+      transformResponse: (res: { success: boolean; data: GclFacility }) => res.data,
+      invalidatesTags: (_r, _e, { producerId }) => ["GclSites", { type: "GclProducers", id: producerId }],
+    }),
+
+    deleteProducerFacility: builder.mutation<{ deleted: boolean }, { producerId: string; facilityId: string }>({
+      query: ({ producerId, facilityId }) => ({
+        url: `/gcl/producers/${producerId}/facilities/${facilityId}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: (_r, _e, { producerId }) => ["GclSites", { type: "GclProducers", id: producerId }, { type: "GclProducers", id: "LIST" }],
+    }),
+
     getGclDailyReports: builder.query<
       GclDailyReport[],
       { gcl_producer_id?: string; site_id?: string; status?: string } | void
@@ -297,6 +346,10 @@ export const {
   useGetGclSitesQuery,
   useCreateGclSiteMutation,
   useCreateGclFacilityMutation,
+  useGetGclFacilitiesQuery,
+  useCreateProducerFacilityMutation,
+  useUpdateProducerFacilityMutation,
+  useDeleteProducerFacilityMutation,
   useGetGclDailyReportsQuery,
   useCreateGclDailyReportMutation,
   useSubmitGclDailyReportMutation,
