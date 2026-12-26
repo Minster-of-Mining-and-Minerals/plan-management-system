@@ -69,7 +69,11 @@ function resolveManageableStructureId(req, requestedStructureId, structureIndex 
  */
 function buildRoleVisibilityWhere(req, structureId) {
   if (isSuperAdminActor(req) && !structureId) {
-    return {};
+    return {
+      scope: {
+        [Op.in]: [ROLE_SCOPE.GLOBAL, ROLE_SCOPE.PRIVATE, ROLE_SCOPE.STRUCTURE],
+      },
+    };
   }
 
   if (!structureId) {

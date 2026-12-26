@@ -1,6 +1,6 @@
 import type { PermissionKey } from "@/lib/permissions";
 
-export type PermissionGroupKind = "standard" | "special" | "regional" | "company" | "purchasing_center";
+export type PermissionGroupKind = "standard" | "special" | "regional" | "company" | "purchasing_center" | "gcl_producer";
 
 export type PermissionGroupSectionConfig = {
   groupKind: PermissionGroupKind;
@@ -86,3 +86,26 @@ export const PURCHASING_CENTER_PERMISSION_GROUP_CONFIG: PermissionGroupSectionCo
   updatePermission: "PURCHASING_CENTER_PERMISSION_GROUPS:UPDATE",
   deletePermission: "PURCHASING_CENTER_PERMISSION_GROUPS:DELETE",
 };
+
+export function getGclProducerPermissionGroupConfig(
+  producerId?: string,
+  basePathOverride?: string
+): PermissionGroupSectionConfig {
+  return {
+    groupKind: "gcl_producer",
+    basePath:
+      basePathOverride ||
+      (producerId
+        ? `/gcl-producers/${producerId}/users/permission-groups`
+        : "/users/permission-groups"),
+    listTitle: "Permission Group Management",
+    listDescription: "View and manage permission groups scoped to this GCL producer",
+    createTitle: "Create New Permission Group",
+    editTitle: "Edit Permission Group",
+    viewTitle: "View Permission Group",
+    readPermission: "GCL_PERMISSION_GROUPS:READ" as PermissionKey,
+    createPermission: "GCL_PERMISSION_GROUPS:CREATE" as PermissionKey,
+    updatePermission: "GCL_PERMISSION_GROUPS:UPDATE" as PermissionKey,
+    deletePermission: "GCL_PERMISSION_GROUPS:DELETE" as PermissionKey,
+  };
+}

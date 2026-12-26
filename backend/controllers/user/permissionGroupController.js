@@ -100,7 +100,7 @@ async function getPermissionGroupKind(permissionGroupId, options = {}) {
 
 async function assertPermissionGroupAccessible(permissionGroupId, req, structureId) {
     const group = await PermissionGroup.findByPk(permissionGroupId, {
-        attributes: ["permission_group_id", "group_kind", "region_id", "company_id", "purchasing_center_id"],
+        attributes: ["permission_group_id", "group_kind", "region_id", "company_id", "purchasing_center_id", "gcl_producer_id"],
     });
     if (!group) {
         const error = new Error("Permission group not found.");
@@ -179,6 +179,31 @@ async function assertPermissionGroupAccessible(permissionGroupId, req, structure
             return;
         }
         const error = new Error("Access denied: purchasing center permission groups are restricted.");
+        error.status = 403;
+        throw error;
+    }
+
+    if (group.group_kind === GROUP_KIND.GCL_PRODUCER || group.gcl_producer_id) {
+        if (isSuperAdminActor(req)) {
+            return;
+        }
+        if (req.user?.is_gcl_producer) {
+            if (group.gcl_producer_id && req.user.gcl_producer_id && group.gcl_producer_id !== req.user.gcl_producer_id) {
+                const error = new Error("Access denied: permission group belongs to another GCL producer.");
+                error.status = 403;
+                throw error;
+            }
+            return;
+        }
+        const perms = (req.user?.permissions || []).map((p) => String(p).toLowerCase());
+        if (
+            perms.includes("gcl_permission_groups:read") ||
+            perms.includes("gcl_permission_groups:manage") ||
+            perms.includes("gcl_producers:manage")
+        ) {
+            return;
+        }
+        const error = new Error("Access denied: GCL producer permission groups are restricted.");
         error.status = 403;
         throw error;
     }
@@ -351,6 +376,7 @@ const createPermissionGroup = async (req, res) => {
         const isRegionalUser = Boolean(req.user?.is_regional);
         const isCompanyUser = Boolean(req.user?.is_company);
         const isPCUser = Boolean(req.user?.is_purchasing_center);
+        const isGclUser = Boolean(req.user?.is_gcl_producer);
         let normalizedGroupKind = normalizeGroupKind(group_kind);
         if (isRegionalUser || group_kind === "regional" || group_kind === GROUP_KIND.REGIONAL) {
             normalizedGroupKind = GROUP_KIND.REGIONAL;
@@ -358,6 +384,8 @@ const createPermissionGroup = async (req, res) => {
             normalizedGroupKind = GROUP_KIND.COMPANY;
         } else if (isPCUser || group_kind === "purchasing_center" || group_kind === GROUP_KIND.PURCHASING_CENTER) {
             normalizedGroupKind = GROUP_KIND.PURCHASING_CENTER;
+        } else if (isGclUser || group_kind === "gcl_producer" || group_kind === GROUP_KIND.GCL_PRODUCER) {
+            normalizedGroupKind = GROUP_KIND.GCL_PRODUCER;
         }
 
         assertCanManagePermissionGroup(req.user, normalizedGroupKind, "create");
@@ -366,6 +394,7 @@ const createPermissionGroup = async (req, res) => {
         let regionId = null;
         let companyId = null;
         let purchasingCenterId = null;
+        let gclProducerId = null;
 
         if (normalizedGroupKind === GROUP_KIND.REGIONAL) {
             regionId = isRegionalUser ? req.user.region_id : (req.body.region_id || null);
@@ -389,6 +418,14 @@ const createPermissionGroup = async (req, res) => {
                 await t.rollback();
                 return res.status(400).json({
                     error: "Purchasing center administrator must have a valid purchasing_center_id.",
+                });
+            }
+        } else if (normalizedGroupKind === GROUP_KIND.GCL_PRODUCER) {
+            gclProducerId = isGclUser ? req.user.gcl_producer_id : (req.body.gcl_producer_id || null);
+            if (isGclUser && !gclProducerId) {
+                await t.rollback();
+                return res.status(400).json({
+                    error: "GCL producer administrator must have a valid gcl_producer_id.",
                 });
             }
         } else {
@@ -422,6 +459,7 @@ const createPermissionGroup = async (req, res) => {
             region_id: regionId,
             company_id: companyId,
             purchasing_center_id: purchasingCenterId,
+            gcl_producer_id: gclProducerId,
         }, { transaction: t });
 
         if (permission_ids && permission_ids.length > 0) {
@@ -465,6 +503,7 @@ const getPermissionGroups = async (req, res) => {
         const isRegionalUser = Boolean(req.user?.is_regional);
         const isCompanyUser = Boolean(req.user?.is_company);
         const isPCUser = Boolean(req.user?.is_purchasing_center);
+        const isGclUser = Boolean(req.user?.is_gcl_producer);
         let normalizedGroupKind = resolveRequestedGroupKind(group_kind, undefined, GROUP_KIND.STANDARD);
         if (isRegionalUser || group_kind === "regional" || group_kind === GROUP_KIND.REGIONAL) {
             normalizedGroupKind = GROUP_KIND.REGIONAL;
@@ -472,6 +511,8 @@ const getPermissionGroups = async (req, res) => {
             normalizedGroupKind = GROUP_KIND.COMPANY;
         } else if (isPCUser || group_kind === "purchasing_center" || group_kind === GROUP_KIND.PURCHASING_CENTER) {
             normalizedGroupKind = GROUP_KIND.PURCHASING_CENTER;
+        } else if (isGclUser || group_kind === "gcl_producer" || group_kind === GROUP_KIND.GCL_PRODUCER) {
+            normalizedGroupKind = GROUP_KIND.GCL_PRODUCER;
         }
 
         assertCanManagePermissionGroup(req.user, normalizedGroupKind, "read");
@@ -501,6 +542,12 @@ const getPermissionGroups = async (req, res) => {
                 where.purchasing_center_id = req.user.purchasing_center_id;
             } else if (req.query.purchasing_center_id) {
                 where.purchasing_center_id = req.query.purchasing_center_id;
+            }
+        } else if (normalizedGroupKind === GROUP_KIND.GCL_PRODUCER) {
+            if (isGclUser) {
+                where.gcl_producer_id = req.user.gcl_producer_id;
+            } else if (req.query.gcl_producer_id) {
+                where.gcl_producer_id = req.query.gcl_producer_id;
             }
         } else {
             let structureId;
@@ -635,7 +682,8 @@ const updatePermissionGroup = async (req, res) => {
                 !isSuperAdminActor(req) &&
                 nextGroupKind !== GROUP_KIND.REGIONAL &&
                 nextGroupKind !== GROUP_KIND.COMPANY &&
-                nextGroupKind !== GROUP_KIND.PURCHASING_CENTER
+                nextGroupKind !== GROUP_KIND.PURCHASING_CENTER &&
+                nextGroupKind !== GROUP_KIND.GCL_PRODUCER
             ) {
                 await assertPermissionIdsFitLinkedStructureHierarchies(id, permission_ids, {
                     ...structureScopeOptions(req, t),
@@ -836,6 +884,27 @@ const addUsersToGroup = async (req, res) => {
                 if (group.purchasing_center_id && user.purchasing_center_id !== group.purchasing_center_id) {
                     return res.status(403).json({
                         message: "Access denied: user belongs to another purchasing center.",
+                    });
+                }
+            }
+            const records = user_ids.map((uid) => ({
+                id: uuidv4(),
+                user_id: uid,
+                permission_group_id,
+            }));
+            await UserPermissionGroup.bulkCreate(records);
+            return res.json({ message: "Users added" });
+        }
+
+        if (group.group_kind === GROUP_KIND.GCL_PRODUCER || group.gcl_producer_id) {
+            const users = await User.findAll({ where: { user_id: user_ids } });
+            if (users.length !== user_ids.length) {
+                return res.status(400).json({ message: "One or more users were not found." });
+            }
+            for (const user of users) {
+                if (group.gcl_producer_id && user.gcl_producer_id !== group.gcl_producer_id) {
+                    return res.status(403).json({
+                        message: "Access denied: user belongs to another GCL producer.",
                     });
                 }
             }

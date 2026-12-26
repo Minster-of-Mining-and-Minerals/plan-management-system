@@ -43,26 +43,29 @@ export default function PermissionGroupList({
   const { data: session } = useSession();
   const isRegional = config.groupKind === "regional";
   const isCompany = config.groupKind === "company";
+  const isGclProducer = config.groupKind === "gcl_producer";
   const { id: paramId } = (useParams?.() as { id?: string }) || {};
   const regionalUserRegionId = session?.user?.region_id || (isRegional ? paramId : undefined);
   const companyUserCompanyId = session?.user?.company_id;
+  const gclUserProducerId = (session?.user as any)?.gcl_producer_id || (isGclProducer ? paramId : undefined);
 
   const { isSuperAdmin, structureId: sessionStructureId } = useStructureScope();
   const { can } = usePermissions();
   const structureId = government_structure_id || sessionStructureId || undefined;
-  const canCreate = can(config.createPermission);
-  const canUpdate = can(config.updatePermission);
-  const canDelete = can(config.deletePermission);
+  const canCreate = isSuperAdmin || can(config.createPermission) || (isGclProducer && (can("GCL_USERS:MANAGE") || can("GCL_PRODUCERS:MANAGE")));
+  const canUpdate = isSuperAdmin || can(config.updatePermission) || (isGclProducer && (can("GCL_USERS:MANAGE") || can("GCL_PRODUCERS:MANAGE")));
+  const canDelete = isSuperAdmin || can(config.deletePermission) || (isGclProducer && (can("GCL_USERS:MANAGE") || can("GCL_PRODUCERS:MANAGE")));
   const effectiveReadOnly = readOnly || !canUpdate;
 
   const queryArgs = {
-    ...(structureId && !isRegional && !isCompany ? { government_structure_id: structureId } : {}),
+    ...(structureId && !isRegional && !isCompany && !isGclProducer ? { government_structure_id: structureId } : {}),
     group_kind: config.groupKind,
     ...(isRegional && regionalUserRegionId ? { region_id: regionalUserRegionId } : {}),
     ...(isCompany && companyUserCompanyId ? { company_id: companyUserCompanyId } : {}),
+    ...(isGclProducer && gclUserProducerId ? { gcl_producer_id: gclUserProducerId } : {}),
   };
 
-  const shouldFetch = isRegional || isCompany || Boolean(structureId || isSuperAdmin || sessionStructureId);
+  const shouldFetch = isRegional || isCompany || isGclProducer || Boolean(structureId || isSuperAdmin || sessionStructureId);
 
   const { data = [], isLoading, isError, refetch } = useGetPermissionGroupsQuery(
     shouldFetch ? queryArgs : undefined,
@@ -112,14 +115,14 @@ export default function PermissionGroupList({
       header: "Actions",
       cell: ({ row }) => {
         const group = row.original;
-        const viewPath = isRegional
+        const viewPath = isRegional || isGclProducer
           ? `${config.basePath}/${group.permission_group_id}?mode=view`
           : withStructureQuery(
               `${config.basePath}/${group.permission_group_id}`,
               structureId,
               { mode: "view" }
             );
-        const editPath = isRegional
+        const editPath = isRegional || isGclProducer
           ? `${config.basePath}/${group.permission_group_id}`
           : withStructureQuery(
               `${config.basePath}/${group.permission_group_id}`,
@@ -221,7 +224,7 @@ export default function PermissionGroupList({
             variant: "default",
             onClick: () =>
               router.push(
-                isRegional
+                isRegional || isGclProducer
                   ? `${config.basePath}/new`
                   : withStructureQuery(`${config.basePath}/new`, structureId)
               ),
@@ -239,7 +242,7 @@ export default function PermissionGroupList({
       description={
         hideLayout
           ? undefined
-          : isRegional
+          : isRegional || isGclProducer
             ? config.listDescription
             : structureId
               ? `Groups assigned to this sector structure`

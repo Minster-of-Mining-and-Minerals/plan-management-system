@@ -4,7 +4,7 @@ import { User } from "./user";
 import { GovernmentStructure } from "./governmentStructure";
 import { InternalStructure } from "./internalStructure";
 
-export type PermissionGroupKind = "standard" | "special" | "regional" | "company" | "purchasing_center";
+export type PermissionGroupKind = "standard" | "special" | "regional" | "company" | "purchasing_center" | "gcl_producer";
 
 export interface Permission {
     permission_id: string;
@@ -24,6 +24,7 @@ export interface PermissionGroup {
     region_id?: string;
     company_id?: string;
     purchasing_center_id?: string;
+    gcl_producer_id?: string | null;
     /** Built-in group (e.g. "company_managers"): only Super Admin may change it. */
     system_key?: string | null;
 
@@ -51,6 +52,7 @@ export interface CreatePermissionGroupPayload {
     region_id?: string | null;
     company_id?: string | null;
     purchasing_center_id?: string | null;
+    gcl_producer_id?: string | null;
 }
 
 /** ---------------------------
@@ -66,6 +68,7 @@ export interface UpdatePermissionGroupPayload {
     region_id?: string | null;
     company_id?: string | null;
     purchasing_center_id?: string | null;
+    gcl_producer_id?: string | null;
 }
 
 /** ---------------------------
@@ -118,4 +121,5 @@ export interface GetPermissionGroupsParams {
     region_id?: string;
     company_id?: string;
     purchasing_center_id?: string;
+    gcl_producer_id?: string | null;
 }

@@ -14,6 +14,7 @@ const GROUP_KIND = {
   REGIONAL: "regional",
   COMPANY: "company",
   PURCHASING_CENTER: "purchasing_center",
+  GCL_PRODUCER: "gcl_producer",
 };
 
 const PERMISSION_TIER = {
@@ -42,6 +43,7 @@ function normalizeGroupKind(groupKind) {
   if (value === GROUP_KIND.REGIONAL) return GROUP_KIND.REGIONAL;
   if (value === GROUP_KIND.COMPANY) return GROUP_KIND.COMPANY;
   if (value === GROUP_KIND.PURCHASING_CENTER) return GROUP_KIND.PURCHASING_CENTER;
+  if (value === GROUP_KIND.GCL_PRODUCER) return GROUP_KIND.GCL_PRODUCER;
   return GROUP_KIND.STANDARD;
 }
 
@@ -120,6 +122,24 @@ async function assertPermissionIdsMatchGroupKind(
     if (nonPC.length > 0) {
       throw buildPermissionScopeError(
         "Purchasing center permission groups may only include purchasing center permissions.",
+        400
+      );
+    }
+    return;
+  }
+
+  if (normalizedKind === GROUP_KIND.GCL_PRODUCER) {
+    const permissions = await Permission.findAll({
+      where: { permission_id: permissionIds },
+      attributes: ["permission_id", "resource", "action", "permission_tier"],
+      transaction: options.transaction,
+    });
+    const nonGcl = permissions.filter(
+      (p) => !p.resource.startsWith("gcl_") || p.resource === "gcl_producers" || p.resource === "gcl_operations"
+    );
+    if (nonGcl.length > 0) {
+      throw buildPermissionScopeError(
+        "GCL producer permission groups may only include GCL producer permissions.",
         400
       );
     }

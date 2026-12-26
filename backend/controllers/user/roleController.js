@@ -782,6 +782,8 @@ const getRoles = async (req, res) => {
           { region_id: req.query.region_id },
           { region_id: null },
         ];
+      } else {
+        whereClause.region_id = null;
       }
     } else if (
       scope === "company" ||
@@ -801,6 +803,8 @@ const getRoles = async (req, res) => {
           { company_id: req.query.company_id },
           { company_id: null },
         ];
+      } else {
+        whereClause.company_id = null;
       }
     } else if (scope === "gcl_producer" || scope === ROLE_SCOPE.GCL_PRODUCER || req.user?.is_gcl_producer || (!scope && req.query.gcl_producer_id)) {
       whereClause.scope = ROLE_SCOPE.GCL_PRODUCER;
@@ -814,6 +818,8 @@ const getRoles = async (req, res) => {
           { gcl_producer_id: req.query.gcl_producer_id },
           { gcl_producer_id: null },
         ];
+      } else {
+        whereClause.gcl_producer_id = null;
       }
     } else if (scope === "purchasing_center" || scope === ROLE_SCOPE.PURCHASING_CENTER || req.user?.is_purchasing_center) {
       whereClause.scope = ROLE_SCOPE.PURCHASING_CENTER;
@@ -827,6 +833,8 @@ const getRoles = async (req, res) => {
           { purchasing_center_id: req.query.purchasing_center_id },
           { purchasing_center_id: null },
         ];
+      } else {
+        whereClause.purchasing_center_id = null;
       }
     } else {
       let structureId;

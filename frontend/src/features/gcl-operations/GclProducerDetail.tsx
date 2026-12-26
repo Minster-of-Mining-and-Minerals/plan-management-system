@@ -483,7 +483,7 @@ export function GclProducerDetail({ producerId }: { producerId: string }) {
       {activeTab === "roles" && (
         <GclRoleList
           producerId={producerId}
-          basePath={`/gcl-producers/${producerId}/users/roles`}
+          basePath={`/admin/gcl-operations/producers/${producerId}/roles`}
         />
       )}
 

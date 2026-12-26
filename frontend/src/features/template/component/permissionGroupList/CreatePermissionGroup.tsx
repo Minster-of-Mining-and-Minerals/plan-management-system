@@ -32,9 +32,11 @@ import { useSession } from "next-auth/react";
 export default function CreatePermissionGroup({
   groupId,
   config = STANDARD_PERMISSION_GROUP_CONFIG,
+  gclProducerId,
 }: {
   groupId?: string;
   config?: PermissionGroupSectionConfig;
+  gclProducerId?: string;
 }) {
   const { id: paramId } = useParams<{ id?: string }>();
   const router = useRouter();
@@ -42,16 +44,16 @@ export default function CreatePermissionGroup({
   const { data: session } = useSession();
   const { isSuperAdmin, structureId: sessionStructureId } = useStructureScope();
   const { can } = usePermissions();
-  const isScopedKind = config.groupKind === "regional" || config.groupKind === "company" || config.groupKind === "purchasing_center";
+  const isScopedKind = config.groupKind === "regional" || config.groupKind === "company" || config.groupKind === "purchasing_center" || config.groupKind === "gcl_producer";
   const id = isScopedKind ? groupId : (groupId || paramId);
   const isEditMode = Boolean(id && id !== "create" && id !== "new");
   const structureId =
     searchParams.get("government_structure_id") || sessionStructureId || undefined;
   const forceViewMode = searchParams.get("mode") === "view";
-  const canUpdateGroups = can(config.updatePermission);
+  const canUpdateGroups = isSuperAdmin || can(config.updatePermission) || (config.groupKind === "gcl_producer" && (can("GCL_USERS:MANAGE") || can("GCL_PRODUCERS:MANAGE")));
   const isViewOnly = forceViewMode || (isEditMode && !canUpdateGroups);
   const cancelHref =
-    config.groupKind === "regional" || config.groupKind === "company"
+    config.groupKind === "regional" || config.groupKind === "company" || config.groupKind === "gcl_producer"
       ? config.basePath
       : structureId
       ? governmentStructureDetailPath(structureId)
@@ -72,6 +74,9 @@ export default function CreatePermissionGroup({
     }
     if (config.groupKind === "company") {
       return { scope: "company" };
+    }
+    if (config.groupKind === "gcl_producer") {
+      return { scope: "gcl_producer" };
     }
 
     const base: GetPermissionsParams = { tier: permissionTier };
@@ -127,6 +132,10 @@ export default function CreatePermissionGroup({
       if (config.groupKind === "company") {
         const r = (p.resource || "").toLowerCase();
         return r.startsWith("company_") || r === "companies";
+      }
+      if (config.groupKind === "gcl_producer") {
+        const r = (p.resource || "").toLowerCase();
+        return r.startsWith("gcl_") && r !== "gcl_producers" && r !== "gcl_operations";
       }
       const tier = (p.permission_tier || "standard").toLowerCase();
       return config.groupKind === "special" ? tier === "special" : tier === "standard";
@@ -336,6 +345,8 @@ export default function CreatePermissionGroup({
           ...(config.groupKind === "regional" ? { region_id: paramId || session?.user?.region_id || undefined }
             : config.groupKind === "company"
             ? { company_id: session?.user?.company_id || undefined }
+            : config.groupKind === "gcl_producer"
+            ? { gcl_producer_id: gclProducerId || (session?.user as any)?.gcl_producer_id || paramId || undefined }
             : structureId
             ? { government_structure_id: structureId }
             : {}),
@@ -348,11 +359,13 @@ export default function CreatePermissionGroup({
             ? "Regional permission group created successfully!"
             : config.groupKind === "company"
             ? "Company permission group created successfully!"
+            : config.groupKind === "gcl_producer"
+            ? "GCL producer permission group created successfully!"
             : "Permission group created successfully!"
         );
         resetForm();
         router.push(
-          config.groupKind === "regional" || config.groupKind === "company"
+          config.groupKind === "regional" || config.groupKind === "company" || config.groupKind === "gcl_producer"
             ? config.basePath
             : structureId
             ? withStructureQuery(config.basePath, structureId)

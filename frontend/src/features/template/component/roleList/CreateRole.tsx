@@ -30,6 +30,7 @@ export default function CreateRole({
   forceCompany = false,
   forcePurchasingCenter = false,
   forceGclProducer = false,
+  gclProducerId,
 }: {
   roleId?: string;
   backPath?: string;
@@ -37,6 +38,7 @@ export default function CreateRole({
   forceCompany?: boolean;
   forcePurchasingCenter?: boolean;
   forceGclProducer?: boolean;
+  gclProducerId?: string;
 }) {
   const { id: paramId } = useParams<{ id?: string }>();
   const router = useRouter();
@@ -448,7 +450,7 @@ export default function CreateRole({
           ...(isGclProducerRole
             ? {
                 scope: "gcl_producer" as any,
-                gcl_producer_id: (session?.user as any)?.gcl_producer_id || paramId || undefined,
+                gcl_producer_id: gclProducerId || (session?.user as any)?.gcl_producer_id || paramId || undefined,
               }
             : isPurchasingCenterRole
             ? {
@@ -474,7 +476,9 @@ export default function CreateRole({
         resetForm();
         router.push(
           backPath ||
-            (isPurchasingCenterRole
+            (isGclProducerRole
+              ? "/users/roles?tab=gcl_producer"
+              : isPurchasingCenterRole
               ? "/users/roles?tab=purchasing_center"
               : isCompanyRole
               ? "/users/roles?tab=company"
