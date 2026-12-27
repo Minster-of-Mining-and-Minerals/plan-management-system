@@ -276,147 +276,6 @@ export function CompanyAssignmentLockModal({
           </div>
         </div>
 
-        {/* Action Panel When Action Selected */}
-        {activePeriod && targetAction && (
-          <div className="p-4 bg-amber-50/70 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-xl space-y-3 text-xs">
-            <div className="flex items-center justify-between flex-wrap gap-2">
-              <div className="flex items-center gap-2">
-                {targetAction === "unlock" ? (
-                  <>
-                    <Unlock className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-                    <span className="font-bold text-sm text-emerald-900 dark:text-emerald-200">
-                      Open {activePeriod.label} on Demand
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <Lock className="h-4 w-4 text-rose-600 dark:text-rose-400" />
-                    <span className="font-bold text-sm text-rose-900 dark:text-rose-200">
-                      Lock On-Demand Window for {activePeriod.label}
-                    </span>
-                  </>
-                )}
-              </div>
-              <Badge variant="outline" className="font-mono text-[11px]">
-                {activePeriod.startDate} ~ {activePeriod.endDate}
-              </Badge>
-            </div>
-
-            <p className="text-slate-600 dark:text-slate-300">
-              {targetAction === "unlock"
-                ? `Specify the range of time to open this period for ${assignment.company?.name || "this company"}. The window will open immediately and automatically lock itself once the specified duration passes.`
-                : `Revoking the on-demand opening immediately locks ${activePeriod.label} back to its configured schedule rules.`}
-            </p>
-
-            {targetAction === "unlock" && (
-              <div className="space-y-2 bg-white dark:bg-slate-900 p-3 rounded-lg border border-amber-200 dark:border-amber-800">
-                <Label className="text-xs font-semibold flex items-center gap-1.5">
-                  <Timer className="h-4 w-4 text-emerald-600" />
-                  Select Open Duration (Auto-locks after time passes):
-                </Label>
-                <div className="flex items-center gap-2 flex-wrap pt-1">
-                  {[5, 10, 15, 30].map((days) => (
-                    <Button
-                      key={days}
-                      type="button"
-                      size="sm"
-                      variant={selectedDurationDays === days ? "default" : "outline"}
-                      onClick={() => handleSelectDuration(days)}
-                      className={`text-xs h-7 px-3 ${
-                        selectedDurationDays === days
-                          ? "bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
-                          : "border-slate-300 text-slate-700 dark:text-slate-300"
-                      }`}
-                    >
-                      +{days} Days
-                    </Button>
-                  ))}
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={selectedDurationDays === null ? "default" : "outline"}
-                    onClick={() => setSelectedDurationDays(null)}
-                    className={`text-xs h-7 px-3 ${
-                      selectedDurationDays === null
-                        ? "bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
-                        : "border-slate-300 text-slate-700 dark:text-slate-300"
-                    }`}
-                  >
-                    Custom Date
-                  </Button>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-3 pt-2">
-                  <div>
-                    <Label htmlFor="company-unlock-until" className="text-[11px] text-slate-500 block mb-1">
-                      Open Until Date (Inclusive):
-                    </Label>
-                    <Input
-                      id="company-unlock-until"
-                      type="date"
-                      value={unlockedUntilDraft}
-                      onChange={(e) => {
-                        setSelectedDurationDays(null);
-                        setUnlockedUntilDraft(e.target.value);
-                      }}
-                      className="text-xs bg-card w-44 h-8"
-                    />
-                  </div>
-                  {unlockedUntilDraft && (
-                    <div className="text-[11px] text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 p-2 rounded border border-emerald-200 dark:border-emerald-800 flex-1 min-w-[200px]">
-                      ✓ Period will remain <strong>OPEN</strong> until <strong>{unlockedUntilDraft} 23:59</strong>, then automatically lock itself.
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-
-            <div className="space-y-1">
-              <Label htmlFor="company-lock-reason" className="text-xs font-semibold">
-                Administrative Justification / Reason:
-              </Label>
-              <Textarea
-                id="company-lock-reason"
-                rows={2}
-                value={reasonDraft}
-                onChange={(e) => setReasonDraft(e.target.value)}
-                placeholder="Enter justification for administrative audit trail..."
-                className="text-xs bg-card"
-              />
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-1">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={handleCancelAction}
-                disabled={isOpening || isClosing}
-                className="h-8 text-xs"
-              >
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                onClick={handleApplyAction}
-                disabled={isOpening || isClosing}
-                className={`h-8 text-xs flex items-center gap-1.5 font-semibold text-white ${
-                  targetAction === "unlock"
-                    ? "bg-emerald-600 hover:bg-emerald-700"
-                    : "bg-rose-600 hover:bg-rose-700"
-                }`}
-              >
-                {isOpening || isClosing
-                  ? "Updating..."
-                  : targetAction === "unlock"
-                    ? "Confirm & Open Period"
-                    : "Confirm & Lock Period"}
-              </Button>
-            </div>
-          </div>
-        )}
-
         {/* Period Lock Rows */}
         <div className="space-y-3 mt-2">
           <div className="flex items-center justify-between">
@@ -528,76 +387,240 @@ export function CompanyAssignmentLockModal({
                     "bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300 border-amber-300";
                 }
 
+                const isInlineActive =
+                  activePeriod?.startDate === p.startDate &&
+                  activePeriod?.label === p.label &&
+                  Boolean(targetAction);
+
                 return (
-                  <div
-                    key={`${p.label}-${p.startDate}`}
-                    className={`p-3 border rounded-lg transition-colors flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs ${
-                      isManuallyUnlocked
-                        ? "bg-emerald-50/30 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800"
-                        : "bg-card hover:bg-accent/10"
-                    }`}
-                  >
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-bold text-sm text-slate-900 dark:text-slate-100">
-                          {p.label}
-                        </span>
-                        <span className="text-slate-500 font-mono text-[11px]">
-                          ({p.startDate} to {p.endDate})
-                        </span>
+                  <div key={`${p.label}-${p.startDate}`}>
+                    <div
+                      className={`grid transition-all duration-300 ease-in-out ${
+                        isInlineActive
+                          ? "grid-rows-[1fr] opacity-100 mb-2"
+                          : "grid-rows-[0fr] opacity-0 pointer-events-none"
+                      }`}
+                    >
+                      <div className="overflow-hidden">
+                        {isInlineActive && targetAction && (
+                          <div className="p-4 bg-amber-50/70 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-xl space-y-3 text-xs">
+                            <div className="flex items-center justify-between flex-wrap gap-2">
+                              <div className="flex items-center gap-2">
+                                {targetAction === "unlock" ? (
+                                  <>
+                                    <Unlock className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                                    <span className="font-bold text-sm text-emerald-900 dark:text-emerald-200">
+                                      Open {p.label} on Demand
+                                    </span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Lock className="h-4 w-4 text-rose-600 dark:text-rose-400" />
+                                    <span className="font-bold text-sm text-rose-900 dark:text-rose-200">
+                                      Lock On-Demand Window for {p.label}
+                                    </span>
+                                  </>
+                                )}
+                              </div>
+                              <Badge variant="outline" className="font-mono text-[11px]">
+                                {p.startDate} ~ {p.endDate}
+                              </Badge>
+                            </div>
 
-                        <Badge className={`${lockBadgeColor} flex items-center gap-1 font-mono text-[10px]`}>
-                          {isCurrentlyOpen ? <Unlock className="h-3 w-3" /> : <Lock className="h-3 w-3" />}
-                          {lockBadgeText}
-                        </Badge>
+                            <p className="text-slate-600 dark:text-slate-300">
+                              {targetAction === "unlock"
+                                ? `Specify the range of time to open this period for ${assignment.company?.name || "this company"}. The window will open immediately and automatically lock itself once the specified duration passes.`
+                                : `Revoking the on-demand opening immediately locks ${p.label} back to its configured schedule rules.`}
+                            </p>
 
-                        {isSubmitted && (
-                          <Badge variant="outline" className="text-emerald-700 border-emerald-300 text-[10px]">
-                            Report Submitted
-                          </Badge>
-                        )}
-                      </div>
+                            {targetAction === "unlock" && (
+                              <div className="space-y-2 bg-white dark:bg-slate-900 p-3 rounded-lg border border-amber-200 dark:border-amber-800">
+                                <Label className="text-xs font-semibold flex items-center gap-1.5">
+                                  <Timer className="h-4 w-4 text-emerald-600" />
+                                  Select Open Duration (Auto-locks after time passes):
+                                </Label>
+                                <div className="flex items-center gap-2 flex-wrap pt-1">
+                                  {[5, 10, 15, 30].map((days) => (
+                                    <Button
+                                      key={days}
+                                      type="button"
+                                      size="sm"
+                                      variant={selectedDurationDays === days ? "default" : "outline"}
+                                      onClick={() => handleSelectDuration(days)}
+                                      className={`text-xs h-7 px-3 ${
+                                        selectedDurationDays === days
+                                          ? "bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                                          : "border-slate-300 text-slate-700 dark:text-slate-300"
+                                      }`}
+                                    >
+                                      +{days} Days
+                                    </Button>
+                                  ))}
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant={selectedDurationDays === null ? "default" : "outline"}
+                                    onClick={() => setSelectedDurationDays(null)}
+                                    className={`text-xs h-7 px-3 ${
+                                      selectedDurationDays === null
+                                        ? "bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                                        : "border-slate-300 text-slate-700 dark:text-slate-300"
+                                    }`}
+                                  >
+                                    Custom Date
+                                  </Button>
+                                </div>
 
-                      <div className="text-slate-500 text-[11px] flex items-center gap-2 flex-wrap">
-                        {opening?.open_until ? (
-                          <span className="text-emerald-600 dark:text-emerald-400 font-medium">
-                            Unlocked until {opening.open_until} (Auto-locks after)
-                          </span>
-                        ) : (
-                          <span>Deadline: {p.endDate}</span>
-                        )}
-                        {(opening?.reason || p.reason) && (
-                          <span className="text-slate-600 dark:text-slate-400 italic">
-                            &bull; {opening?.reason || p.reason}
-                          </span>
+                                <div className="flex flex-wrap items-center gap-3 pt-2">
+                                  <div>
+                                    <Label htmlFor={`company-unlock-until-${p.startDate}`} className="text-[11px] text-slate-500 block mb-1">
+                                      Open Until Date (Inclusive):
+                                    </Label>
+                                    <Input
+                                      id={`company-unlock-until-${p.startDate}`}
+                                      type="date"
+                                      value={unlockedUntilDraft}
+                                      onChange={(e) => {
+                                        setSelectedDurationDays(null);
+                                        setUnlockedUntilDraft(e.target.value);
+                                      }}
+                                      className="text-xs bg-card w-44 h-8"
+                                    />
+                                  </div>
+                                  {unlockedUntilDraft && (
+                                    <div className="text-[11px] text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 p-2 rounded border border-emerald-200 dark:border-emerald-800 flex-1 min-w-[200px]">
+                                      ✓ Period will remain <strong>OPEN</strong> until <strong>{unlockedUntilDraft} 23:59</strong>, then automatically lock itself.
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            )}
+
+                            <div className="space-y-1">
+                              <Label htmlFor={`company-lock-reason-${p.startDate}`} className="text-xs font-semibold">
+                                Administrative Justification / Reason:
+                              </Label>
+                              <Textarea
+                                id={`company-lock-reason-${p.startDate}`}
+                                rows={2}
+                                value={reasonDraft}
+                                onChange={(e) => setReasonDraft(e.target.value)}
+                                placeholder="Enter justification for administrative audit trail..."
+                                className="text-xs bg-card"
+                              />
+                            </div>
+
+                            <div className="flex items-center justify-end gap-2 pt-1">
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onClick={handleCancelAction}
+                                disabled={isOpening || isClosing}
+                                className="h-8 text-xs"
+                              >
+                                Cancel
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                onClick={handleApplyAction}
+                                disabled={isOpening || isClosing}
+                                className={`h-8 text-xs flex items-center gap-1.5 font-semibold text-white ${
+                                  targetAction === "unlock"
+                                    ? "bg-emerald-600 hover:bg-emerald-700"
+                                    : "bg-rose-600 hover:bg-rose-700"
+                                }`}
+                              >
+                                {isOpening || isClosing
+                                  ? "Updating..."
+                                  : targetAction === "unlock"
+                                    ? "Confirm & Open Period"
+                                    : "Confirm & Lock Period"}
+                              </Button>
+                            </div>
+                          </div>
                         )}
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {opening ? (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={() => handleOpenAction(p, "lock", opening)}
-                          className="h-7 text-xs border-amber-500 text-amber-700 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950 flex items-center gap-1 font-semibold"
-                        >
-                          <Lock className="h-3.5 w-3.5" />
-                          Lock Window
-                        </Button>
-                      ) : !isCurrentlyOpen ? (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={() => handleOpenAction(p, "unlock")}
-                          className="h-7 text-xs border-emerald-500 text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950 flex items-center gap-1 font-semibold"
-                        >
-                          <Unlock className="h-3.5 w-3.5" />
-                          Open on Demand
-                        </Button>
-                      ) : null}
+                    <div
+                      className={`p-3 border rounded-lg transition-colors flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs ${
+                        isManuallyUnlocked
+                          ? "bg-emerald-50/30 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800"
+                          : "bg-card hover:bg-accent/10"
+                      }`}
+                    >
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-bold text-sm text-slate-900 dark:text-slate-100">
+                            {p.label}
+                          </span>
+                          <span className="text-slate-500 font-mono text-[11px]">
+                            ({p.startDate} to {p.endDate})
+                          </span>
+
+                          <Badge className={`${lockBadgeColor} flex items-center gap-1 font-mono text-[10px]`}>
+                            {isCurrentlyOpen ? <Unlock className="h-3 w-3" /> : <Lock className="h-3 w-3" />}
+                            {lockBadgeText}
+                          </Badge>
+
+                          {isSubmitted && (
+                            <Badge variant="outline" className="text-emerald-700 border-emerald-300 text-[10px]">
+                              Report Submitted
+                            </Badge>
+                          )}
+                        </div>
+
+                        <div className="text-slate-500 text-[11px] flex items-center gap-2 flex-wrap">
+                          {opening?.open_until ? (
+                            <span className="text-emerald-600 dark:text-emerald-400 font-medium">
+                              Unlocked until {opening.open_until} (Auto-locks after)
+                            </span>
+                          ) : (
+                            <span>Deadline: {p.endDate}</span>
+                          )}
+                          {(opening?.reason || p.reason) && (
+                            <span className="text-slate-600 dark:text-slate-400 italic">
+                              &bull; {opening?.reason || p.reason}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {opening ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              isInlineActive && targetAction === "lock"
+                                ? handleCancelAction()
+                                : handleOpenAction(p, "lock", opening)
+                            }
+                            className="h-7 text-xs border-amber-500 text-amber-700 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950 flex items-center gap-1 font-semibold"
+                          >
+                            <Lock className="h-3.5 w-3.5" />
+                            {isInlineActive && targetAction === "lock" ? "Close Form" : "Lock Window"}
+                          </Button>
+                        ) : !isCurrentlyOpen ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              isInlineActive && targetAction === "unlock"
+                                ? handleCancelAction()
+                                : handleOpenAction(p, "unlock")
+                            }
+                            className="h-7 text-xs border-emerald-500 text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950 flex items-center gap-1 font-semibold"
+                          >
+                            <Unlock className="h-3.5 w-3.5" />
+                            {isInlineActive && targetAction === "unlock" ? "Close Form" : "Open on Demand"}
+                          </Button>
+                        ) : null}
+                      </div>
                     </div>
                   </div>
                 );

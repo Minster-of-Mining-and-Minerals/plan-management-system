@@ -2,6 +2,7 @@
 
 import { useState, useMemo } from "react";
 import Link from "next/link";
+import { useSession } from "next-auth/react";
 import {
   ArrowLeft,
   Clock,
@@ -14,7 +15,13 @@ import {
   Save,
   Send,
   RotateCcw,
+  User as UserIcon,
+  Paperclip,
 } from "lucide-react";
+import {
+  LabeledAttachmentInput,
+  type LabeledAttachmentItem,
+} from "@/components/ui/labeled-attachment-input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -66,6 +73,7 @@ export default function GclPortalAssignmentPeriodsView({
     { skip: !assignmentId }
   );
 
+  const { data: session } = useSession();
   const [submitReport, { isLoading: isSubmitting }] = useSubmitGclAssignmentReportMutation();
 
   // Entry Modal
@@ -76,8 +84,7 @@ export default function GclPortalAssignmentPeriodsView({
   const [openingReading, setOpeningReading] = useState("");
   const [closingReading, setClosingReading] = useState("");
   const [remarks, setRemarks] = useState("");
-  const [sourceSender, setSourceSender] = useState("");
-  const [sourceFileName, setSourceFileName] = useState("");
+  const [evidenceAttachments, setEvidenceAttachments] = useState<LabeledAttachmentItem[]>([]);
 
   const openPeriodModal = (p: any) => {
     setActivePeriod(p);
@@ -100,8 +107,33 @@ export default function GclPortalAssignmentPeriodsView({
         : ""
     );
     setRemarks(p.report?.highlights_remarks || "");
-    setSourceSender(p.report?.source_sender || "");
-    setSourceFileName(p.report?.source_file_name || "");
+    const existingAtts = Array.isArray(p.report?.attachments_json)
+      ? p.report.attachments_json
+      : [];
+    if (existingAtts.length > 0) {
+      setEvidenceAttachments(
+        existingAtts.map((att: any) => ({
+          attachment_id: att.attachment_id || null,
+          file_name: att.file_name || "Attachment",
+          file_path: att.file_path,
+          mime_type: att.mime_type || null,
+          size: att.size ?? null,
+          label: att.label || "",
+          description: att.description || "",
+        }))
+      );
+    } else if (p.report?.source_file_path) {
+      setEvidenceAttachments([
+        {
+          file_name: p.report.source_file_name || "Attachment",
+          file_path: p.report.source_file_path,
+          label: "Evidence",
+          description: "",
+        },
+      ]);
+    } else {
+      setEvidenceAttachments([]);
+    }
   };
 
   const computedMeterDiff = useMemo(() => {
@@ -143,12 +175,17 @@ export default function GclPortalAssignmentPeriodsView({
           opening_reading: entryMethod === "meter_register" ? openingReading : undefined,
           closing_reading: entryMethod === "meter_register" ? closingReading : undefined,
           highlights_remarks: remarks,
-          source_sender: sourceSender,
-          source_file_name: sourceFileName,
+          attachments: evidenceAttachments,
           action,
         },
       }).unwrap();
-      actionFeedback.success(action === "submit" ? "Report submitted & locked." : "Draft saved.");
+      actionFeedback.success(
+        action === "submit"
+          ? activePeriod?.report
+            ? "Report updated successfully."
+            : "Report submitted successfully."
+          : "Draft saved."
+      );
       setActivePeriod(null);
       refetch();
     } catch (err: any) {
@@ -214,10 +251,11 @@ export default function GclPortalAssignmentPeriodsView({
             const obs = rep?.observations?.[0];
             const isApproved = rep?.status === "approved";
             const isReturned = rep?.status === "returned";
-            const isSubmittedLocked = Boolean(rep?.locked_at && !isReturned && !isApproved);
+            const hasExistingEditableReport = Boolean(rep && !isApproved);
             const isOpen = Boolean(p.is_open);
             const isUpcoming = p.window_status === "upcoming";
             const isGrace = p.window_status === "grace";
+            const attCount = Array.isArray(rep?.attachments_json) ? rep.attachments_json.length : 0;
 
             return (
               <Card
@@ -244,7 +282,7 @@ export default function GclPortalAssignmentPeriodsView({
                       <Badge className="text-[10px] bg-emerald-600 shrink-0">Approved</Badge>
                     ) : isReturned ? (
                       <Badge variant="destructive" className="text-[10px] shrink-0">Returned</Badge>
-                    ) : isSubmittedLocked ? (
+                    ) : rep?.status === "submitted" ? (
                       <Badge variant="secondary" className="text-[10px] shrink-0">Submitted</Badge>
                     ) : isOpen ? (
                       <Badge className={cn("text-[10px] shrink-0", isGrace ? "bg-amber-600" : "bg-emerald-600")}>
@@ -266,7 +304,7 @@ export default function GclPortalAssignmentPeriodsView({
                 <CardContent className="space-y-3 text-xs">
                   {/* Countdown / Window Status */}
                   <div className="rounded-md border px-2.5 py-2 bg-background/80 flex items-center justify-between">
-                    {isApproved || isSubmittedLocked ? (
+                    {isApproved || rep?.status === "submitted" ? (
                       <span className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400 font-medium">
                         <CheckCircle2 className="h-3.5 w-3.5" />
                         {obs?.data_state === "numeric"
@@ -306,6 +344,25 @@ export default function GclPortalAssignmentPeriodsView({
                     )}
                   </div>
 
+                  {(rep?.submitter || rep?.source_sender || attCount > 0) && (
+                    <div className="text-[11px] text-muted-foreground space-y-0.5 px-0.5">
+                      {(rep?.submitter || rep?.source_sender) && (
+                        <p className="flex items-center gap-1 truncate">
+                          <UserIcon className="h-3 w-3 shrink-0" />
+                          <span className="truncate">
+                            {rep.submitter?.full_name || rep.source_sender}
+                          </span>
+                        </p>
+                      )}
+                      {attCount > 0 && (
+                        <p className="flex items-center gap-1 text-primary">
+                          <Paperclip className="h-3 w-3 shrink-0" />
+                          <span>{attCount} attachment(s)</span>
+                        </p>
+                      )}
+                    </div>
+                  )}
+
                   <Button
                     size="sm"
                     variant={isOpen || isReturned ? "default" : "outline"}
@@ -314,7 +371,17 @@ export default function GclPortalAssignmentPeriodsView({
                     onClick={() => openPeriodModal(p)}
                   >
                     <FileSpreadsheet className="h-3.5 w-3.5" />
-                    {isApproved || isSubmittedLocked ? "View Report" : isReturned ? "Correct & Resubmit" : isOpen ? "Report Period" : "Locked"}
+                    {isApproved
+                      ? "View Report"
+                      : isReturned
+                      ? "Update & Resubmit"
+                      : hasExistingEditableReport && isOpen
+                      ? "Update Report"
+                      : rep
+                      ? "View Report"
+                      : isOpen
+                      ? "Report Period"
+                      : "Locked"}
                   </Button>
                 </CardContent>
               </Card>
@@ -344,7 +411,7 @@ export default function GclPortalAssignmentPeriodsView({
               <select
                 value={dataState}
                 onChange={(e) => setDataState(e.target.value as any)}
-                disabled={Boolean(activePeriod?.report?.locked_at && activePeriod?.report?.status !== "returned")}
+                disabled={activePeriod?.report?.status === "approved" || (!activePeriod?.is_open && activePeriod?.report?.status !== "returned")}
                 className="w-full h-9 rounded-md border border-input bg-background px-2.5 text-xs"
               >
                 <option value="numeric">Numeric Value</option>
@@ -385,7 +452,7 @@ export default function GclPortalAssignmentPeriodsView({
                       value={valueNumeric}
                       onChange={(e) => setValueNumeric(e.target.value)}
                       onWheel={(e) => (e.currentTarget as HTMLInputElement).blur()}
-                      disabled={Boolean(activePeriod?.report?.locked_at && activePeriod?.report?.status !== "returned")}
+                      disabled={activePeriod?.report?.status === "approved" || (!activePeriod?.is_open && activePeriod?.report?.status !== "returned")}
                       className="h-9 text-xs"
                     />
                   </div>
@@ -440,16 +507,32 @@ export default function GclPortalAssignmentPeriodsView({
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <Label className="text-xs">Source Email / Sender</Label>
-                <Input value={sourceSender} onChange={(e) => setSourceSender(e.target.value)} className="h-8 text-xs" />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Source File Name</Label>
-                <Input value={sourceFileName} onChange={(e) => setSourceFileName(e.target.value)} className="h-8 text-xs" />
+            {/* Auto-Captured Reporter Info */}
+            <div className="rounded-lg border bg-muted/30 p-3 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <UserIcon className="h-4 w-4 text-primary shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    Reporter (Auto-Captured)
+                  </p>
+                  <p className="text-xs font-medium text-foreground truncate">
+                    {activePeriod?.report?.submitter?.full_name ||
+                      session?.user?.name ||
+                      "Current User"}{" "}
+                    <span className="text-muted-foreground">
+                      ({activePeriod?.report?.submitter?.email || session?.user?.email || "—"})
+                    </span>
+                  </p>
+                </div>
               </div>
             </div>
+
+            <LabeledAttachmentInput
+              attachments={evidenceAttachments}
+              onChange={setEvidenceAttachments}
+              title="Evidence / Attachment (Optional)"
+              required={false}
+            />
 
             <div className="space-y-1">
               <Label className="text-xs">Highlights / Remarks / Justification</Label>
@@ -459,13 +542,15 @@ export default function GclPortalAssignmentPeriodsView({
 
           <DialogFooter className="gap-2">
             <Button variant="outline" size="sm" onClick={() => setActivePeriod(null)}>Close</Button>
-            {(!activePeriod?.report?.locked_at || activePeriod?.report?.status === "returned") && (
+            {activePeriod?.report?.status !== "approved" &&
+              (activePeriod?.is_open || activePeriod?.report?.status === "returned") && (
               <>
                 <Button variant="secondary" size="sm" disabled={isSubmitting} onClick={() => handleSubmit("draft")} className="gap-1">
                   <Save className="h-3.5 w-3.5" /> Save Draft
                 </Button>
                 <Button size="sm" disabled={isSubmitting} onClick={() => handleSubmit("submit")} className="gap-1">
-                  <Send className="h-3.5 w-3.5" /> Submit &amp; Lock
+                  <Send className="h-3.5 w-3.5" />
+                  {activePeriod?.report ? "Update Report" : "Submit Report"}
                 </Button>
               </>
             )}

@@ -68,6 +68,7 @@ module.exports = (sequelize, DataTypes) => {
       source_received_at: { type: DataTypes.DATE, allowNull: true },
       source_file_name: { type: DataTypes.STRING(255), allowNull: true },
       source_file_path: { type: DataTypes.STRING(500), allowNull: true },
+      attachments_json: { type: DataTypes.JSONB, allowNull: false, defaultValue: [] },
       wellhead_gas_m3: { type: DataTypes.DECIMAL(18, 4), allowNull: true },
       gas_lng_plant_m3: { type: DataTypes.DECIMAL(18, 4), allowNull: true },
       gas_crypto_mining_m3: { type: DataTypes.DECIMAL(18, 4), allowNull: true },

@@ -827,7 +827,10 @@ exports.getAssignmentWindows = async (req, res) => {
 
     const reports = await GclDailyReport.findAll({
       where: { assignment_id: assignment.assignment_id },
-      include: [{ model: GclReportObservation, as: "observations", required: false }],
+      include: [
+        { model: GclReportObservation, as: "observations", required: false },
+        { model: User, as: "submitter", attributes: ["user_id", "full_name", "email"], required: false },
+      ],
     });
 
     const refDate = code === "daily" || Number(freq?.interval_days) === 1 ? opDateToday : todayStr;
@@ -839,13 +842,19 @@ exports.getAssignmentWindows = async (req, res) => {
         (o) => !o.revoked_at && o.open_until >= todayStr && o.period_start_date === p.period_start_date
       );
       const report = reports.find((r) => r.period_key === p.period_key);
+      const isCurrentPeriod = refDate >= openDate && refDate <= graceCloseDate;
 
       let windowStatus = "locked";
       let isOpen = false;
       let daysUntilOpen = 0;
       let daysUntilClose = 0;
 
-      if (opening) {
+      if (isCurrentPeriod) {
+        // Current period always respects its configured open reporting window
+        windowStatus = refDate > regularCloseDate ? "grace" : "open";
+        isOpen = true;
+        daysUntilClose = Math.max(0, diffDays(graceCloseDate, refDate));
+      } else if (opening) {
         windowStatus = "open";
         isOpen = true;
         daysUntilClose = Math.max(0, diffDays(opening.open_until, todayStr));
@@ -853,20 +862,12 @@ exports.getAssignmentWindows = async (req, res) => {
         windowStatus = "upcoming";
         isOpen = false;
         daysUntilOpen = diffDays(openDate, refDate);
-      } else if (refDate <= regularCloseDate) {
-        windowStatus = "open";
-        isOpen = true;
-        daysUntilClose = Math.max(0, diffDays(graceCloseDate, refDate));
-      } else if (refDate <= graceCloseDate) {
-        windowStatus = "grace";
-        isOpen = true;
-        daysUntilClose = Math.max(0, diffDays(graceCloseDate, refDate));
       } else {
         windowStatus = "locked";
         isOpen = false;
       }
 
-      if (report?.locked_at && report.status !== "returned") {
+      if (report?.status === "approved") {
         isOpen = false;
       }
 
@@ -875,6 +876,7 @@ exports.getAssignmentWindows = async (req, res) => {
         window_open_date: openDate,
         window_close_date: graceCloseDate,
         window_status: windowStatus,
+        is_current_period: isCurrentPeriod,
         days_until_open: daysUntilOpen,
         days_until_close: daysUntilClose,
         is_open: isOpen,
@@ -1001,9 +1003,8 @@ exports.submitAssignmentReport = async (req, res) => {
       opening_reading,
       closing_reading,
       highlights_remarks,
-      source_sender,
       source_subject,
-      source_file_name,
+      attachments,
       action = "submit",
     } = req.body;
 
@@ -1023,13 +1024,35 @@ exports.submitAssignmentReport = async (req, res) => {
       where: { assignment_id: assignment.assignment_id, period_key: targetPeriodKey },
       transaction: t,
     });
-    if (existing && existing.locked_at && existing.status !== "returned") {
+    if (existing && existing.status === "approved") {
       await t.rollback();
       return res.status(403).json({
         success: false,
-        message: "This report is locked after submission. An administrator must unlock it before editing.",
+        message: "Approved reports cannot be modified.",
       });
     }
+
+    const normalizedAttachments = Array.isArray(attachments)
+      ? attachments
+          .filter((att) => att && att.file_path)
+          .map((att) => ({
+            attachment_id: att.attachment_id || null,
+            file_name: att.file_name || "Attachment",
+            file_path: att.file_path,
+            mime_type: att.mime_type || null,
+            size: att.size ?? null,
+            label: att.label || "",
+            description: att.description || "",
+          }))
+      : existing?.attachments_json || [];
+
+    const firstAttachment = normalizedAttachments[0] || null;
+    const reporterFullName = req.user?.full_name || null;
+    const reporterEmail = req.user?.email || null;
+    const capturedReporter =
+      reporterFullName && reporterEmail
+        ? `${reporterFullName} (${reporterEmail})`
+        : reporterFullName || reporterEmail || existing?.source_sender || null;
 
     let computedNumeric = data_state === "numeric" ? Number(value_numeric) : null;
     let exceptionFlag = false;
@@ -1061,11 +1084,13 @@ exports.submitAssignmentReport = async (req, res) => {
       await existing.update(
         {
           highlights_remarks: highlights_remarks ?? existing.highlights_remarks,
-          source_sender: source_sender ?? existing.source_sender,
+          source_sender: capturedReporter,
           source_subject: source_subject ?? existing.source_subject,
-          source_file_name: source_file_name ?? existing.source_file_name,
+          source_file_name: firstAttachment ? firstAttachment.file_name : null,
+          source_file_path: firstAttachment ? firstAttachment.file_path : null,
+          attachments_json: normalizedAttachments,
           status: nextStatus,
-          submitted_by: nextStatus === "submitted" ? req.user?.user_id : existing.submitted_by,
+          submitted_by: req.user?.user_id || existing.submitted_by,
           submitted_at: nextStatus === "submitted" ? new Date() : existing.submitted_at,
           locked_at: lockTime,
           revision_number: existing.revision_number + 1,
@@ -1088,11 +1113,13 @@ exports.submitAssignmentReport = async (req, res) => {
           period_end_date: targetEndDate,
           report_date: targetStartDate,
           highlights_remarks: highlights_remarks || null,
-          source_sender: source_sender || null,
+          source_sender: capturedReporter,
           source_subject: source_subject || null,
-          source_file_name: source_file_name || null,
+          source_file_name: firstAttachment ? firstAttachment.file_name : null,
+          source_file_path: firstAttachment ? firstAttachment.file_path : null,
+          attachments_json: normalizedAttachments,
           status: nextStatus,
-          submitted_by: nextStatus === "submitted" ? req.user?.user_id : null,
+          submitted_by: req.user?.user_id || null,
           submitted_at: nextStatus === "submitted" ? new Date() : null,
           locked_at: lockTime,
           created_by: req.user?.user_id || null,

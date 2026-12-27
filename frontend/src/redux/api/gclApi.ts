@@ -544,6 +544,24 @@ export const gclApi = baseApi.injectEndpoints({
       query: (body) => ({ url: "/gcl/assignments", method: "POST", body }),
       invalidatesTags: ["GclAssignments", "GclReportingPlans"],
     }),
+    updateGclAssignment: builder.mutation<any, {
+      assignmentId: string;
+      data: {
+        facility_id?: string | null;
+        reporting_frequency_id?: string;
+        operational_day_start_hour?: number;
+        operational_timezone?: string;
+        notes?: string;
+        is_active?: boolean;
+      };
+    }>({
+      query: ({ assignmentId, data }) => ({
+        url: `/gcl/assignments/${assignmentId}`,
+        method: "PUT",
+        body: data,
+      }),
+      invalidatesTags: ["GclAssignments", "GclReportingPlans"],
+    }),
     deleteGclAssignment: builder.mutation<{ success: boolean }, string>({
       query: (assignmentId) => ({ url: `/gcl/assignments/${assignmentId}`, method: "DELETE" }),
       invalidatesTags: ["GclAssignments", "GclReportingPlans"],
@@ -667,6 +685,7 @@ export const {
   useDeleteGclProductionItemMutation,
   useGetGclAssignmentsQuery,
   useCreateGclAssignmentMutation,
+  useUpdateGclAssignmentMutation,
   useDeleteGclAssignmentMutation,
   useGetGclAssignmentWindowsQuery,
   useOpenGclAssignmentWindowMutation,

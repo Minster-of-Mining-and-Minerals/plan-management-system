@@ -2,7 +2,19 @@
 
 import { useState } from "react";
 import { ColumnDef } from "@tanstack/react-table";
-import { CheckCircle2, RotateCcw, Unlock, AlertTriangle } from "lucide-react";
+import {
+  CheckCircle2,
+  RotateCcw,
+  Unlock,
+  AlertTriangle,
+  Eye,
+  Paperclip,
+  User as UserIcon,
+} from "lucide-react";
+import {
+  AttachmentPreviewModal,
+  type PreviewableAttachment,
+} from "@/components/common/AttachmentPreviewModal";
 import { TableLayout } from "@/features/template/component/tableList/TableLayout";
 import { DataTable } from "@/features/template/component/tableList/DataTable";
 import { Badge } from "@/components/ui/badge";
@@ -35,6 +47,8 @@ export default function GclAssignmentReportsReviewView() {
 
   const [returnTarget, setReturnTarget] = useState<any | null>(null);
   const [returnComment, setReturnComment] = useState("");
+  const [detailTarget, setDetailTarget] = useState<any | null>(null);
+  const [previewFile, setPreviewFile] = useState<PreviewableAttachment | null>(null);
 
   const columns: ColumnDef<any>[] = [
     {
@@ -99,6 +113,20 @@ export default function GclAssignmentReportsReviewView() {
       },
     },
     {
+      id: "reporter",
+      header: "Reporter",
+      cell: ({ row }) => {
+        const sub = row.original.submitter;
+        if (!sub && !row.original.source_sender) return <span className="text-xs text-muted-foreground">—</span>;
+        return (
+          <div className="text-xs">
+            <p className="font-medium text-foreground">{sub?.full_name || row.original.source_sender}</p>
+            {sub?.email && <p className="text-[11px] text-muted-foreground">{sub.email}</p>}
+          </div>
+        );
+      },
+    },
+    {
       accessorKey: "status",
       header: "Status",
       cell: ({ row }) => {
@@ -118,8 +146,23 @@ export default function GclAssignmentReportsReviewView() {
       header: "Actions",
       cell: ({ row }) => {
         const r = row.original;
+        const attCount = Array.isArray(r.attachments_json) ? r.attachments_json.length : r.source_file_path ? 1 : 0;
         return (
           <div className="flex items-center gap-1">
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-7 px-2 text-xs gap-1"
+              onClick={() => setDetailTarget(r)}
+            >
+              <Eye className="h-3.5 w-3.5" />
+              Detail
+              {attCount > 0 && (
+                <Badge variant="secondary" className="ml-0.5 px-1 py-0 text-[10px]">
+                  {attCount}
+                </Badge>
+              )}
+            </Button>
             {r.status === "submitted" && (
               <>
                 <Button
@@ -195,6 +238,172 @@ export default function GclAssignmentReportsReviewView() {
       >
         <DataTable columns={columns} data={reports} isLoading={isLoading} />
       </TableLayout>
+
+      {/* Report Detail Modal */}
+      <Dialog open={Boolean(detailTarget)} onOpenChange={(o) => !o && setDetailTarget(null)}>
+        <DialogContent className="sm:max-w-[640px] max-h-[88vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>
+              Report Detail &mdash; {detailTarget?.observations?.[0]?.productionItem?.name || "Production Report"}
+            </DialogTitle>
+          </DialogHeader>
+
+          {detailTarget && (() => {
+            const obs = detailTarget.observations?.[0];
+            const atts: any[] = Array.isArray(detailTarget.attachments_json) && detailTarget.attachments_json.length > 0
+              ? detailTarget.attachments_json
+              : detailTarget.source_file_path
+              ? [
+                  {
+                    file_name: detailTarget.source_file_name || "Attachment",
+                    file_path: detailTarget.source_file_path,
+                    label: "Evidence",
+                    description: "",
+                  },
+                ]
+              : [];
+            return (
+              <div className="space-y-4 text-xs">
+                <div className="grid grid-cols-2 gap-3 rounded-lg border bg-muted/30 p-3">
+                  <div>
+                    <p className="text-muted-foreground">GCL Producer</p>
+                    <p className="font-semibold">{detailTarget.gclProducer?.name || "—"}</p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground">Facility</p>
+                    <p className="font-semibold">{detailTarget.facility?.name || "All Facilities"}</p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground">Period / Frequency</p>
+                    <p className="font-mono font-semibold">
+                      {detailTarget.period_key || detailTarget.report_date} ({detailTarget.reportingFrequency?.name || "Daily"})
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground">Status</p>
+                    <Badge
+                      variant={
+                        detailTarget.status === "approved"
+                          ? "default"
+                          : detailTarget.status === "returned"
+                          ? "destructive"
+                          : "secondary"
+                      }
+                      className="capitalize text-[11px] mt-0.5"
+                    >
+                      {detailTarget.status}
+                    </Badge>
+                  </div>
+                </div>
+
+                {/* Reporter Card */}
+                <div className="rounded-lg border p-3 flex items-center gap-2.5 bg-card">
+                  <UserIcon className="h-4 w-4 text-primary shrink-0" />
+                  <div>
+                    <p className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">
+                      Reported By
+                    </p>
+                    <p className="font-medium text-foreground">
+                      {detailTarget.submitter?.full_name || detailTarget.source_sender || "—"}
+                      {detailTarget.submitter?.email && (
+                        <span className="ml-1.5 text-muted-foreground">({detailTarget.submitter.email})</span>
+                      )}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Value & Remarks */}
+                <div className="rounded-lg border p-3 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted-foreground">Reported Value</span>
+                    <span className="font-mono font-bold text-sm">
+                      {obs?.data_state === "numeric"
+                        ? `${obs.value_numeric} ${obs.sourceUnit?.symbol || ""}`
+                        : String(obs?.data_state || "—").toUpperCase()}
+                    </span>
+                  </div>
+                  {obs?.entry_method === "meter_register" && (
+                    <div className="text-[11px] text-muted-foreground flex justify-between">
+                      <span>Meter Readings (Open → Close)</span>
+                      <span className="font-mono">
+                        {obs.opening_reading} &rarr; {obs.closing_reading}
+                      </span>
+                    </div>
+                  )}
+                  {detailTarget.highlights_remarks && (
+                    <div className="pt-1 border-t">
+                      <p className="text-muted-foreground mb-0.5">Highlights / Remarks</p>
+                      <p className="text-foreground whitespace-pre-wrap">{detailTarget.highlights_remarks}</p>
+                    </div>
+                  )}
+                </div>
+
+                {/* Evidence / Attachments */}
+                {atts.length > 0 && (
+                  <div className="space-y-2">
+                    <p className="text-xs font-semibold flex items-center gap-1.5">
+                      <Paperclip className="h-3.5 w-3.5 text-primary" />
+                      Evidence / Attachments ({atts.length})
+                    </p>
+                    <div className="space-y-2">
+                      {atts.map((att, idx) => (
+                        <div
+                          key={`${att.file_path}-${idx}`}
+                          className="rounded-lg border p-2.5 bg-card flex items-start justify-between gap-3"
+                        >
+                          <div className="space-y-0.5 min-w-0">
+                            <p className="font-semibold text-foreground truncate">
+                              {att.label || att.file_name}
+                            </p>
+                            <p className="text-[11px] text-muted-foreground truncate">
+                              File: {att.file_name}
+                            </p>
+                            {att.description && (
+                              <p className="text-[11px] text-muted-foreground">
+                                Relation: {att.description}
+                              </p>
+                            )}
+                          </div>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-7 text-[11px] gap-1 shrink-0"
+                            onClick={() =>
+                              setPreviewFile({
+                                name: att.file_name,
+                                url: att.file_path,
+                                mimeType: att.mime_type || null,
+                                label: att.label || att.file_name,
+                                description: att.description || null,
+                              })
+                            }
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                            Preview
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setDetailTarget(null)}>
+              Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <AttachmentPreviewModal
+        file={previewFile}
+        open={Boolean(previewFile)}
+        onOpenChange={(o) => !o && setPreviewFile(null)}
+      />
 
       <Dialog open={Boolean(returnTarget)} onOpenChange={(o) => !o && setReturnTarget(null)}>
         <DialogContent className="sm:max-w-[420px]">
