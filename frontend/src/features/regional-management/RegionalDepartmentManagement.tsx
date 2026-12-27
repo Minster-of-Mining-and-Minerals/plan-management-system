@@ -305,15 +305,6 @@ export function RegionalDepartmentManagement({
 
   const actionButtons: ActionButton[] = [];
 
-  if (!forced_parent_id) {
-    actionButtons.push({
-      label: toggleHierarchyView ? "Table View" : "Tree Hierarchy View",
-      icon: <Layers className="h-4 w-4" />,
-      onClick: () => setToggleHierarchyView(!toggleHierarchyView),
-      variant: "outline",
-    });
-  }
-
   if (canCreate) {
     actionButtons.push({
       label: forced_parent_id ? "Create Child Department" : "New Department",
@@ -347,8 +338,13 @@ export function RegionalDepartmentManagement({
         title={hideHeaderCard ? undefined : "Organizational Structure"}
         description={hideHeaderCard ? undefined : "Hierarchical representation of regional departments and branches"}
         filters={filterFields}
+        filterColumnsPerRow={1}
         actions={actionButtons}
         sideActions={sideActions}
+        showToggleHierarchyNode={!forced_parent_id}
+        toggleHierarchyNode={toggleHierarchyView}
+        setToggleHierarchyNode={setToggleHierarchyView}
+        showSearch={!hideHeaderCard}
       >
         {toggleHierarchyView ? (
           <div className="p-4 bg-card rounded-xl border border-border/80">

@@ -2,6 +2,7 @@
 
 import { useState, useMemo } from "react";
 import { useSession } from "next-auth/react";
+import { useSearchParams } from "next/navigation";
 import { ColumnDef } from "@tanstack/react-table";
 import {
   Building2,
@@ -84,7 +85,8 @@ export function CompanyDepartmentManagement({
   // Hierarchy view is the default; users can still switch to the table.
   const [toggleHierarchyView, setToggleHierarchyView] = useState(true);
   const [deptStatusFilter, setDeptStatusFilter] = useState("");
-  const [searchQuery, setSearchQuery] = useState("");
+  const searchParams = useSearchParams();
+  const searchQuery = searchParams.get("search") || "";
 
   const {
     data: structures = [],
@@ -323,14 +325,7 @@ export function CompanyDepartmentManagement({
   }, [deptStatusFilter]);
 
   const actionButtons = useMemo<ActionButton[]>(() => {
-    const btns: ActionButton[] = [
-      {
-        label: toggleHierarchyView ? "Table View" : "Hierarchy Tree",
-        icon: <Layers className="h-4 w-4" />,
-        variant: "outline",
-        onClick: () => setToggleHierarchyView(!toggleHierarchyView),
-      },
-    ];
+    const btns: ActionButton[] = [];
 
     if (canCreate) {
       btns.push({
@@ -342,7 +337,7 @@ export function CompanyDepartmentManagement({
     }
 
     return btns;
-  }, [toggleHierarchyView, canCreate]);
+  }, [canCreate]);
 
   if (isLoading) {
     return <Loading01 />;
@@ -351,15 +346,20 @@ export function CompanyDepartmentManagement({
   return (
     <div className="space-y-6">
       <TableLayout
-        title="Company Organizational Structure"
-        description="Manage company departments, operational divisions, mine sites, and organizational hierarchies."
+        title="Departments"
+        description="Manage departmental hierarchy and organization."
         filters={filterFields}
+        filterColumnsPerRow={1}
         actions={actionButtons}
         sideActions={sideActions}
+        showToggleHierarchyNode={true}
+        toggleHierarchyNode={toggleHierarchyView}
+        setToggleHierarchyNode={setToggleHierarchyView}
+        showSearch={true}
       >
         {toggleHierarchyView ? (
           <CompanyStructureHierarchy
-            data={structures}
+            data={filteredStructures}
             isLoading={isLoading}
             companyName={propCompanyName}
             onAddChild={handleOpenAddModal}
@@ -372,6 +372,7 @@ export function CompanyDepartmentManagement({
             columns={columns}
             data={filteredStructures}
             isLoading={isLoading}
+            defaultPageSize={10}
           />
         )}
       </TableLayout>

@@ -38,6 +38,10 @@ router.post(
     { resource: "PURCHASING_CENTER_ROLES", action: "MANAGE" },
     { resource: "PURCHASING_CENTER_USERS", action: "MANAGE" },
     { resource: "PURCHASING_CENTERS", action: "MANAGE" },
+    { resource: "GCL_ROLES", action: "CREATE" },
+    { resource: "GCL_ROLES", action: "MANAGE" },
+    { resource: "GCL_USERS", action: "MANAGE" },
+    { resource: "GCL_PRODUCERS", action: "MANAGE" },
   ]),
   validateCreateRole,
   createRole
@@ -65,6 +69,12 @@ router.get(
     { resource: "PURCHASING_CENTER_USERS", action: "MANAGE" },
     { resource: "PURCHASING_CENTERS", action: "READ" },
     { resource: "PURCHASING_CENTERS", action: "MANAGE" },
+    { resource: "GCL_ROLES", action: "READ" },
+    { resource: "GCL_ROLES", action: "MANAGE" },
+    { resource: "GCL_USERS", action: "READ" },
+    { resource: "GCL_USERS", action: "MANAGE" },
+    { resource: "GCL_PRODUCERS", action: "READ" },
+    { resource: "GCL_PRODUCERS", action: "MANAGE" },
   ]),
   getRoles
 );
@@ -91,6 +101,12 @@ router.get(
     { resource: "PURCHASING_CENTER_USERS", action: "MANAGE" },
     { resource: "PURCHASING_CENTERS", action: "READ" },
     { resource: "PURCHASING_CENTERS", action: "MANAGE" },
+    { resource: "GCL_ROLES", action: "READ" },
+    { resource: "GCL_ROLES", action: "MANAGE" },
+    { resource: "GCL_USERS", action: "READ" },
+    { resource: "GCL_USERS", action: "MANAGE" },
+    { resource: "GCL_PRODUCERS", action: "READ" },
+    { resource: "GCL_PRODUCERS", action: "MANAGE" },
   ]),
   getRoleById
 );
@@ -114,6 +130,11 @@ router.put(
     { resource: "PURCHASING_CENTER_USERS", action: "UPDATE" },
     { resource: "PURCHASING_CENTER_USERS", action: "MANAGE" },
     { resource: "PURCHASING_CENTERS", action: "MANAGE" },
+    { resource: "GCL_ROLES", action: "UPDATE" },
+    { resource: "GCL_ROLES", action: "MANAGE" },
+    { resource: "GCL_USERS", action: "UPDATE" },
+    { resource: "GCL_USERS", action: "MANAGE" },
+    { resource: "GCL_PRODUCERS", action: "MANAGE" },
   ]),
   validateUpdateRole,
   updateRole
@@ -135,6 +156,10 @@ router.delete(
     { resource: "PURCHASING_CENTER_ROLES", action: "MANAGE" },
     { resource: "PURCHASING_CENTER_USERS", action: "MANAGE" },
     { resource: "PURCHASING_CENTERS", action: "MANAGE" },
+    { resource: "GCL_ROLES", action: "DELETE" },
+    { resource: "GCL_ROLES", action: "MANAGE" },
+    { resource: "GCL_USERS", action: "MANAGE" },
+    { resource: "GCL_PRODUCERS", action: "MANAGE" },
   ]),
   deleteRole
 );

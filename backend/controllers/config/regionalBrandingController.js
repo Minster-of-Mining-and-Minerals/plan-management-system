@@ -96,7 +96,7 @@ async function getRegionalBranding(req, res) {
 
 async function updateRegionalBranding(req, res) {
   try {
-    let regionId = req.body.region_id || req.params.region_id;
+    let regionId = req.body.region_id || req.params.region_id || req.query.region_id;
 
     if (req.user?.is_regional) {
       if (

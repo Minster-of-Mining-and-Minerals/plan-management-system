@@ -95,7 +95,7 @@ async function getCompanyBranding(req, res) {
 
 async function updateCompanyBranding(req, res) {
   try {
-    let companyId = req.body.company_id || req.params.company_id;
+    let companyId = req.body.company_id || req.params.company_id || req.query.company_id;
 
     if (req.user?.is_company) {
       if (companyId && companyId !== req.user.company_id) {

@@ -55,6 +55,15 @@ router.post(
     { resource: "REGIONAL_USERS", action: "ASSIGN_ROLE" },
     { resource: "REGIONAL_USERS", action: "UPDATE" },
     { resource: "REGIONAL_USERS", action: "MANAGE" },
+    { resource: "COMPANY_USERS", action: "ASSIGN_ROLE" },
+    { resource: "COMPANY_USERS", action: "UPDATE" },
+    { resource: "COMPANY_USERS", action: "MANAGE" },
+    { resource: "GCL_USERS", action: "ASSIGN_ROLE" },
+    { resource: "GCL_USERS", action: "UPDATE" },
+    { resource: "GCL_USERS", action: "MANAGE" },
+    { resource: "PURCHASING_CENTER_USERS", action: "ASSIGN_ROLE" },
+    { resource: "PURCHASING_CENTER_USERS", action: "UPDATE" },
+    { resource: "PURCHASING_CENTER_USERS", action: "MANAGE" },
   ]),
   assignRolesToUser
 );
@@ -93,6 +102,15 @@ router.post(
     { resource: "REGIONAL_USERS", action: "ASSIGN_ROLE" },
     { resource: "REGIONAL_USERS", action: "UPDATE" },
     { resource: "REGIONAL_USERS", action: "MANAGE" },
+    { resource: "COMPANY_USERS", action: "ASSIGN_ROLE" },
+    { resource: "COMPANY_USERS", action: "UPDATE" },
+    { resource: "COMPANY_USERS", action: "MANAGE" },
+    { resource: "GCL_USERS", action: "ASSIGN_ROLE" },
+    { resource: "GCL_USERS", action: "UPDATE" },
+    { resource: "GCL_USERS", action: "MANAGE" },
+    { resource: "PURCHASING_CENTER_USERS", action: "ASSIGN_ROLE" },
+    { resource: "PURCHASING_CENTER_USERS", action: "UPDATE" },
+    { resource: "PURCHASING_CENTER_USERS", action: "MANAGE" },
   ]),
   removeRoleFromUser
 );

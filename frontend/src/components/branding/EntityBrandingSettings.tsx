@@ -287,6 +287,17 @@ export function EntityBrandingSettings({
     }));
   };
 
+  const normalizeHex = (val: string, fallback: string): string => {
+    const trimmed = (val || "").trim();
+    if (/^#[0-9A-Fa-f]{6}$/.test(trimmed)) return trimmed.toUpperCase();
+    if (/^#[0-9A-Fa-f]{3}$/.test(trimmed)) {
+      const h = trimmed.slice(1);
+      return `#${h[0]}${h[0]}${h[1]}${h[1]}${h[2]}${h[2]}`.toUpperCase();
+    }
+    if (/^[0-9A-Fa-f]{6}$/.test(trimmed)) return `#${trimmed.toUpperCase()}`;
+    return fallback;
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canManageBranding) return;
@@ -295,6 +306,32 @@ export function EntityBrandingSettings({
       system_name_full: form.system_name_full.trim(),
       system_name_short: form.system_name_short.trim(),
       system_tagline: form.system_tagline.trim(),
+      primary_color: normalizeHex(form.primary_color, defaults?.primary_color || DEFAULT_BRANDING.primary_color),
+      secondary_color: normalizeHex(form.secondary_color, defaults?.secondary_color || DEFAULT_BRANDING.secondary_color),
+      accent_color: normalizeHex(form.accent_color, defaults?.accent_color || DEFAULT_BRANDING.accent_color),
+      success_color: normalizeHex(form.success_color, DEFAULT_BRANDING.success_color),
+      warning_color: normalizeHex(form.warning_color, DEFAULT_BRANDING.warning_color),
+      error_color: normalizeHex(form.error_color, DEFAULT_BRANDING.error_color),
+      info_color: normalizeHex(form.info_color, DEFAULT_BRANDING.info_color),
+      background_color: normalizeHex(form.background_color, DEFAULT_BRANDING.background_color),
+      surface_color: normalizeHex(form.surface_color, DEFAULT_BRANDING.surface_color),
+      sidebar_color: normalizeHex(form.sidebar_color, DEFAULT_BRANDING.sidebar_color),
+      header_color: normalizeHex(form.header_color, DEFAULT_BRANDING.header_color),
+      text_primary_color: normalizeHex(form.text_primary_color, DEFAULT_BRANDING.text_primary_color),
+      text_secondary_color: normalizeHex(form.text_secondary_color, DEFAULT_BRANDING.text_secondary_color),
+      border_color: normalizeHex(form.border_color, DEFAULT_BRANDING.border_color),
+      sidebar_nav_hover_color: normalizeHex(form.sidebar_nav_hover_color, DEFAULT_BRANDING.sidebar_nav_hover_color),
+      sidebar_nav_active_color: normalizeHex(form.sidebar_nav_active_color, DEFAULT_BRANDING.sidebar_nav_active_color),
+      sidebar_nav_active_text_color: normalizeHex(form.sidebar_nav_active_text_color, DEFAULT_BRANDING.sidebar_nav_active_text_color),
+      sidebar_subnav_active_color: normalizeHex(form.sidebar_subnav_active_color, DEFAULT_BRANDING.sidebar_subnav_active_color),
+      sidebar_subnav_active_text_color: normalizeHex(form.sidebar_subnav_active_text_color, DEFAULT_BRANDING.sidebar_subnav_active_text_color),
+      sidebar_header_text_color: normalizeHex(form.sidebar_header_text_color, DEFAULT_BRANDING.sidebar_header_text_color),
+      toolbar_button_color: normalizeHex(form.toolbar_button_color, DEFAULT_BRANDING.toolbar_button_color),
+      toolbar_button_hover_color: normalizeHex(form.toolbar_button_hover_color, DEFAULT_BRANDING.toolbar_button_hover_color),
+      toolbar_button_text_color: normalizeHex(form.toolbar_button_text_color, DEFAULT_BRANDING.toolbar_button_text_color),
+      table_header_color: normalizeHex(form.table_header_color, DEFAULT_BRANDING.table_header_color),
+      table_header_hover_color: normalizeHex(form.table_header_hover_color, DEFAULT_BRANDING.table_header_hover_color),
+      table_header_text_color: normalizeHex(form.table_header_text_color, DEFAULT_BRANDING.table_header_text_color),
     });
   };
 

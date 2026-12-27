@@ -89,45 +89,76 @@ export function LabeledAttachmentInput({
     }
   };
 
+  const MAX_FILE_SIZE_BYTES = 100 * 1024 * 1024; // 100 MB per file
+
   const handleFilesSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
     if (files.length === 0) return;
+
+    const oversized = files.filter((f) => f.size > MAX_FILE_SIZE_BYTES);
+    if (oversized.length > 0) {
+      toast.error(
+        `File(s) exceed the 100 MB per-file limit: ${oversized.map((f) => f.name).join(", ")}`
+      );
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      return;
+    }
 
     setIsUploading(true);
     try {
       const session = await getSession();
       const token = (session as unknown as { accessToken?: string })?.accessToken;
-      const formData = new FormData();
-      files.forEach((f) => formData.append("files", f));
-
       const baseUrl = (process.env.NEXT_PUBLIC_API_URL || "/api").replace(/\/$/, "");
-      const res = await fetch(`${baseUrl}/attachments`, {
-        method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-        body: formData,
-      });
 
-      const data = await res.json();
-      if (!res.ok || !data?.attachments) {
-        throw new Error(data?.message || "Failed to upload attachment(s)");
+      const added: LabeledAttachmentItem[] = [];
+      // Upload in chunks (max 5 files / <90MB per request) so >10 files or multiple large files never hit request limits
+      let batch: File[] = [];
+      let batchBytes = 0;
+      const batches: File[][] = [];
+      for (const f of files) {
+        if (batch.length >= 5 || (batch.length > 0 && batchBytes + f.size > 90 * 1024 * 1024)) {
+          batches.push(batch);
+          batch = [];
+          batchBytes = 0;
+        }
+        batch.push(f);
+        batchBytes += f.size;
+      }
+      if (batch.length > 0) batches.push(batch);
+
+      for (const chunk of batches) {
+        const formData = new FormData();
+        chunk.forEach((f) => formData.append("files", f));
+
+        const res = await fetch(`${baseUrl}/attachments`, {
+          method: "POST",
+          headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+          body: formData,
+        });
+
+        const data = await res.json();
+        if (!res.ok || !data?.attachments) {
+          throw new Error(data?.message || "Failed to upload attachment(s)");
+        }
+
+        const uploadedBatch = (data.attachments as Array<{
+          attachment_id: string;
+          file_name: string;
+          file_path: string;
+        }>).map((uploaded, i) => ({
+          attachment_id: uploaded.attachment_id,
+          file_name: uploaded.file_name || chunk[i]?.name || "Attachment",
+          file_path: uploaded.file_path,
+          mime_type: chunk[i]?.type || null,
+          size: chunk[i]?.size ?? null,
+          label: chunk[i]?.name?.replace(/\.[^/.]+$/, "") || uploaded.file_name || "",
+          description: "",
+        }));
+        added.push(...uploadedBatch);
       }
 
-      const added: LabeledAttachmentItem[] = (data.attachments as Array<{
-        attachment_id: string;
-        file_name: string;
-        file_path: string;
-      }>).map((uploaded, i) => ({
-        attachment_id: uploaded.attachment_id,
-        file_name: uploaded.file_name || files[i]?.name || "Attachment",
-        file_path: uploaded.file_path,
-        mime_type: files[i]?.type || null,
-        size: files[i]?.size ?? null,
-        label: files[i]?.name?.replace(/\.[^/.]+$/, "") || uploaded.file_name || "",
-        description: "",
-      }));
-
       onChange([...attachments, ...added]);
-      toast.success(`${added.length} file(s) uploaded. Add a label and KPI relation description.`);
+      toast.success(`${added.length} file(s) uploaded. Add a label and relation description.`);
     } catch (err: unknown) {
       const msg = (err as { message?: string })?.message || "File upload failed";
       toast.error(msg);

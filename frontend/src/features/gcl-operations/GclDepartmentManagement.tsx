@@ -358,7 +358,17 @@ export function GclDepartmentManagement({
       )}
 
       {hideHeaderCard && (
-        <TableLayout title="Departments Management" filters={filters} actions={actions}>
+        <TableLayout
+          title="Departments"
+          description="Manage departmental hierarchy and organization."
+          filters={filters}
+          filterColumnsPerRow={1}
+          actions={actions}
+          showToggleHierarchyNode={true}
+          toggleHierarchyNode={toggleHierarchyView}
+          setToggleHierarchyNode={setToggleHierarchyView}
+          showSearch={true}
+        >
           {toggleHierarchyView ? (
             <GclStructureHierarchy
               data={filteredData}

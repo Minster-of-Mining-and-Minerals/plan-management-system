@@ -59,6 +59,8 @@ router.get(
     { resource: "REGIONAL_USERS", action: "READ" },
     { resource: "COMPANY_USERS", action: "READ" },
     { resource: "PURCHASING_CENTER_USERS", action: "READ" },
+    { resource: "GCL_USERS", action: "READ" },
+    { resource: "GCL_USERS", action: "MANAGE" },
   ]),
   getUsers
 );
@@ -72,6 +74,8 @@ router.post(
     { resource: "REGIONAL_USERS", action: "READ" },
     { resource: "COMPANY_USERS", action: "READ" },
     { resource: "PURCHASING_CENTER_USERS", action: "READ" },
+    { resource: "GCL_USERS", action: "READ" },
+    { resource: "GCL_USERS", action: "MANAGE" },
   ]),
   getUserDisplayNames
 );
@@ -83,6 +87,8 @@ router.get(
     { resource: "REGIONAL_USERS", action: "READ" },
     { resource: "COMPANY_USERS", action: "READ" },
     { resource: "PURCHASING_CENTER_USERS", action: "READ" },
+    { resource: "GCL_USERS", action: "READ" },
+    { resource: "GCL_USERS", action: "MANAGE" },
   ]),
   getUserById
 );
@@ -124,6 +130,8 @@ router.post(
     { resource: "REGIONAL_USERS", action: "CREATE" },
     { resource: "COMPANY_USERS", action: "CREATE" },
     { resource: "PURCHASING_CENTER_USERS", action: "CREATE" },
+    { resource: "GCL_USERS", action: "CREATE" },
+    { resource: "GCL_USERS", action: "MANAGE" },
   ]),
   createUser
 );
@@ -170,6 +178,8 @@ router.put(
     { resource: "REGIONAL_USERS", action: "UPDATE" },
     { resource: "COMPANY_USERS", action: "UPDATE" },
     { resource: "PURCHASING_CENTER_USERS", action: "UPDATE" },
+    { resource: "GCL_USERS", action: "UPDATE" },
+    { resource: "GCL_USERS", action: "MANAGE" },
   ]),
   updateUser
 );
@@ -197,6 +207,8 @@ router.delete(
     { resource: "REGIONAL_USERS", action: "DELETE" },
     { resource: "COMPANY_USERS", action: "DELETE" },
     { resource: "PURCHASING_CENTER_USERS", action: "DELETE" },
+    { resource: "GCL_USERS", action: "DELETE" },
+    { resource: "GCL_USERS", action: "MANAGE" },
   ]),
   deleteUser
 );
@@ -233,6 +245,8 @@ router.patch(
     { resource: "REGIONAL_USERS", action: "UPDATE" },
     { resource: "COMPANY_USERS", action: "UPDATE" },
     { resource: "PURCHASING_CENTER_USERS", action: "UPDATE" },
+    { resource: "GCL_USERS", action: "UPDATE" },
+    { resource: "GCL_USERS", action: "MANAGE" },
   ]),
   toggleUserActiveStatus
 );
@@ -260,6 +274,8 @@ router.post(
     { resource: "REGIONAL_USERS", action: "UPDATE" },
     { resource: "COMPANY_USERS", action: "UPDATE" },
     { resource: "PURCHASING_CENTER_USERS", action: "UPDATE" },
+    { resource: "GCL_USERS", action: "UPDATE" },
+    { resource: "GCL_USERS", action: "MANAGE" },
   ]),
   resetUserPassword
 );
