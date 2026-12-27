@@ -184,6 +184,10 @@ export const baseApi = createApi({
     "GclSites",
     "GclDailyReports",
     "GclDashboard",
+    "GclReportingPlans",
+    "GclProductionItems",
+    "GclAssignments",
+    "GclAssignmentReports",
   ],
   endpoints: () => ({}),
 });

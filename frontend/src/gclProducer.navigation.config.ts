@@ -8,6 +8,7 @@ import {
   Key,
   Paintbrush,
   ScrollText,
+  ClipboardCheck,
   type LucideIcon,
 } from "lucide-react";
 
@@ -35,6 +36,17 @@ export const GCL_PRODUCER_CATEGORIZED_NAVIGATION: NavCategory[] = [
         url: "/gcl-producer/dashboard",
         icon: LayoutDashboard,
         anyPermissions: ["GCL_DASHBOARD:VIEW"],
+      },
+    ],
+  },
+  {
+    category: "PRODUCTION REPORTING",
+    items: [
+      {
+        title: "Production Reporting",
+        url: "/gcl-producer/reporting",
+        icon: ClipboardCheck,
+        anyPermissions: ["GCL_DAILY_REPORTS:READ", "GCL_DAILY_REPORTS:CREATE", "GCL_ASSIGNMENTS:READ", "GCL_DASHBOARD:VIEW"],
       },
     ],
   },

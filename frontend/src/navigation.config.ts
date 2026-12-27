@@ -264,6 +264,18 @@ export const PRIVATE_CATEGORIZED_NAVIGATION: NavCategory[] = [
             anyPermissions: ["GCL_PRODUCERS:READ", "GCL_PRODUCERS:MANAGE", "GCL_OPERATIONS:MANAGE"],
           },
           {
+            title: "Reporting Plans",
+            url: "/admin/gcl-operations/reporting-plans",
+            icon: ListTree,
+            anyPermissions: ["GCL_REPORTING_PLANS:READ", "GCL_REPORTING_PLANS:MANAGE", "GCL_OPERATIONS:MANAGE"],
+          },
+          {
+            title: "Production Items",
+            url: "/admin/gcl-operations/items",
+            icon: Layers,
+            anyPermissions: ["GCL_PRODUCTION_ITEMS:READ", "GCL_PRODUCTION_ITEMS:MANAGE", "GCL_OPERATIONS:MANAGE"],
+          },
+          {
             title: "Daily Reports",
             url: "/admin/gcl-operations/reports",
             icon: ClipboardCheck,

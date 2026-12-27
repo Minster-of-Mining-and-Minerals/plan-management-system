@@ -46,6 +46,10 @@ module.exports = (sequelize, DataTypes) => {
         foreignKey: "gcl_producer_id",
         as: "dailyReports",
       });
+      GclProducer.hasMany(models.GclProductionAssignment, {
+        foreignKey: "gcl_producer_id",
+        as: "assignments",
+      });
     }
   }
 

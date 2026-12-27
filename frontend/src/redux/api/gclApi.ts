@@ -54,11 +54,99 @@ export interface GclSite {
   gclProducer?: { producer_id: string; name: string; code: string } | null;
 }
 
+export interface GclReportingPlan {
+  plan_id: string;
+  title: string;
+  description?: string | null;
+  duration_years: number;
+  calendar_system: "EC" | "GC" | string;
+  start_date: string;
+  end_date: string;
+  extended_until?: string | null;
+  initiated_at?: string | null;
+  closed_at?: string | null;
+  status: "draft" | "initiated" | "closed" | string;
+  is_active: boolean;
+  assignments_count?: number;
+  days_left?: number | null;
+}
+
+export interface GclConversionRule {
+  target_unit_code: string;
+  target_symbol?: string;
+  factor: number;
+  status: "active" | "inactive";
+  note?: string;
+}
+
+export interface GclProductionItem {
+  item_id: string;
+  code: string;
+  name: string;
+  category: string;
+  primary_unit_id?: string | null;
+  primaryUnit?: { unit_id: string; name: string; code: string; symbol?: string } | null;
+  aggregation_type: "sum" | "closing_snapshot" | "average" | string;
+  allow_negative: boolean;
+  allow_status_values: boolean;
+  conversion_rules_json: GclConversionRule[];
+  sort_order: number;
+  description?: string | null;
+  is_active: boolean;
+}
+
+export interface GclAssignmentWindowState {
+  period_key: string;
+  period_start_date: string;
+  period_end_date: string;
+  period_label: string;
+  window_open_date: string;
+  window_close_date: string;
+  window_status: "open" | "grace" | "upcoming" | "locked";
+  is_open: boolean;
+  days_until_open: number;
+  days_until_close: number;
+}
+
+export interface GclProductionAssignment {
+  assignment_id: string;
+  plan_id: string;
+  gcl_producer_id: string;
+  facility_id?: string | null;
+  production_item_id: string;
+  reporting_frequency_id: string;
+  default_unit_id?: string | null;
+  requires_target: boolean;
+  operational_day_start_hour: number;
+  notes?: string | null;
+  is_active: boolean;
+  plan?: GclReportingPlan;
+  gclProducer?: { producer_id: string; name: string; code: string };
+  facility?: { facility_id: string; name: string; code: string; facility_type: string } | null;
+  productionItem?: GclProductionItem;
+  reportingFrequency?: {
+    frequency_id: string;
+    code: string;
+    name: string;
+    interval_days?: number | null;
+    reporting_phase_open_days_before?: number;
+    reporting_phase_close_days_after?: number;
+    allow_grace_period?: boolean;
+  };
+  defaultUnit?: { unit_id: string; name: string; code: string; symbol?: string } | null;
+  window_state?: GclAssignmentWindowState;
+  current_report?: GclDailyReport | null;
+}
+
 export interface GclDailyReport {
   report_id: string;
   gcl_producer_id?: string | null;
   site_id: string;
   facility_id?: string | null;
+  plan_id?: string | null;
+  assignment_id?: string | null;
+  period_key?: string | null;
+  locked_at?: string | null;
   report_date: string;
   operational_window_start?: string | null;
   operational_window_end?: string | null;
@@ -327,6 +415,126 @@ export const gclApi = baseApi.injectEndpoints({
       transformResponse: (res: { success: boolean; data: GclDailyReport }) => res.data,
       invalidatesTags: ["GclDailyReports", "GclDashboard"],
     }),
+
+    // GCL Reporting Plans
+    getGclReportingPlans: builder.query<GclReportingPlan[], { status?: string } | void>({
+      query: (params) => ({ url: "/gcl/reporting-plans", method: "GET", params: params || {} }),
+      transformResponse: (res: { success: boolean; data: GclReportingPlan[] }) => res.data || [],
+      providesTags: ["GclReportingPlans"],
+    }),
+    createGclReportingPlan: builder.mutation<GclReportingPlan, Partial<GclReportingPlan>>({
+      query: (body) => ({ url: "/gcl/reporting-plans", method: "POST", body }),
+      transformResponse: (res: { success: boolean; data: GclReportingPlan }) => res.data,
+      invalidatesTags: ["GclReportingPlans"],
+    }),
+    updateGclReportingPlan: builder.mutation<GclReportingPlan, { planId: string; data: Partial<GclReportingPlan> }>({
+      query: ({ planId, data }) => ({ url: `/gcl/reporting-plans/${planId}`, method: "PUT", body: data }),
+      transformResponse: (res: { success: boolean; data: GclReportingPlan }) => res.data,
+      invalidatesTags: ["GclReportingPlans"],
+    }),
+    deleteGclReportingPlan: builder.mutation<{ success: boolean }, string>({
+      query: (planId) => ({ url: `/gcl/reporting-plans/${planId}`, method: "DELETE" }),
+      invalidatesTags: ["GclReportingPlans", "GclAssignments"],
+    }),
+    initiateGclReportingPlan: builder.mutation<GclReportingPlan, string>({
+      query: (planId) => ({ url: `/gcl/reporting-plans/${planId}/initiate`, method: "POST" }),
+      transformResponse: (res: { success: boolean; data: GclReportingPlan }) => res.data,
+      invalidatesTags: ["GclReportingPlans", "GclAssignments"],
+    }),
+    closeGclReportingPlan: builder.mutation<GclReportingPlan, string>({
+      query: (planId) => ({ url: `/gcl/reporting-plans/${planId}/close`, method: "POST" }),
+      transformResponse: (res: { success: boolean; data: GclReportingPlan }) => res.data,
+      invalidatesTags: ["GclReportingPlans", "GclAssignments"],
+    }),
+    extendGclReportingPlan: builder.mutation<GclReportingPlan, { planId: string; extended_until?: string; days?: number }>({
+      query: ({ planId, ...body }) => ({ url: `/gcl/reporting-plans/${planId}/extend`, method: "POST", body }),
+      transformResponse: (res: { success: boolean; data: GclReportingPlan }) => res.data,
+      invalidatesTags: ["GclReportingPlans"],
+    }),
+    duplicateGclReportingPlan: builder.mutation<GclReportingPlan, { planId: string; title?: string; start_date?: string; end_date?: string; copy_assignments?: boolean }>({
+      query: ({ planId, ...body }) => ({ url: `/gcl/reporting-plans/${planId}/duplicate`, method: "POST", body }),
+      transformResponse: (res: { success: boolean; data: GclReportingPlan }) => res.data,
+      invalidatesTags: ["GclReportingPlans", "GclAssignments"],
+    }),
+
+    // GCL Production Items
+    getGclProductionItems: builder.query<GclProductionItem[], { category?: string; is_active?: boolean } | void>({
+      query: (params) => ({ url: "/gcl/production-items", method: "GET", params: params || {} }),
+      transformResponse: (res: { success: boolean; data: GclProductionItem[] }) => res.data || [],
+      providesTags: ["GclProductionItems"],
+    }),
+    createGclProductionItem: builder.mutation<GclProductionItem, Partial<GclProductionItem>>({
+      query: (body) => ({ url: "/gcl/production-items", method: "POST", body }),
+      transformResponse: (res: { success: boolean; data: GclProductionItem }) => res.data,
+      invalidatesTags: ["GclProductionItems"],
+    }),
+    updateGclProductionItem: builder.mutation<GclProductionItem, { itemId: string; data: Partial<GclProductionItem> }>({
+      query: ({ itemId, data }) => ({ url: `/gcl/production-items/${itemId}`, method: "PUT", body: data }),
+      transformResponse: (res: { success: boolean; data: GclProductionItem }) => res.data,
+      invalidatesTags: ["GclProductionItems", "GclAssignments"],
+    }),
+    deleteGclProductionItem: builder.mutation<{ success: boolean }, string>({
+      query: (itemId) => ({ url: `/gcl/production-items/${itemId}`, method: "DELETE" }),
+      invalidatesTags: ["GclProductionItems"],
+    }),
+
+    // GCL Assignments & Windows
+    getGclAssignments: builder.query<GclProductionAssignment[], { plan_id?: string; gcl_producer_id?: string; facility_id?: string; reporting_frequency_id?: string } | void>({
+      query: (params) => ({ url: "/gcl/assignments", method: "GET", params: params || {} }),
+      transformResponse: (res: { success: boolean; data: GclProductionAssignment[] }) => res.data || [],
+      providesTags: ["GclAssignments"],
+    }),
+    createGclAssignment: builder.mutation<any, {
+      plan_id: string;
+      gcl_producer_id: string;
+      facility_id?: string | null;
+      production_item_id?: string;
+      production_item_ids?: string[];
+      reporting_frequency_id: string;
+      default_unit_id?: string | null;
+      requires_target?: boolean;
+      operational_day_start_hour?: number;
+      notes?: string;
+    }>({
+      query: (body) => ({ url: "/gcl/assignments", method: "POST", body }),
+      invalidatesTags: ["GclAssignments", "GclReportingPlans"],
+    }),
+    deleteGclAssignment: builder.mutation<{ success: boolean }, string>({
+      query: (assignmentId) => ({ url: `/gcl/assignments/${assignmentId}`, method: "DELETE" }),
+      invalidatesTags: ["GclAssignments", "GclReportingPlans"],
+    }),
+    getGclAssignmentWindows: builder.query<any[], string>({
+      query: (assignmentId) => ({ url: `/gcl/assignments/${assignmentId}/windows`, method: "GET" }),
+      transformResponse: (res: { success: boolean; data: any[] }) => res.data || [],
+      providesTags: ["GclAssignments"],
+    }),
+    openGclAssignmentWindow: builder.mutation<any, { assignmentId: string; period_start_date: string; period_end_date: string; period_label?: string; open_until: string; reason: string }>({
+      query: ({ assignmentId, ...body }) => ({ url: `/gcl/assignments/${assignmentId}/windows/open`, method: "POST", body }),
+      invalidatesTags: ["GclAssignments"],
+    }),
+    lockGclAssignmentWindow: builder.mutation<any, { assignmentId: string; period_start_date?: string }>({
+      query: ({ assignmentId, ...body }) => ({ url: `/gcl/assignments/${assignmentId}/windows/lock`, method: "POST", body }),
+      invalidatesTags: ["GclAssignments"],
+    }),
+
+    // Frequency-driven Assignment Reports
+    getGclAssignmentReports: builder.query<any[], { plan_id?: string; gcl_producer_id?: string; status?: string; period_key?: string } | void>({
+      query: (params) => ({ url: "/gcl/assignment-reports", method: "GET", params: params || {} }),
+      transformResponse: (res: { success: boolean; data: any[] }) => res.data || [],
+      providesTags: ["GclAssignmentReports"],
+    }),
+    submitGclAssignmentReport: builder.mutation<any, { assignmentId: string; data: any }>({
+      query: ({ assignmentId, data }) => ({ url: `/gcl/assignments/${assignmentId}/report`, method: "POST", body: data }),
+      invalidatesTags: ["GclAssignments", "GclAssignmentReports", "GclDailyReports", "GclDashboard"],
+    }),
+    unlockGclAssignmentReport: builder.mutation<any, { reportId: string; reason?: string }>({
+      query: ({ reportId, reason }) => ({ url: `/gcl/assignment-reports/${reportId}/unlock`, method: "POST", body: { reason } }),
+      invalidatesTags: ["GclAssignments", "GclAssignmentReports", "GclDailyReports"],
+    }),
+    reviewGclAssignmentReport: builder.mutation<any, { reportId: string; decision: "approved" | "returned"; review_comments?: string }>({
+      query: ({ reportId, ...body }) => ({ url: `/gcl/assignment-reports/${reportId}/review`, method: "POST", body }),
+      invalidatesTags: ["GclAssignments", "GclAssignmentReports", "GclDailyReports", "GclDashboard"],
+    }),
   }),
 });
 
@@ -354,4 +562,26 @@ export const {
   useCreateGclDailyReportMutation,
   useSubmitGclDailyReportMutation,
   useReviewGclDailyReportMutation,
+  useGetGclReportingPlansQuery,
+  useCreateGclReportingPlanMutation,
+  useUpdateGclReportingPlanMutation,
+  useDeleteGclReportingPlanMutation,
+  useInitiateGclReportingPlanMutation,
+  useCloseGclReportingPlanMutation,
+  useExtendGclReportingPlanMutation,
+  useDuplicateGclReportingPlanMutation,
+  useGetGclProductionItemsQuery,
+  useCreateGclProductionItemMutation,
+  useUpdateGclProductionItemMutation,
+  useDeleteGclProductionItemMutation,
+  useGetGclAssignmentsQuery,
+  useCreateGclAssignmentMutation,
+  useDeleteGclAssignmentMutation,
+  useGetGclAssignmentWindowsQuery,
+  useOpenGclAssignmentWindowMutation,
+  useLockGclAssignmentWindowMutation,
+  useGetGclAssignmentReportsQuery,
+  useSubmitGclAssignmentReportMutation,
+  useUnlockGclAssignmentReportMutation,
+  useReviewGclAssignmentReportMutation,
 } = gclApi;

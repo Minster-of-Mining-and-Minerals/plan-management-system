@@ -29,6 +29,23 @@ module.exports = (sequelize, DataTypes) => {
         foreignKey: "created_by",
         as: "creator",
       });
+      GclDailyReport.belongsTo(models.GclReportingPlan, {
+        foreignKey: "plan_id",
+        as: "plan",
+      });
+      GclDailyReport.belongsTo(models.GclProductionAssignment, {
+        foreignKey: "assignment_id",
+        as: "assignment",
+      });
+      GclDailyReport.belongsTo(models.ProductionReportingFrequency, {
+        foreignKey: "reporting_frequency_id",
+        as: "reportingFrequency",
+      });
+      GclDailyReport.hasMany(models.GclReportObservation, {
+        foreignKey: "report_id",
+        as: "observations",
+        onDelete: "CASCADE",
+      });
     }
   }
 
@@ -85,6 +102,13 @@ module.exports = (sequelize, DataTypes) => {
       review_comments: { type: DataTypes.TEXT, allowNull: true },
       revision_number: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 1 },
       created_by: { type: DataTypes.UUID, allowNull: true },
+      plan_id: { type: DataTypes.UUID, allowNull: true },
+      assignment_id: { type: DataTypes.UUID, allowNull: true },
+      reporting_frequency_id: { type: DataTypes.UUID, allowNull: true },
+      period_key: { type: DataTypes.STRING(40), allowNull: true },
+      period_start_date: { type: DataTypes.DATEONLY, allowNull: true },
+      period_end_date: { type: DataTypes.DATEONLY, allowNull: true },
+      locked_at: { type: DataTypes.DATE, allowNull: true },
     },
     {
       sequelize,

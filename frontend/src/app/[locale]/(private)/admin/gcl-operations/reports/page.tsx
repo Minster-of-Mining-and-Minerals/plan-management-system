@@ -1,9 +1,24 @@
-import { GclDailyReportsView } from "@/features/gcl-operations/GclDailyReportsView";
+"use client";
 
-export const metadata = {
-  title: "GCL Daily Reports | Plan Management System",
-};
+import { useState } from "react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { GclDailyReportsView } from "@/features/gcl-operations/GclDailyReportsView";
+import GclAssignmentReportsReviewView from "@/features/gcl-operations/GclAssignmentReportsReviewView";
 
 export default function GclDailyReportsPage() {
-  return <GclDailyReportsView />;
+  const [tab, setTab] = useState("assignments");
+  return (
+    <Tabs value={tab} onValueChange={setTab} className="space-y-4">
+      <TabsList>
+        <TabsTrigger value="assignments">Assignment Reports (Frequency-Based)</TabsTrigger>
+        <TabsTrigger value="daily-sheet">Daily Production Sheet</TabsTrigger>
+      </TabsList>
+      <TabsContent value="assignments">
+        <GclAssignmentReportsReviewView />
+      </TabsContent>
+      <TabsContent value="daily-sheet">
+        <GclDailyReportsView />
+      </TabsContent>
+    </Tabs>
+  );
 }

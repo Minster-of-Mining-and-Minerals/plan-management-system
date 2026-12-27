@@ -3,6 +3,7 @@
 const express = require("express");
 const router = express.Router();
 const gclController = require("../../controllers/gcl/gclController");
+const gclReportingPlanController = require("../../controllers/gcl/gclReportingPlanController");
 const { authenticateToken, checkAnyPermission } = require("../../middlewares/authMiddleware");
 
 router.use(authenticateToken);
@@ -85,6 +86,57 @@ const reportApproveAccess = checkAnyPermission([
   { resource: "gcl_operations", action: "manage" },
 ]);
 
+const planReadAccess = checkAnyPermission([
+  { resource: "gcl_reporting_plans", action: "read" },
+  { resource: "gcl_reporting_plans", action: "manage" },
+  { resource: "gcl_operations", action: "read" },
+  { resource: "gcl_dashboard", action: "view" },
+]);
+
+const planManageAccess = checkAnyPermission([
+  { resource: "gcl_reporting_plans", action: "create" },
+  { resource: "gcl_reporting_plans", action: "update" },
+  { resource: "gcl_reporting_plans", action: "initiate" },
+  { resource: "gcl_reporting_plans", action: "close" },
+  { resource: "gcl_reporting_plans", action: "manage" },
+  { resource: "gcl_operations", action: "manage" },
+]);
+
+const itemReadAccess = checkAnyPermission([
+  { resource: "gcl_production_items", action: "read" },
+  { resource: "gcl_production_items", action: "manage" },
+  { resource: "gcl_operations", action: "read" },
+  { resource: "gcl_dashboard", action: "view" },
+]);
+
+const itemManageAccess = checkAnyPermission([
+  { resource: "gcl_production_items", action: "create" },
+  { resource: "gcl_production_items", action: "update" },
+  { resource: "gcl_production_items", action: "manage" },
+  { resource: "gcl_operations", action: "manage" },
+]);
+
+const assignmentReadAccess = checkAnyPermission([
+  { resource: "gcl_assignments", action: "read" },
+  { resource: "gcl_assignments", action: "manage" },
+  { resource: "gcl_daily_reports", action: "read" },
+  { resource: "gcl_operations", action: "read" },
+  { resource: "gcl_dashboard", action: "view" },
+]);
+
+const assignmentManageAccess = checkAnyPermission([
+  { resource: "gcl_assignments", action: "create" },
+  { resource: "gcl_assignments", action: "update" },
+  { resource: "gcl_assignments", action: "manage" },
+  { resource: "gcl_operations", action: "manage" },
+]);
+
+const windowManageAccess = checkAnyPermission([
+  { resource: "gcl_windows", action: "manage" },
+  { resource: "gcl_assignments", action: "manage" },
+  { resource: "gcl_operations", action: "manage" },
+]);
+
 // Operations Dashboard
 router.get("/dashboard", opsReadAccess, gclController.getDashboardHandler);
 router.get("/producers/:id/dashboard", opsReadAccess, gclController.getDashboardHandler);
@@ -124,5 +176,36 @@ router.post("/daily-reports", reportWriteAccess, gclController.createDailyReport
 router.put("/daily-reports/:reportId", reportWriteAccess, gclController.updateDailyReportHandler);
 router.post("/daily-reports/:reportId/submit", reportWriteAccess, gclController.submitDailyReportHandler);
 router.post("/daily-reports/:reportId/review", reportApproveAccess, gclController.reviewDailyReportHandler);
+
+// GCL Reporting Plans
+router.get("/reporting-plans", planReadAccess, gclReportingPlanController.listReportingPlans);
+router.post("/reporting-plans", planManageAccess, gclReportingPlanController.createReportingPlan);
+router.put("/reporting-plans/:planId", planManageAccess, gclReportingPlanController.updateReportingPlan);
+router.delete("/reporting-plans/:planId", planManageAccess, gclReportingPlanController.deleteReportingPlan);
+router.post("/reporting-plans/:planId/initiate", planManageAccess, gclReportingPlanController.initiateReportingPlan);
+router.post("/reporting-plans/:planId/close", planManageAccess, gclReportingPlanController.closeReportingPlan);
+router.post("/reporting-plans/:planId/extend", planManageAccess, gclReportingPlanController.extendReportingPlan);
+router.post("/reporting-plans/:planId/duplicate", planManageAccess, gclReportingPlanController.duplicateReportingPlan);
+
+// GCL Production Items Catalog
+router.get("/production-items", itemReadAccess, gclReportingPlanController.listProductionItems);
+router.post("/production-items", itemManageAccess, gclReportingPlanController.createProductionItem);
+router.put("/production-items/:itemId", itemManageAccess, gclReportingPlanController.updateProductionItem);
+router.delete("/production-items/:itemId", itemManageAccess, gclReportingPlanController.deleteProductionItem);
+
+// GCL Production Assignments & Windows/Lock
+router.get("/assignments", assignmentReadAccess, gclReportingPlanController.listAssignments);
+router.post("/assignments", assignmentManageAccess, gclReportingPlanController.createAssignment);
+router.put("/assignments/:assignmentId", assignmentManageAccess, gclReportingPlanController.updateAssignment);
+router.delete("/assignments/:assignmentId", assignmentManageAccess, gclReportingPlanController.deleteAssignment);
+router.get("/assignments/:assignmentId/windows", assignmentReadAccess, gclReportingPlanController.getAssignmentWindows);
+router.post("/assignments/:assignmentId/windows/open", windowManageAccess, gclReportingPlanController.openAssignmentWindow);
+router.post("/assignments/:assignmentId/windows/lock", windowManageAccess, gclReportingPlanController.lockAssignmentWindow);
+
+// Frequency-driven Assignment Reporting & Review
+router.get("/assignment-reports", reportReadAccess, gclReportingPlanController.listAssignmentReports);
+router.post("/assignments/:assignmentId/report", reportWriteAccess, gclReportingPlanController.submitAssignmentReport);
+router.post("/assignment-reports/:reportId/unlock", reportApproveAccess, gclReportingPlanController.unlockAssignmentReport);
+router.post("/assignment-reports/:reportId/review", reportApproveAccess, gclReportingPlanController.reviewAssignmentReport);
 
 module.exports = router;
