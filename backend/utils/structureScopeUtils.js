@@ -1103,7 +1103,13 @@ function assertCompanyUserManageable(targetUser, req, action = "read") {
   }
 
   if (isCompanyActor(req)) {
-    if (targetUser.company_id !== req.user.company_id) {
+    const belongsToCompany =
+      targetUser.company_id === req.user.company_id ||
+      (Array.isArray(targetUser.companyMemberships) &&
+        targetUser.companyMemberships.some(
+          (m) => m.is_active !== false && m.company_id === req.user.company_id
+        ));
+    if (!belongsToCompany) {
       const error = new Error("Access denied: cannot manage users of another company.");
       error.status = 403;
       throw error;

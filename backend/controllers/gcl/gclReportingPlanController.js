@@ -17,6 +17,27 @@ const {
   User,
 } = require("../../models");
 
+const {
+  convertEthiopianToGregorian,
+  convertGregorianToEthiopian,
+  getEthiopianDaysInMonth,
+} = require("../../utils/calendarUtils");
+
+const EC_FISCAL_MONTH_LABELS = [
+  "Hamle",
+  "Nehase & Pagume",
+  "Meskerem",
+  "Tikimt",
+  "Hidar",
+  "Tahsas",
+  "Tir",
+  "Yekatit",
+  "Megabit",
+  "Miyazya",
+  "Ginbot",
+  "Sene",
+];
+
 function toDateOnly(d) {
   if (!d) return null;
   const dt = new Date(d);
@@ -799,8 +820,42 @@ exports.getAssignmentWindows = async (req, res) => {
           period_label: customLabel ? `${customLabel} (${y})` : `Year ${y}`,
         });
       }
+    } else if (String(assignment.plan?.calendar_system || "").toUpperCase() === "EC") {
+      // Ethiopian Calendar monthly divisions: Hamle -> Sene, with Nehase + Pagume merged (35 or 36 days)
+      const ecStart = convertGregorianToEthiopian(planStart);
+      const ecEnd = convertGregorianToEthiopian(planEnd);
+      let curY = ecStart.year;
+      let curM = ecStart.month === 13 ? 12 : ecStart.month;
+      const endY = ecEnd.year;
+      const endM = ecEnd.month === 13 ? 12 : ecEnd.month;
+
+      while (curY < endY || (curY === endY && curM <= endM)) {
+        const startStr = convertEthiopianToGregorian(curY, curM, 1).dateStr;
+        let endStr;
+        if (curM === 12) {
+          const pagumeDays = getEthiopianDaysInMonth(curY, 13); // 5 or 6 days -> 35 or 36 total
+          endStr = convertEthiopianToGregorian(curY, 13, pagumeDays).dateStr;
+        } else {
+          endStr = convertEthiopianToGregorian(curY, curM, 30).dateStr;
+        }
+
+        const fiscalIdx = (curM - 11 + 12) % 12;
+        const customLabel = divLabels[fiscalIdx] || EC_FISCAL_MONTH_LABELS[fiscalIdx];
+        periods.push({
+          period_key: `${curY}-EC-${String(curM).padStart(2, "0")}`,
+          period_start_date: startStr,
+          period_end_date: endStr,
+          period_label: `${customLabel} (${curY} EC)`,
+        });
+
+        curM += 1;
+        if (curM > 12) {
+          curM = 1;
+          curY += 1;
+        }
+      }
     } else {
-      // Monthly across plan range
+      // Gregorian Monthly across plan range
       const start = new Date(`${planStart}T00:00:00Z`);
       const end = new Date(`${planEnd}T00:00:00Z`);
       let curY = start.getUTCFullYear();
@@ -810,7 +865,8 @@ exports.getAssignmentWindows = async (req, res) => {
       while (curY < endY || (curY === endY && curM <= endM)) {
         const mStr = String(curM).padStart(2, "0");
         const lastDay = new Date(Date.UTC(curY, curM, 0)).getUTCDate();
-        const customLabel = divLabels[curM - 1];
+        const fiscalIdx = (curM - 7 + 12) % 12;
+        const customLabel = divLabels[fiscalIdx] || EC_FISCAL_MONTH_LABELS[fiscalIdx];
         periods.push({
           period_key: `${curY}-${mStr}`,
           period_start_date: `${curY}-${mStr}-01`,

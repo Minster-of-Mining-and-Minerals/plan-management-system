@@ -187,7 +187,6 @@ export default function GclStructureHierarchy({
 }: GclStructureHierarchyProps) {
   const treeContainerRef = useRef<HTMLDivElement>(null);
   const [translate, setTranslate] = useState({ x: 300, y: 80 });
-  const [orientation, setOrientation] = useState<"vertical" | "horizontal">("vertical");
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [selectedRootId, setSelectedRootId] = useState<string>("");
 
@@ -237,7 +236,7 @@ export default function GclStructureHierarchy({
         y: 80,
       });
     }
-  }, [orientation, selectedTree]);
+  }, [selectedTree]);
 
   if (isLoading) {
     return <div className="p-8 text-center text-sm text-muted-foreground">Loading hierarchy...</div>;
@@ -272,18 +271,6 @@ export default function GclStructureHierarchy({
               </Select>
             </div>
           )}
-          <div className="flex items-center gap-2">
-            <Label className="text-xs text-muted-foreground">Orientation:</Label>
-            <Select value={orientation} onValueChange={(v) => setOrientation(v as any)}>
-              <SelectTrigger className="h-8 w-36 text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="vertical">Vertical</SelectItem>
-                <SelectItem value="horizontal">Horizontal</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
         </div>
         <span className="text-xs text-muted-foreground">
           Drag to pan &middot; Scroll to zoom &middot; Click &ldquo;+&rdquo; on any node to add a child unit
@@ -297,7 +284,7 @@ export default function GclStructureHierarchy({
         <Tree
           data={selectedTree}
           translate={translate}
-          orientation={orientation}
+          orientation="vertical"
           pathFunc={departmentHierarchyPathFunc}
           nodeSize={DEPARTMENT_HIERARCHY_TREE_LAYOUT.nodeSize}
           separation={DEPARTMENT_HIERARCHY_TREE_LAYOUT.separation}

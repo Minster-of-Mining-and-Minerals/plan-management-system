@@ -27,6 +27,21 @@ import {
 } from "@/redux/api/gclApi";
 import type { ActionButton } from "@/types/tableLayout";
 
+const DEFAULT_MONTHLY_EC_LABELS = [
+  "Hamle",
+  "Nehase & Pagume",
+  "Meskerem",
+  "Tikimt",
+  "Hidar",
+  "Tahsas",
+  "Tir",
+  "Yekatit",
+  "Megabit",
+  "Miyazya",
+  "Ginbot",
+  "Sene",
+];
+
 function getDivisionSpec(code: string, intervalDays: string): { count: number; defaultPrefix: string } | null {
   const c = String(code || "").trim().toLowerCase();
   const days = Number(intervalDays || 0);
@@ -69,7 +84,12 @@ export default function GclFrequenciesConfigView() {
       return;
     }
     const next = Array.from({ length: spec.count }, (_, idx) =>
-      currentLabels[idx] || (spec.count === 1 ? "Annual" : `${spec.defaultPrefix} ${idx + 1}`)
+      currentLabels[idx] ||
+      (spec.count === 12
+        ? DEFAULT_MONTHLY_EC_LABELS[idx]
+        : spec.count === 1
+        ? "Annual"
+        : `${spec.defaultPrefix} ${idx + 1}`)
     );
     setDivisionLabels(next);
   };
