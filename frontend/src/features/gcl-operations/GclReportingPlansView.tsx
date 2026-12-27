@@ -21,6 +21,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { DualCalendarDatePicker } from "@/components/ui/dual-calendar-date-picker";
+import { formatDateByCalendar, type CalendarSystem } from "@/utils/calendarUtils";
 import {
   Dialog,
   DialogContent,
@@ -72,12 +74,13 @@ export default function GclReportingPlansView() {
 
   const openCreate = () => {
     setEditing(null);
+    const todayStr = new Date().toISOString().slice(0, 10);
     const year = new Date().getFullYear();
     setTitle(`${year} GCL Production Reporting Plan`);
     setDescription("");
     setCalendarSystem("GC");
-    setStartDate(`${year}-01-01`);
-    setEndDate(`${year}-12-31`);
+    setStartDate(todayStr);
+    setEndDate(todayStr);
     setModalOpen(true);
   };
 
@@ -145,7 +148,8 @@ export default function GclReportingPlansView() {
         return (
           <div className="text-xs space-y-0.5">
             <div className="font-mono">
-              {plan.start_date} → {plan.extended_until || plan.end_date}
+              {formatDateByCalendar(plan.start_date, (plan.calendar_system as CalendarSystem) || "GC", { showSuffix: true })} →{" "}
+              {formatDateByCalendar(plan.extended_until || plan.end_date, (plan.calendar_system as CalendarSystem) || "GC", { showSuffix: true })}
             </div>
             <Badge variant="outline" className="text-[10px]">
               {plan.calendar_system}
@@ -307,7 +311,7 @@ export default function GclReportingPlansView() {
 
       {/* Create / Edit Modal */}
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-        <DialogContent className="sm:max-w-[480px]">
+        <DialogContent className="sm:max-w-[540px]">
           <form onSubmit={handleSave} className="space-y-3">
             <DialogHeader>
               <DialogTitle>{editing ? "Edit GCL Reporting Plan" : "Create GCL Reporting Plan"}</DialogTitle>
@@ -316,25 +320,41 @@ export default function GclReportingPlansView() {
               <Label className="text-xs">Plan Title *</Label>
               <Input value={title} onChange={(e) => setTitle(e.target.value)} required className="h-9 text-xs" />
             </div>
-            <div className="grid grid-cols-3 gap-3">
-              <div className="space-y-1">
-                <Label className="text-xs">Calendar</Label>
-                <select
-                  value={calendarSystem}
-                  onChange={(e) => setCalendarSystem(e.target.value as "GC" | "EC")}
-                  className="w-full h-9 rounded-md border border-input bg-background px-2.5 text-xs"
-                >
-                  <option value="GC">Gregorian (GC)</option>
-                  <option value="EC">Ethiopian (EC)</option>
-                </select>
-              </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Calendar System</Label>
+              <select
+                value={calendarSystem}
+                onChange={(e) => {
+                  const nextCal = e.target.value as "GC" | "EC";
+                  const todayStr = new Date().toISOString().slice(0, 10);
+                  setCalendarSystem(nextCal);
+                  setStartDate(todayStr);
+                  setEndDate(todayStr);
+                }}
+                className="w-full h-9 rounded-md border border-input bg-background px-2.5 text-xs"
+              >
+                <option value="GC">Gregorian (GC)</option>
+                <option value="EC">Ethiopian (EC)</option>
+              </select>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
                 <Label className="text-xs">Start Date *</Label>
-                <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} required className="h-9 text-xs" />
+                <DualCalendarDatePicker
+                  value={startDate}
+                  onChange={setStartDate}
+                  calendarSystem={calendarSystem}
+                  showEquivalent
+                />
               </div>
               <div className="space-y-1">
                 <Label className="text-xs">End Date *</Label>
-                <Input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} required className="h-9 text-xs" />
+                <DualCalendarDatePicker
+                  value={endDate}
+                  onChange={setEndDate}
+                  calendarSystem={calendarSystem}
+                  showEquivalent
+                />
               </div>
             </div>
             <div className="space-y-1">

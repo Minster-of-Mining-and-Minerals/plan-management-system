@@ -35,13 +35,39 @@ function diffDays(aStr, bStr) {
   return Math.round((a - b) / 86400000);
 }
 
+function getZonedDateAndHour(timeZone = "Africa/Addis_Ababa") {
+  const now = new Date();
+  let tz = timeZone || "Africa/Addis_Ababa";
+  try {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: tz,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      hour12: false,
+    }).formatToParts(now);
+    const get = (t) => parts.find((p) => p.type === t)?.value || "00";
+    return {
+      dateStr: `${get("year")}-${get("month")}-${get("day")}`,
+      hour: Number(get("hour")) % 24,
+    };
+  } catch {
+    return {
+      dateStr: toDateOnly(now),
+      hour: now.getUTCHours(),
+    };
+  }
+}
+
 /**
  * Compute current reporting period & window state from a ProductionReportingFrequency.
- * Uses operational_day_start_hour (default 08:00 local) for daily frequency.
+ * Uses operational_day_start_hour (default 08:00) in operational_timezone (default Africa/Addis_Ababa) for daily frequency.
  */
 function computeCurrentWindowState(assignment, activeOpenings = []) {
-  const now = new Date();
-  const todayStr = toDateOnly(now);
+  const { dateStr: todayStr, hour: localHour } = getZonedDateAndHour(
+    assignment.operational_timezone || "Africa/Addis_Ababa"
+  );
   const freq = assignment.reportingFrequency;
   const code = String(freq?.code || "daily").toLowerCase();
   const openBefore = Number(freq?.reporting_phase_open_days_before ?? 0);
@@ -54,14 +80,13 @@ function computeCurrentWindowState(assignment, activeOpenings = []) {
   let periodLabel = todayStr;
 
   if (code === "daily" || Number(freq?.interval_days) === 1) {
-    // Operational day 08:00 -> 08:00 next day: before 08:00 local, operational date is yesterday
-    const localHour = now.getHours();
+    // Operational day 08:00 -> 08:00 next day: before startHour in configured timezone, operational date is yesterday
     const startHour = Number(assignment.operational_day_start_hour ?? 8);
     const opDate = localHour < startHour ? addDays(todayStr, -1) : todayStr;
     periodStart = opDate;
     periodEnd = opDate;
     periodKey = opDate;
-    periodLabel = `${opDate} (08:00–08:00)`;
+    periodLabel = `${opDate} (${String(startHour).padStart(2, "0")}:00–${String(startHour).padStart(2, "0")}:00)`;
   } else if (code === "weekly" || Number(freq?.interval_days) === 7) {
     const dt = new Date(`${todayStr}T00:00:00Z`);
     const day = dt.getUTCDay(); // 0=Sun..6=Sat
@@ -375,6 +400,7 @@ exports.duplicateReportingPlan = async (req, res) => {
             default_unit_id: a.default_unit_id,
             requires_target: a.requires_target,
             operational_day_start_hour: a.operational_day_start_hour,
+            operational_timezone: a.operational_timezone || "Africa/Addis_Ababa",
             notes: a.notes,
             is_active: true,
             created_by: req.user?.user_id || null,
@@ -563,6 +589,7 @@ exports.createAssignment = async (req, res) => {
       default_unit_id,
       requires_target,
       operational_day_start_hour,
+      operational_timezone,
       notes,
     } = req.body;
 
@@ -605,6 +632,7 @@ exports.createAssignment = async (req, res) => {
           default_unit_id: default_unit_id || item?.primary_unit_id || null,
           requires_target: Boolean(requires_target),
           operational_day_start_hour: Number(operational_day_start_hour ?? 8),
+          operational_timezone: operational_timezone || "Africa/Addis_Ababa",
           notes: notes || null,
           is_active: true,
           created_by: req.user?.user_id || null,

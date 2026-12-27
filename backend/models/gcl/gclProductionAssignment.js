@@ -56,6 +56,7 @@ module.exports = (sequelize, DataTypes) => {
       default_unit_id: { type: DataTypes.UUID, allowNull: true },
       requires_target: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
       operational_day_start_hour: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 8 },
+      operational_timezone: { type: DataTypes.STRING(80), allowNull: false, defaultValue: "Africa/Addis_Ababa" },
       notes: { type: DataTypes.TEXT, allowNull: true },
       is_active: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
       created_by: { type: DataTypes.UUID, allowNull: true },

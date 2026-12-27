@@ -118,6 +118,7 @@ export interface GclProductionAssignment {
   default_unit_id?: string | null;
   requires_target: boolean;
   operational_day_start_hour: number;
+  operational_timezone?: string;
   notes?: string | null;
   is_active: boolean;
   plan?: GclReportingPlan;
@@ -512,6 +513,7 @@ export const gclApi = baseApi.injectEndpoints({
       default_unit_id?: string | null;
       requires_target?: boolean;
       operational_day_start_hour?: number;
+      operational_timezone?: string;
       notes?: string;
     }>({
       query: (body) => ({ url: "/gcl/assignments", method: "POST", body }),
