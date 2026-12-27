@@ -4,7 +4,8 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ColumnDef } from "@tanstack/react-table";
-import { ArrowLeft, Eye, Clock, Lock, CheckCircle2, Calendar } from "lucide-react";
+import { ArrowLeft, Eye, Clock, Lock, CheckCircle2, Calendar, Send } from "lucide-react";
+import { GclDirectReportModal } from "./GclDirectReportModal";
 import { TableLayout } from "@/features/template/component/tableList/TableLayout";
 import { DataTable } from "@/features/template/component/tableList/DataTable";
 import { Badge } from "@/components/ui/badge";
@@ -27,13 +28,14 @@ export default function GclPortalPlanAssignmentsView({
   const { data: plans = [] } = useGetGclReportingPlansQuery();
   const plan = plans.find((p) => p.plan_id === planId);
 
-  const { data: assignments = [], isLoading } = useGetGclAssignmentsQuery({
+  const { data: assignments = [], isLoading, refetch } = useGetGclAssignmentsQuery({
     plan_id: planId,
     gcl_producer_id: producerId,
   });
 
   const [frequencyFilter, setFrequencyFilter] = useState("");
   const [facilityFilter, setFacilityFilter] = useState("");
+  const [reportModalAssignment, setReportModalAssignment] = useState<GclProductionAssignment | null>(null);
 
   const filtered = useMemo(() => {
     return assignments.filter((a) => {
@@ -154,21 +156,45 @@ export default function GclPortalPlanAssignmentsView({
     {
       id: "actions",
       header: "Actions",
-      cell: ({ row }) => (
-        <Button
-          size="sm"
-          variant="outline"
-          className="h-7 text-xs gap-1"
-          onClick={() =>
-            router.push(
-              `/gcl-producers/${producerId}/reporting/plans/${planId}/assignments/${row.original.assignment_id}`
-            )
-          }
-        >
-          <Eye className="h-3.5 w-3.5" />
-          Open Periods
-        </Button>
-      ),
+      cell: ({ row }) => {
+        const a = row.original;
+        const ws = a.window_state;
+        const rep = a.current_report;
+        const hasActivePeriod = Boolean(
+          rep?.status !== "approved" && (ws?.is_open || rep?.status === "returned")
+        );
+        return (
+          <div className="flex items-center gap-1.5">
+            <Button
+              size="sm"
+              disabled={!hasActivePeriod}
+              onClick={() => setReportModalAssignment(a)}
+              className="h-7 px-2.5 text-xs font-semibold gap-1 bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-50"
+              title={
+                !hasActivePeriod
+                  ? "No active reporting period available"
+                  : "Select active period and report directly"
+              }
+            >
+              <Send className="h-3 w-3" />
+              Report
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-7 text-xs gap-1"
+              onClick={() =>
+                router.push(
+                  `/gcl-producers/${producerId}/reporting/plans/${planId}/assignments/${a.assignment_id}`
+                )
+              }
+            >
+              <Eye className="h-3.5 w-3.5" />
+              Open Periods
+            </Button>
+          </div>
+        );
+      },
     },
   ];
 
@@ -214,6 +240,13 @@ export default function GclPortalPlanAssignmentsView({
       >
         <DataTable columns={columns} data={filtered} isLoading={isLoading} defaultPageSize={10} />
       </TableLayout>
+
+      <GclDirectReportModal
+        isOpen={Boolean(reportModalAssignment)}
+        onClose={() => setReportModalAssignment(null)}
+        assignment={reportModalAssignment}
+        onSubmitted={() => refetch()}
+      />
     </div>
   );
 }

@@ -550,6 +550,7 @@ export function RegionalAssignedRequirementsTab({
         const item = row.original;
         const isDelegated = Boolean(item.delegatedUser || item.regionalStructure);
         const reportablePeriod = resolveReportablePeriod(item);
+        const hasActivePeriod = Boolean(reportablePeriod);
         return (
           <div className="flex items-center justify-end gap-1.5">
             {isFormReportingActive && (
@@ -558,9 +559,13 @@ export function RegionalAssignedRequirementsTab({
                 onClick={() =>
                   setReportingModalTarget({ assignment: item, period: reportablePeriod })
                 }
-                disabled={isFormWindowBlocked}
+                disabled={isFormWindowBlocked || !hasActivePeriod}
                 className="h-7 px-2.5 text-xs font-semibold flex items-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-50"
-                title="Report this KPI directly in modal"
+                title={
+                  !hasActivePeriod
+                    ? "No active reporting period available"
+                    : "Report this KPI directly in modal"
+                }
               >
                 <Send className="h-3 w-3" />
                 <span>Report</span>
@@ -1026,9 +1031,13 @@ export function RegionalAssignedRequirementsTab({
                                 onClick={() =>
                                   setReportingModalTarget({ assignment: item, period: reportablePeriod })
                                 }
-                                disabled={isFormWindowBlocked}
+                                disabled={isFormWindowBlocked || !reportablePeriod}
                                 className="h-7 px-2.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white gap-1 disabled:opacity-50"
-                                title="Report this KPI directly in modal"
+                                title={
+                                  !reportablePeriod
+                                    ? "No active reporting period available"
+                                    : "Report this KPI directly in modal"
+                                }
                               >
                                 <Send className="h-3 w-3" />
                                 Report

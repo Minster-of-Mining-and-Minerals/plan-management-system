@@ -18,7 +18,9 @@ import {
   Users,
   ArrowLeft,
   ArrowRight,
+  Send,
 } from "lucide-react";
+import { CompanyDirectReportModal } from "./CompanyDirectReportModal";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
@@ -62,6 +64,7 @@ export function CompanyProductionsListView({ overrideCompanyId }: { overrideComp
   const [licenseFilter, setLicenseFilter] = useState("all");
   const [itemFilter, setItemFilter] = useState("all");
   const [frequencyFilter, setFrequencyFilter] = useState("all");
+  const [reportModalAssignment, setReportModalAssignment] = useState<CompanyProductionAssignment | null>(null);
 
   const reportsList = reportsData?.reports || [];
 
@@ -284,19 +287,48 @@ export function CompanyProductionsListView({ overrideCompanyId }: { overrideComp
       {
         id: "actions",
         header: "Action",
-        cell: ({ row }) => (
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-8 text-xs gap-1"
-            asChild
-          >
-            <Link href={`/companies/${companyId}/productions/${row.original.assignment_id}${selectedPlan ? `?planId=${selectedPlan.plan_id}` : ""}`}>
-              <Eye className="h-3.5 w-3.5" />
-              Detail
-            </Link>
-          </Button>
-        ),
+        cell: ({ row }) => {
+          const a = row.original;
+          const isDocOnly = a.license?.licenseType?.reporting_mode === "document_only";
+          const hasApprovedTarget = (a.targets || []).some(
+            (t) => t.status === "approved" || t.status === "published"
+          );
+          const licStatus = (a.license?.status || "active").toLowerCase();
+          const licActive =
+            !a.license ||
+            (licStatus !== "suspended" && licStatus !== "terminated" && licStatus !== "inactive");
+          const isEnabled = (isDocOnly || hasApprovedTarget) && licActive;
+
+          return (
+            <div className="flex items-center gap-1.5">
+              <Button
+                size="sm"
+                disabled={!isEnabled}
+                onClick={() => setReportModalAssignment(a)}
+                className="h-8 px-2.5 text-xs font-semibold gap-1 bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-50"
+                title={
+                  !isEnabled
+                    ? "No active reporting period or target pending approval"
+                    : "Select active period and report directly"
+                }
+              >
+                <Send className="h-3.5 w-3.5" />
+                Report
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-8 text-xs gap-1"
+                asChild
+              >
+                <Link href={`/companies/${companyId}/productions/${a.assignment_id}${selectedPlan ? `?planId=${selectedPlan.plan_id}` : ""}`}>
+                  <Eye className="h-3.5 w-3.5" />
+                  Detail
+                </Link>
+              </Button>
+            </div>
+          );
+        },
       },
     ],
     [companyId, lastReportDateByAssignment]
@@ -607,6 +639,13 @@ export function CompanyProductionsListView({ overrideCompanyId }: { overrideComp
           isLoading={isAssignmentsLoading}
         />
       </TableLayout>
+
+      <CompanyDirectReportModal
+        isOpen={Boolean(reportModalAssignment)}
+        onClose={() => setReportModalAssignment(null)}
+        assignment={reportModalAssignment}
+        companyId={companyId || ""}
+      />
     </div>
   );
 }
