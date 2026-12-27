@@ -18,6 +18,7 @@ import { useGetPublicBrandingQuery } from "@/redux/api/brandingApi";
 import { useGetRegionalBrandingQuery } from "@/redux/api/regionApi";
 import { useGetCompanyBrandingQuery } from "@/redux/api/companyApi";
 import { useGetPurchasingCenterBrandingQuery } from "@/redux/api/purchasingCenterApi";
+import { useGetGclBrandingQuery } from "@/redux/api/gclApi";
 import type { BrandingSettings } from "@/redux/types/branding";
 
 type BrandingContextValue = {
@@ -31,6 +32,7 @@ type BrandingContextValue = {
   regionId?: string | null;
   companyId?: string | null;
   purchasingCenterId?: string | null;
+  gclProducerId?: string | null;
 };
 
 const BrandingContext = createContext<BrandingContextValue>({
@@ -44,6 +46,7 @@ const BrandingContext = createContext<BrandingContextValue>({
   regionId: null,
   companyId: null,
   purchasingCenterId: null,
+  gclProducerId: null,
 });
 
 function resolveSessionStructureId(
@@ -62,10 +65,14 @@ export function BrandingProvider({ children }: { children: ReactNode }) {
   const regionId = session?.user?.region_id || null;
   const companyId = session?.user?.company_id || null;
   const purchasingCenterId = session?.user?.purchasing_center_id || null;
+  const gclProducerId = session?.user?.gcl_producer_id || null;
 
   const structureId = useMemo(
-    () => (!regionId && !companyId && !purchasingCenterId ? resolveSessionStructureId(session?.user?.government_structure) : undefined),
-    [regionId, companyId, purchasingCenterId, session?.user?.government_structure]
+    () =>
+      !regionId && !companyId && !purchasingCenterId && !gclProducerId
+        ? resolveSessionStructureId(session?.user?.government_structure)
+        : undefined,
+    [regionId, companyId, purchasingCenterId, gclProducerId, session?.user?.government_structure]
   );
 
   const queryArg = useMemo(
@@ -73,11 +80,16 @@ export function BrandingProvider({ children }: { children: ReactNode }) {
     [structureId]
   );
 
-  // Federal / global branding query (skipped if regional, company, or purchasing center account)
+  // Federal / global branding query (skipped if entity account)
   const { data: federalData, isLoading: federalLoading, isFetching: federalFetching } = useGetPublicBrandingQuery(
     queryArg,
     {
-      skip: status === "loading" || Boolean(regionId) || Boolean(companyId) || Boolean(purchasingCenterId),
+      skip:
+        status === "loading" ||
+        Boolean(regionId) ||
+        Boolean(companyId) ||
+        Boolean(purchasingCenterId) ||
+        Boolean(gclProducerId),
       refetchOnMountOrArgChange: true,
     }
   );
@@ -109,7 +121,18 @@ export function BrandingProvider({ children }: { children: ReactNode }) {
     }
   );
 
-  const effectiveData = purchasingCenterId
+  // GCL Producer branding query (active only when user belongs to a GCL producer)
+  const { data: gclData, isLoading: gclLoading, isFetching: gclFetching } = useGetGclBrandingQuery(
+    gclProducerId as string,
+    {
+      skip: status === "loading" || !gclProducerId,
+      refetchOnMountOrArgChange: true,
+    }
+  );
+
+  const effectiveData = gclProducerId
+    ? gclData
+    : purchasingCenterId
     ? purchasingCenterData
     : companyId
     ? companyData
@@ -125,7 +148,9 @@ export function BrandingProvider({ children }: { children: ReactNode }) {
     };
   }, [effectiveData]);
 
-  const isDataLoading = purchasingCenterId
+  const isDataLoading = gclProducerId
+    ? gclLoading || gclFetching
+    : purchasingCenterId
     ? purchasingCenterLoading || purchasingCenterFetching
     : companyId
     ? companyLoading || companyFetching
@@ -149,13 +174,14 @@ export function BrandingProvider({ children }: { children: ReactNode }) {
       logoPrimaryUrl: resolveBrandingAssetUrl(branding.logo_primary_path),
       logoSecondaryUrl: resolveBrandingAssetUrl(branding.logo_secondary_path),
       faviconUrl: resolveBrandingAssetUrl(branding.favicon_path),
-      isUsingDefault: effectiveData?.is_using_default ?? (!structureId && !regionId && !companyId && !purchasingCenterId),
+      isUsingDefault: effectiveData?.is_using_default ?? (!structureId && !regionId && !companyId && !purchasingCenterId && !gclProducerId),
       resolvedFromStructureId: federalData?.resolved_from_structure_id ?? null,
       regionId,
       companyId,
       purchasingCenterId,
+      gclProducerId,
     }),
-    [branding, effectiveData, federalData, isDataLoading, regionId, companyId, purchasingCenterId, status, structureId]
+    [branding, effectiveData, federalData, isDataLoading, regionId, companyId, purchasingCenterId, gclProducerId, status, structureId]
   );
 
   return (

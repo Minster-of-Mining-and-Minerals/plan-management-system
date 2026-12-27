@@ -137,7 +137,7 @@ export function GclProducerAppSidebar({ producerId, producerName }: { producerId
               )}
               <div className="grid flex-1 text-left leading-tight group-data-[collapsible=icon]:hidden">
                 <span className="truncate font-bold text-sm text-foreground tracking-tight">
-                  {producerName || branding.system_name_short || "GCL Producer"}
+                  {branding.system_name_short || producerName || "GCL Producer"}
                 </span>
                 <span className="truncate text-[11px] text-muted-foreground">
                   {branding.system_tagline || "Natural Gas & LNG Operations"}

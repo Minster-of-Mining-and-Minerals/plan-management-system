@@ -187,7 +187,47 @@ async function deleteStructure(producerId, structureId) {
   return { deleted: true, gcl_structure_id: structureId };
 }
 
+const { DEFAULT_BRANDING } = require("../brandingService");
+const { brandingToCssVariables } = require("../regionalBrandingService");
+
 // ---------------- Branding & Settings ----------------
+const GCL_BRANDING_FIELDS = [
+  "system_name_full",
+  "system_name_short",
+  "system_tagline",
+  "logo_primary_path",
+  "logo_secondary_path",
+  "logo_dark_path",
+  "favicon_path",
+  "primary_color",
+  "secondary_color",
+  "accent_color",
+  "success_color",
+  "warning_color",
+  "error_color",
+  "info_color",
+  "background_color",
+  "surface_color",
+  "sidebar_color",
+  "header_color",
+  "text_primary_color",
+  "text_secondary_color",
+  "border_color",
+  "sidebar_nav_hover_color",
+  "sidebar_nav_active_color",
+  "sidebar_nav_active_text_color",
+  "sidebar_subnav_active_color",
+  "sidebar_subnav_active_text_color",
+  "sidebar_header_text_color",
+  "toolbar_button_color",
+  "toolbar_button_hover_color",
+  "toolbar_button_text_color",
+  "table_header_color",
+  "table_header_hover_color",
+  "table_header_text_color",
+  "theme_preference",
+];
+
 async function getProducerBranding(producerId) {
   const producer = await GclProducer.findByPk(producerId);
   if (!producer) {
@@ -198,14 +238,23 @@ async function getProducerBranding(producerId) {
   const branding = await GclProducerBrandingSetting.findOne({
     where: { gcl_producer_id: producerId },
   });
-  return branding || {
-    gcl_producer_id: producerId,
-    system_name_full: producer.name,
-    system_name_short: producer.code,
-    system_tagline: "GCL Natural Gas, LNG & Condensate Operations",
-    primary_color: "#0f766e",
-    secondary_color: "#0ea5e9",
-    theme_preference: "system",
+  const effective = branding
+    ? { ...DEFAULT_BRANDING, ...branding.toJSON(), is_using_default: false }
+    : {
+        ...DEFAULT_BRANDING,
+        gcl_producer_id: producerId,
+        system_name_full: producer.name,
+        system_name_short: producer.code,
+        system_tagline: "GCL Natural Gas, LNG & Condensate Operations",
+        primary_color: "#0f766e",
+        secondary_color: "#0ea5e9",
+        theme_preference: "system",
+        is_using_default: true,
+      };
+  return {
+    ...effective,
+    css_variables: brandingToCssVariables(effective),
+    scope: "gcl_producer",
   };
 }
 
@@ -219,26 +268,16 @@ async function upsertProducerBranding(producerId, data) {
   const existing = await GclProducerBrandingSetting.findOne({
     where: { gcl_producer_id: producerId },
   });
-  const allowedFields = [
-    "system_name_full",
-    "system_name_short",
-    "system_tagline",
-    "primary_color",
-    "secondary_color",
-    "accent_color",
-    "sidebar_color",
-    "header_color",
-    "theme_preference",
-  ];
   const payload = { gcl_producer_id: producerId };
-  for (const f of allowedFields) {
+  for (const f of GCL_BRANDING_FIELDS) {
     if (data[f] !== undefined) payload[f] = data[f];
   }
   if (existing) {
     await existing.update(payload);
-    return existing;
+  } else {
+    await GclProducerBrandingSetting.create(payload);
   }
-  return await GclProducerBrandingSetting.create(payload);
+  return getProducerBranding(producerId);
 }
 
 // ---------------- Sites & Facilities ----------------
