@@ -22,6 +22,7 @@ import {
   useGetCompanyStructuresQuery,
   useGetCompanyRolesQuery,
 } from "@/redux/api/companyApi";
+import { useGetGclStructuresQuery } from "@/redux/api/gclApi";
 import { 
   Mail, 
   Phone, 
@@ -73,6 +74,7 @@ const userFormSchema = z.object({
   internal_structure_id: z.string().optional().nullable(),
   regional_structure_id: z.string().optional().nullable(),
   company_structure_id: z.string().optional().nullable(),
+  gcl_structure_id: z.string().optional().nullable(),
   role_ids: z.array(z.string()).min(1, "At least one role must be assigned"),
   profile_image: z.string().nullable().optional(),
   is_first_logged_in: z.boolean(),
@@ -111,12 +113,16 @@ export default function UserDetailView({
   const [isEditing, setIsEditing] = useState(false);
   const isRegionalUser = Boolean(user?.region_id || user?.regional_structure_id);
   const isCompanyUser = Boolean(user?.company_id || user?.company_structure_id);
+  const isGclUser = Boolean((user as any)?.gcl_producer_id || (user as any)?.gcl_structure_id);
 
   const routeId = (params as any)?.id;
   const effectiveRegionId = user?.region_id || session?.user?.region_id || routeId;
+  const effectiveGclProducerId = (user as any)?.gcl_producer_id || routeId;
   const effectiveBackPath =
     propBackPath ||
-    (isRegionalUser && effectiveRegionId
+    (isGclUser && effectiveGclProducerId
+      ? `/gcl-producers/${effectiveGclProducerId}/users/list`
+      : isRegionalUser && effectiveRegionId
       ? `/${effectiveRegionId}/users/list`
       : isCompanyUser && user?.company_id
       ? `/companies/${user.company_id}/users/list`
@@ -124,7 +130,7 @@ export default function UserDetailView({
 
   const { data: govStructures = EMPTY_STRUCTURES } = useGetGovernmentStructuresQuery(
     { is_active: true },
-    { skip: isRegionalUser || isCompanyUser }
+    { skip: isRegionalUser || isCompanyUser || isGclUser }
   );
 
   const { data: regionalStructures = EMPTY_STRUCTURES } = useGetRegionalStructuresQuery(
@@ -145,6 +151,16 @@ export default function UserDetailView({
   const { data: companyRoles = EMPTY_ROLES } = useGetCompanyRolesQuery(undefined, {
     skip: !isCompanyUser,
   });
+
+  const { data: gclStructures = EMPTY_STRUCTURES } = useGetGclStructuresQuery(
+    effectiveGclProducerId || "",
+    { skip: !isGclUser || !effectiveGclProducerId }
+  );
+
+  const { data: gclRoles = EMPTY_ROLES } = useGetRolesQuery(
+    { scope: "gcl_producer", gcl_producer_id: effectiveGclProducerId } as any,
+    { skip: !isGclUser || !effectiveGclProducerId }
+  );
   
   const form = useForm<UserFormValues>({
     resolver: createFormResolver<UserFormValues>(userFormSchema),
@@ -157,6 +173,7 @@ export default function UserDetailView({
       internal_structure_id: "",
       regional_structure_id: "",
       company_structure_id: "",
+      gcl_structure_id: "",
       role_ids: [],
       profile_image: null,
       is_first_logged_in: true,
@@ -193,6 +210,7 @@ export default function UserDetailView({
         internal_structure_id: user.internal_structure_id || "",
         regional_structure_id: user.regional_structure_id || "",
         company_structure_id: user.company_structure_id || "",
+        gcl_structure_id: (user as any).gcl_structure_id || "",
         role_ids: user.roles?.map((r) => r.role_id) || [],
         profile_image: user.profile_image || null,
         is_first_logged_in: user.is_first_logged_in,
@@ -212,6 +230,7 @@ export default function UserDetailView({
         internal_structure_id: user.internal_structure_id || "",
         regional_structure_id: user.regional_structure_id || "",
         company_structure_id: user.company_structure_id || "",
+        gcl_structure_id: (user as any).gcl_structure_id || "",
         role_ids: user.roles?.map((r) => r.role_id) || [],
         profile_image: user.profile_image || null,
         is_first_logged_in: user.is_first_logged_in,
@@ -221,7 +240,26 @@ export default function UserDetailView({
 
   const handleSave = async (values: UserFormValues) => {
     try {
-      if (isCompanyUser) {
+      if (isGclUser) {
+        const validGclRoleIds = new Set(gclRoles.map((r) => r.role_id));
+        const cleanRoleIds = validGclRoleIds.size > 0
+          ? values.role_ids.filter((id) => validGclRoleIds.has(id))
+          : values.role_ids;
+
+        await updateUser({
+          id: userId,
+          data: {
+            full_name: values.full_name,
+            email: values.email,
+            phone_number: values.phone_number || undefined,
+            role_ids: cleanRoleIds,
+            gcl_structure_id: values.gcl_structure_id ? values.gcl_structure_id : null,
+            is_active: values.is_active,
+            profile_image: values.profile_image ?? null,
+            is_first_logged_in: values.is_first_logged_in,
+          } as any,
+        }).unwrap();
+      } else if (isCompanyUser) {
         const validCompanyRoleIds = new Set(companyRoles.map((r) => r.role_id));
         const cleanRoleIds = validCompanyRoleIds.size > 0
           ? values.role_ids.filter((id) => validCompanyRoleIds.has(id))
@@ -555,7 +593,11 @@ export default function UserDetailView({
           <Card>
             <CardHeader>
               <CardTitle className="text-lg flex items-center gap-2 text-primary">
-                {isCompanyUser ? (
+                {isGclUser ? (
+                  <>
+                    <Building2 className="h-5 w-5 text-teal-500" /> GCL Producer Administration
+                  </>
+                ) : isCompanyUser ? (
                   <>
                     <Building2 className="h-5 w-5 text-emerald-500" /> Company Administration
                   </>
@@ -571,7 +613,57 @@ export default function UserDetailView({
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              {isCompanyUser ? (
+              {isGclUser ? (
+                <>
+                  <div>
+                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">
+                      Assigned GCL Producer
+                    </p>
+                    <div className="flex items-center gap-2 p-3 bg-teal-50/50 dark:bg-teal-950/20 rounded-lg border border-teal-100 dark:border-teal-900/40">
+                      <Building2 className="h-4 w-4 text-teal-600 dark:text-teal-400" />
+                      <span className="text-sm font-semibold text-teal-950 dark:text-teal-200">
+                        {(user as any).gclProducer?.name || "GCL Producer Workspace"}
+                      </span>
+                    </div>
+                  </div>
+                  <div>
+                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">
+                      GCL Department
+                    </p>
+                    {isEditing ? (
+                      <Controller
+                        control={form.control}
+                        name="gcl_structure_id"
+                        render={({ field }) => (
+                          <Select
+                            onValueChange={(val) => field.onChange(val === "__none__" ? "" : val)}
+                            value={field.value || "__none__"}
+                          >
+                            <SelectTrigger className="w-full">
+                              <SelectValue placeholder="Select GCL department" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="__none__">— Unassigned —</SelectItem>
+                              {gclStructures.map((s: any) => (
+                                <SelectItem key={s.gcl_structure_id} value={s.gcl_structure_id}>
+                                  {s.name} (Level {s.level})
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        )}
+                      />
+                    ) : (
+                      <div className="flex items-center gap-2 p-3 bg-muted/30 rounded-lg border">
+                        <Building2 className="h-4 w-4 text-muted-foreground" />
+                        <span className="text-sm font-medium">
+                          {(user as any).gclStructure?.name || "— Unassigned —"}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </>
+              ) : isCompanyUser ? (
                 <>
                   <div>
                     <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">
@@ -784,7 +876,7 @@ export default function UserDetailView({
               {isEditing ? (
                 <div className="space-y-3">
                   <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
-                    {(isCompanyUser ? companyRoles : isRegionalUser ? regionalRoles : allRoles).map((role) => (
+                    {(isGclUser ? gclRoles : isCompanyUser ? companyRoles : isRegionalUser ? regionalRoles : allRoles).map((role) => (
                       <div key={role.role_id} className="flex items-center space-x-2 border p-2 rounded-md hover:bg-muted/50 cursor-pointer">
                         <input
                           type="checkbox"

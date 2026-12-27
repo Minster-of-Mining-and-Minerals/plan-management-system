@@ -3,11 +3,13 @@
 
 import { useState, useMemo } from "react";
 import { useSession } from "next-auth/react";
+import { useRouter } from "next/navigation";
 import { ColumnDef } from "@tanstack/react-table";
 import {
   Users,
   Plus,
   Edit,
+  Eye,
   Shield,
   KeyRound,
   Building2,
@@ -57,11 +59,14 @@ export function CompanyUserManagement({
   companyId: propCompanyId,
   companyName: propCompanyName,
   sideActions,
+  userDetailBasePath,
 }: {
   companyId?: string;
   companyName?: string;
   sideActions?: ActionButton[];
+  userDetailBasePath?: string;
 }) {
+  const router = useRouter();
   const { data: session } = useSession();
   const companyId = propCompanyId || session?.user?.company_id;
 
@@ -295,6 +300,20 @@ export function CompanyUserManagement({
           const user = row.original;
           return (
             <div className="flex items-center gap-1">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  const target = userDetailBasePath
+                    ? `${userDetailBasePath}/${user.user_id}`
+                    : `/companies/${companyId}/users/list/${user.user_id}`;
+                  router.push(target);
+                }}
+                className="h-8 w-8 p-0 text-blue-600 hover:text-blue-700"
+                title="View User Details"
+              >
+                <Eye className="w-4 h-4" />
+              </Button>
               {canUpdate && (
                 <Button
                   variant="ghost"

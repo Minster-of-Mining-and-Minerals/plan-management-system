@@ -26,19 +26,16 @@ export function formatRoleScopeLabel(scope?: string): string {
 }
 
 export function canEditRole(
-  role: { scope?: string },
+  role: { scope?: string; region_id?: string | null; company_id?: string | null; purchasing_center_id?: string | null; gcl_producer_id?: string | null },
   isSuperAdmin: boolean,
   readOnly: boolean
 ): boolean {
   if (readOnly) return false;
-  if (
-    role.scope === "structure" ||
-    role.scope === "regional" ||
-    role.scope === "company" ||
-    role.scope === "purchasing_center"
-  ) {
-    return true;
-  }
+  if (role.scope === "structure") return true;
+  if (role.scope === "regional") return Boolean(role.region_id) || isSuperAdmin;
+  if (role.scope === "company") return Boolean(role.company_id) || isSuperAdmin;
+  if (role.scope === "purchasing_center") return Boolean(role.purchasing_center_id) || isSuperAdmin;
+  if (role.scope === "gcl_producer") return Boolean(role.gcl_producer_id) || isSuperAdmin;
   if (role.scope === "global" || role.scope === "private") return isSuperAdmin;
   return false;
 }

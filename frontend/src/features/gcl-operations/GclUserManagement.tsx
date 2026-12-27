@@ -3,7 +3,7 @@
 
 import { useState, useMemo } from "react";
 import { useSession } from "next-auth/react";
-import { useSearchParams } from "next/navigation";
+import { useSearchParams, useRouter } from "next/navigation";
 import { ColumnDef } from "@tanstack/react-table";
 import {
   Users,
@@ -56,11 +56,14 @@ export function GclUserManagement({
   producerId: propProducerId,
   producerName: propProducerName,
   sideActions,
+  userDetailBasePath,
 }: {
   producerId?: string;
   producerName?: string;
   sideActions?: ActionButton[];
+  userDetailBasePath?: string;
 }) {
+  const router = useRouter();
   const { data: session } = useSession();
   const producerId = propProducerId || (session?.user as any)?.gcl_producer_id;
 
@@ -272,7 +275,12 @@ export function GclUserManagement({
                 variant="ghost"
                 size="sm"
                 className="h-8 w-8 p-0 text-blue-600 hover:text-blue-700"
-                onClick={() => setViewingUser(u)}
+                onClick={() => {
+                  const targetPath = userDetailBasePath
+                    ? `${userDetailBasePath}/${u.user_id}`
+                    : `/gcl-producers/${producerId}/users/list/${u.user_id}`;
+                  router.push(targetPath);
+                }}
                 title="View User Details"
               >
                 <Eye className="h-4 w-4" />

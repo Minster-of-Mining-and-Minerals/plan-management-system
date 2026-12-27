@@ -55,6 +55,7 @@ import { useGetUsersQuery, useCreateUserMutation } from "@/redux/api/userApi";
 import { useGetRolesQuery } from "@/redux/api/roleApi";
 import { GclOperationsDashboardView } from "./GclOperationsDashboardView";
 import { GclUserManagement } from "./GclUserManagement";
+import { GclDepartmentManagement } from "./GclDepartmentManagement";
 import GclRoleList from "@/features/template/component/roleList/GclRoleList";
 import PermissionList from "@/features/template/component/permissionList/permissionList";
 import type { ActionButton } from "@/types/tableLayout";
@@ -450,33 +451,17 @@ export function GclProducerDetail({ producerId }: { producerId: string }) {
       )}
 
       {activeTab === "departments" && (
-        <TableLayout
-          title="Departments Management"
-          description={`Organizational departments and operational units under ${producer.name}.`}
-          actions={[
-            {
-              label: "New Department",
-              icon: <Plus className="h-4 w-4" />,
-              variant: "default",
-              onClick: () => {
-                setEditingDept(null);
-                setDeptName("");
-                setDeptCode("");
-                setDeptParentId("");
-                setDeptDesc("");
-                setDeptModalOpen(true);
-              },
-            } as ActionButton,
-          ]}
-        >
-          <DataTable columns={deptColumns} data={departments} isLoading={isDeptLoading} />
-        </TableLayout>
+        <GclDepartmentManagement
+          producerId={producerId}
+          producerName={producer.name}
+        />
       )}
 
       {activeTab === "users" && (
         <GclUserManagement
           producerId={producerId}
           producerName={producer.name}
+          userDetailBasePath={`/admin/gcl-operations/producers/${producerId}/users`}
         />
       )}
 
