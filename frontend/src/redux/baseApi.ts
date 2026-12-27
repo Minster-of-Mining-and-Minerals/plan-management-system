@@ -188,6 +188,8 @@ export const baseApi = createApi({
     "GclProductionItems",
     "GclAssignments",
     "GclAssignmentReports",
+    "GclCategories",
+    "GclFrequencies",
   ],
   endpoints: () => ({}),
 });

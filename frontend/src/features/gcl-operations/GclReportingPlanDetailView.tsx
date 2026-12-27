@@ -37,6 +37,7 @@ import {
   useGetGclProducersQuery,
   useGetGclFacilitiesQuery,
   useGetGclProductionItemsQuery,
+  useGetGclFrequenciesQuery,
   useGetGclAssignmentsQuery,
   useCreateGclAssignmentMutation,
   useDeleteGclAssignmentMutation,
@@ -97,7 +98,7 @@ export default function GclReportingPlanDetailView({ planId }: { planId: string 
   const { data: assignments = [], isLoading, refetch } = useGetGclAssignmentsQuery({ plan_id: planId });
   const { data: producers = [] } = useGetGclProducersQuery();
   const { data: items = [] } = useGetGclProductionItemsQuery({ is_active: true });
-  const { data: frequencies = [] } = useGetFrequenciesQuery();
+  const { data: frequencies = [] } = useGetGclFrequenciesQuery({ is_active: true });
 
   const [createAssignment, { isLoading: isAssigning }] = useCreateGclAssignmentMutation();
   const [deleteAssignment] = useDeleteGclAssignmentMutation();

@@ -20,6 +20,7 @@ import {
 import { actionFeedback } from "@/components/action-feedback";
 import {
   GclProductionItem,
+  useGetGclCategoriesQuery,
   useGetGclProductionItemsQuery,
   useCreateGclProductionItemMutation,
   useUpdateGclProductionItemMutation,
@@ -45,6 +46,13 @@ export default function GclProductionItemsView() {
   const [categoryFilter, setCategoryFilter] = useState("");
 
   const { data: items = [], isLoading, refetch } = useGetGclProductionItemsQuery();
+  const { data: dbCategories = [] } = useGetGclCategoriesQuery({ is_active: true });
+  const categoryOptions = useMemo(() => {
+    if (dbCategories.length > 0) {
+      return dbCategories.map((c) => ({ label: c.name, value: c.code }));
+    }
+    return CATEGORY_OPTIONS;
+  }, [dbCategories]);
   const { data: units = [] } = useGetMeasurementUnitsQuery();
   const [createItem, { isLoading: isCreating }] = useCreateGclProductionItemMutation();
   const [updateItem, { isLoading: isUpdating }] = useUpdateGclProductionItemMutation();
@@ -253,7 +261,7 @@ export default function GclProductionItemsView() {
       placeholder: "All categories",
       value: categoryFilter,
       onChange: setCategoryFilter,
-      options: CATEGORY_OPTIONS,
+      options: categoryOptions,
     },
   ];
 
@@ -299,7 +307,7 @@ export default function GclProductionItemsView() {
                   onChange={(e) => setCategory(e.target.value)}
                   className="w-full h-9 rounded-md border border-input bg-background px-2.5 text-xs"
                 >
-                  {CATEGORY_OPTIONS.map((c) => (
+                  {categoryOptions.map((c) => (
                     <option key={c.value} value={c.value}>{c.label}</option>
                   ))}
                 </select>

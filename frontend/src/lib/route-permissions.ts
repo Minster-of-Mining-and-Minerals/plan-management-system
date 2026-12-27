@@ -440,6 +440,8 @@ export const ROUTE_PERMISSION_RULES: RoutePermissionRule[] = [
   { pattern: "/gcl-producers/[id]", anyPermissions: ["GCL_DASHBOARD:VIEW"] },
 
   // Private Admin GCL Operations
+  { pattern: "/admin/gcl-operations/categories", anyPermissions: ["GCL_CATEGORIES:READ", "GCL_CATEGORIES:MANAGE", "GCL_OPERATIONS:MANAGE"] },
+  { pattern: "/admin/gcl-operations/frequencies", anyPermissions: ["GCL_FREQUENCIES:READ", "GCL_FREQUENCIES:MANAGE", "GCL_OPERATIONS:MANAGE"] },
   { pattern: "/admin/gcl-operations/reporting-plans/[planId]", anyPermissions: ["GCL_REPORTING_PLANS:READ", "GCL_REPORTING_PLANS:MANAGE", "GCL_OPERATIONS:MANAGE"] },
   { pattern: "/admin/gcl-operations/reporting-plans", anyPermissions: ["GCL_REPORTING_PLANS:READ", "GCL_REPORTING_PLANS:MANAGE", "GCL_OPERATIONS:MANAGE"] },
   { pattern: "/admin/gcl-operations/items", anyPermissions: ["GCL_PRODUCTION_ITEMS:READ", "GCL_PRODUCTION_ITEMS:MANAGE", "GCL_OPERATIONS:MANAGE"] },

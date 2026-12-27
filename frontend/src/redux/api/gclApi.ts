@@ -139,6 +139,29 @@ export interface GclProductionAssignment {
   current_report?: GclDailyReport | null;
 }
 
+export interface GclCategory {
+  category_id: string;
+  code: string;
+  name: string;
+  description?: string | null;
+  sort_order: number;
+  is_active: boolean;
+}
+
+export interface GclFrequency {
+  frequency_id: string;
+  code: string;
+  name: string;
+  interval_days?: number | null;
+  description?: string | null;
+  calendar_basis: string;
+  reporting_phase_open_days_before: number;
+  reporting_phase_close_days_after: number;
+  allow_grace_period: boolean;
+  phase_description?: string | null;
+  is_active: boolean;
+}
+
 export interface GclDailyReport {
   report_id: string;
   gcl_producer_id?: string | null;
@@ -523,8 +546,16 @@ export const gclApi = baseApi.injectEndpoints({
       query: (assignmentId) => ({ url: `/gcl/assignments/${assignmentId}`, method: "DELETE" }),
       invalidatesTags: ["GclAssignments", "GclReportingPlans"],
     }),
-    getGclAssignmentWindows: builder.query<any[], string>({
-      query: (assignmentId) => ({ url: `/gcl/assignments/${assignmentId}/windows`, method: "GET" }),
+    getGclAssignmentWindows: builder.query<any[], string | { assignmentId: string; month?: string }>({
+      query: (arg) => {
+        const assignmentId = typeof arg === "string" ? arg : arg.assignmentId;
+        const month = typeof arg === "string" ? undefined : arg.month;
+        return {
+          url: `/gcl/assignments/${assignmentId}/windows`,
+          method: "GET",
+          params: month ? { month } : undefined,
+        };
+      },
       transformResponse: (res: { success: boolean; data: any[] }) => res.data || [],
       providesTags: ["GclAssignments"],
     }),
@@ -554,6 +585,44 @@ export const gclApi = baseApi.injectEndpoints({
     reviewGclAssignmentReport: builder.mutation<any, { reportId: string; decision: "approved" | "returned"; review_comments?: string }>({
       query: ({ reportId, ...body }) => ({ url: `/gcl/assignment-reports/${reportId}/review`, method: "POST", body }),
       invalidatesTags: ["GclAssignments", "GclAssignmentReports", "GclDailyReports", "GclDashboard"],
+    }),
+
+    // GCL Categories
+    getGclCategories: builder.query<GclCategory[], { is_active?: boolean } | void>({
+      query: (params) => ({ url: "/gcl/categories", method: "GET", params: params || {} }),
+      transformResponse: (res: { success: boolean; data: GclCategory[] }) => res.data || [],
+      providesTags: ["GclCategories"],
+    }),
+    createGclCategory: builder.mutation<GclCategory, Partial<GclCategory>>({
+      query: (body) => ({ url: "/gcl/categories", method: "POST", body }),
+      invalidatesTags: ["GclCategories"],
+    }),
+    updateGclCategory: builder.mutation<GclCategory, { categoryId: string; data: Partial<GclCategory> }>({
+      query: ({ categoryId, data }) => ({ url: `/gcl/categories/${categoryId}`, method: "PUT", body: data }),
+      invalidatesTags: ["GclCategories"],
+    }),
+    deleteGclCategory: builder.mutation<{ success: boolean }, string>({
+      query: (categoryId) => ({ url: `/gcl/categories/${categoryId}`, method: "DELETE" }),
+      invalidatesTags: ["GclCategories"],
+    }),
+
+    // GCL Reporting Frequencies
+    getGclFrequencies: builder.query<GclFrequency[], { is_active?: boolean } | void>({
+      query: (params) => ({ url: "/gcl/frequencies", method: "GET", params: params || {} }),
+      transformResponse: (res: { success: boolean; data: GclFrequency[] }) => res.data || [],
+      providesTags: ["GclFrequencies"],
+    }),
+    createGclFrequency: builder.mutation<GclFrequency, Partial<GclFrequency>>({
+      query: (body) => ({ url: "/gcl/frequencies", method: "POST", body }),
+      invalidatesTags: ["GclFrequencies", "ProductionFrequencies", "GclAssignments"],
+    }),
+    updateGclFrequency: builder.mutation<GclFrequency, { frequencyId: string; data: Partial<GclFrequency> }>({
+      query: ({ frequencyId, data }) => ({ url: `/gcl/frequencies/${frequencyId}`, method: "PUT", body: data }),
+      invalidatesTags: ["GclFrequencies", "ProductionFrequencies", "GclAssignments"],
+    }),
+    deleteGclFrequency: builder.mutation<{ success: boolean }, string>({
+      query: (frequencyId) => ({ url: `/gcl/frequencies/${frequencyId}`, method: "DELETE" }),
+      invalidatesTags: ["GclFrequencies", "ProductionFrequencies"],
     }),
   }),
 });
@@ -604,4 +673,12 @@ export const {
   useSubmitGclAssignmentReportMutation,
   useUnlockGclAssignmentReportMutation,
   useReviewGclAssignmentReportMutation,
+  useGetGclCategoriesQuery,
+  useCreateGclCategoryMutation,
+  useUpdateGclCategoryMutation,
+  useDeleteGclCategoryMutation,
+  useGetGclFrequenciesQuery,
+  useCreateGclFrequencyMutation,
+  useUpdateGclFrequencyMutation,
+  useDeleteGclFrequencyMutation,
 } = gclApi;

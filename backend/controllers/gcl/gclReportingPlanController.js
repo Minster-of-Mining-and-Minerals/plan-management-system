@@ -11,6 +11,7 @@ const {
   GclDailyReport,
   GclProducer,
   GclFacility,
+  GclCategory,
   ProductionReportingFrequency,
   GoldMeasurementUnit,
   User,
@@ -689,47 +690,90 @@ exports.getAssignmentWindows = async (req, res) => {
     });
     if (!assignment) return res.status(404).json({ success: false, message: "Assignment not found." });
 
-    const todayStr = toDateOnly(new Date());
+    const { dateStr: todayStr, hour: localHour } = getZonedDateAndHour(
+      assignment.operational_timezone || "Africa/Addis_Ababa"
+    );
     const freq = assignment.reportingFrequency;
     const code = String(freq?.code || "daily").toLowerCase();
     const openBefore = Number(freq?.reporting_phase_open_days_before ?? 0);
     const closeAfter = Number(freq?.reporting_phase_close_days_after ?? 1);
     const allowGrace = freq?.allow_grace_period !== false;
+    const startHour = Number(assignment.operational_day_start_hour ?? 8);
+    const opDateToday = localHour < startHour ? addDays(todayStr, -1) : todayStr;
+    const planStart = assignment.plan?.start_date || todayStr;
+    const planEnd = assignment.plan?.extended_until || assignment.plan?.end_date || todayStr;
 
     const periods = [];
     if (code === "daily" || Number(freq?.interval_days) === 1) {
-      // Show 14-day window (past 10 days + today + next 3 days) around today within plan range
-      for (let offset = -10; offset <= 3; offset++) {
-        const d = addDays(todayStr, offset);
-        if (assignment.plan && (d < assignment.plan.start_date || d > (assignment.plan.extended_until || assignment.plan.end_date))) {
-          continue;
-        }
+      const targetMonth = String(req.query.month || opDateToday.slice(0, 7));
+      const [yStr, mStr] = targetMonth.split("-");
+      const y = Number(yStr);
+      const m = Number(mStr);
+      const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+      for (let day = 1; day <= lastDay; day++) {
+        const d = `${yStr}-${mStr}-${String(day).padStart(2, "0")}`;
+        if (d < planStart || d > planEnd) continue;
         periods.push({
           period_key: d,
           period_start_date: d,
           period_end_date: d,
-          period_label: `${d} (08:00–08:00)`,
+          period_label: `${d} (${String(startHour).padStart(2, "0")}:00–${String(startHour).padStart(2, "0")}:00)`,
         });
       }
     } else if (code === "weekly" || Number(freq?.interval_days) === 7) {
-      const dt = new Date(`${todayStr}T00:00:00Z`);
+      let cur = planStart;
+      const dt = new Date(`${cur}T00:00:00Z`);
       const day = dt.getUTCDay();
       const monOffset = day === 0 ? -6 : 1 - day;
-      const thisMon = addDays(todayStr, monOffset);
-      for (let w = -6; w <= 2; w++) {
-        const s = addDays(thisMon, w * 7);
-        const e = addDays(s, 6);
+      cur = addDays(cur, monOffset);
+      while (cur <= planEnd) {
+        const e = addDays(cur, 6);
         periods.push({
-          period_key: `${s}_to_${e}`,
-          period_start_date: s,
+          period_key: `${cur}_to_${e}`,
+          period_start_date: cur,
           period_end_date: e,
-          period_label: `Week ${s} – ${e}`,
+          period_label: `Week ${cur} – ${e}`,
+        });
+        cur = addDays(cur, 7);
+      }
+    } else if (code === "quarterly" || Number(freq?.interval_days) === 90) {
+      const start = new Date(`${planStart}T00:00:00Z`);
+      const end = new Date(`${planEnd}T00:00:00Z`);
+      let curY = start.getUTCFullYear();
+      let curQ = Math.floor(start.getUTCMonth() / 3) + 1;
+      const endY = end.getUTCFullYear();
+      const endQ = Math.floor(end.getUTCMonth() / 3) + 1;
+      while (curY < endY || (curY === endY && curQ <= endQ)) {
+        const startM = String((curQ - 1) * 3 + 1).padStart(2, "0");
+        const endM = String(curQ * 3).padStart(2, "0");
+        const lastDay = new Date(Date.UTC(curY, Number(endM), 0)).getUTCDate();
+        periods.push({
+          period_key: `${curY}-Q${curQ}`,
+          period_start_date: `${curY}-${startM}-01`,
+          period_end_date: `${curY}-${endM}-${String(lastDay).padStart(2, "0")}`,
+          period_label: `${curY} Q${curQ}`,
+        });
+        curQ += 1;
+        if (curQ > 4) {
+          curQ = 1;
+          curY += 1;
+        }
+      }
+    } else if (code === "annual" || Number(freq?.interval_days) >= 360) {
+      const startY = Number(planStart.slice(0, 4));
+      const endY = Number(planEnd.slice(0, 4));
+      for (let y = startY; y <= endY; y++) {
+        periods.push({
+          period_key: `${y}`,
+          period_start_date: `${y}-01-01`,
+          period_end_date: `${y}-12-31`,
+          period_label: `Year ${y}`,
         });
       }
     } else {
       // Monthly across plan range
-      const start = new Date(`${assignment.plan?.start_date || todayStr}T00:00:00Z`);
-      const end = new Date(`${assignment.plan?.extended_until || assignment.plan?.end_date || todayStr}T00:00:00Z`);
+      const start = new Date(`${planStart}T00:00:00Z`);
+      const end = new Date(`${planEnd}T00:00:00Z`);
       let curY = start.getUTCFullYear();
       let curM = start.getUTCMonth() + 1;
       const endY = end.getUTCFullYear();
@@ -753,21 +797,56 @@ exports.getAssignmentWindows = async (req, res) => {
 
     const reports = await GclDailyReport.findAll({
       where: { assignment_id: assignment.assignment_id },
+      include: [{ model: GclReportObservation, as: "observations", required: false }],
     });
 
+    const refDate = code === "daily" || Number(freq?.interval_days) === 1 ? opDateToday : todayStr;
     const rows = periods.map((p) => {
       const openDate = addDays(p.period_start_date, -openBefore);
-      const closeDate = allowGrace ? addDays(p.period_end_date, closeAfter) : p.period_end_date;
+      const regularCloseDate = p.period_end_date;
+      const graceCloseDate = allowGrace ? addDays(p.period_end_date, closeAfter) : p.period_end_date;
       const opening = (assignment.periodOpenings || []).find(
         (o) => !o.revoked_at && o.open_until >= todayStr && o.period_start_date === p.period_start_date
       );
       const report = reports.find((r) => r.period_key === p.period_key);
-      const inRegularOrGrace = todayStr >= openDate && todayStr <= closeDate;
-      const isOpen = Boolean(opening || inRegularOrGrace) && !report?.locked_at;
+
+      let windowStatus = "locked";
+      let isOpen = false;
+      let daysUntilOpen = 0;
+      let daysUntilClose = 0;
+
+      if (opening) {
+        windowStatus = "open";
+        isOpen = true;
+        daysUntilClose = Math.max(0, diffDays(opening.open_until, todayStr));
+      } else if (refDate < openDate) {
+        windowStatus = "upcoming";
+        isOpen = false;
+        daysUntilOpen = diffDays(openDate, refDate);
+      } else if (refDate <= regularCloseDate) {
+        windowStatus = "open";
+        isOpen = true;
+        daysUntilClose = Math.max(0, diffDays(graceCloseDate, refDate));
+      } else if (refDate <= graceCloseDate) {
+        windowStatus = "grace";
+        isOpen = true;
+        daysUntilClose = Math.max(0, diffDays(graceCloseDate, refDate));
+      } else {
+        windowStatus = "locked";
+        isOpen = false;
+      }
+
+      if (report?.locked_at && report.status !== "returned") {
+        isOpen = false;
+      }
+
       return {
         ...p,
         window_open_date: openDate,
-        window_close_date: closeDate,
+        window_close_date: graceCloseDate,
+        window_status: windowStatus,
+        days_until_open: daysUntilOpen,
+        days_until_close: daysUntilClose,
         is_open: isOpen,
         is_locked: !isOpen,
         manual_opening: opening || null,
@@ -1099,6 +1178,183 @@ exports.reviewAssignmentReport = async (req, res) => {
     return res.json({ success: true, data: report });
   } catch (err) {
     console.error("reviewAssignmentReport error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+/* ===========================
+ * 6. GCL CATEGORIES CONFIG
+ * =========================== */
+exports.listCategories = async (req, res) => {
+  try {
+    const where = {};
+    if (req.query.is_active !== undefined) where.is_active = req.query.is_active === "true";
+    const rows = await GclCategory.findAll({
+      where,
+      order: [["sort_order", "ASC"], ["name", "ASC"]],
+    });
+    return res.json({ success: true, data: rows });
+  } catch (err) {
+    console.error("listCategories error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+exports.createCategory = async (req, res) => {
+  try {
+    const { code, name, description, sort_order, is_active } = req.body;
+    if (!code || !name) {
+      return res.status(400).json({ success: false, message: "code and name are required." });
+    }
+    const created = await GclCategory.create({
+      category_id: uuidv4(),
+      code: String(code).trim().toLowerCase().replace(/\s+/g, "_"),
+      name: String(name).trim(),
+      description: description || null,
+      sort_order: Number(sort_order || 0),
+      is_active: is_active !== undefined ? Boolean(is_active) : true,
+    });
+    return res.status(201).json({ success: true, data: created });
+  } catch (err) {
+    console.error("createCategory error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+exports.updateCategory = async (req, res) => {
+  try {
+    const cat = await GclCategory.findByPk(req.params.categoryId);
+    if (!cat) return res.status(404).json({ success: false, message: "Category not found." });
+    const { code, name, description, sort_order, is_active } = req.body;
+    await cat.update({
+      code: code !== undefined ? String(code).trim().toLowerCase().replace(/\s+/g, "_") : cat.code,
+      name: name !== undefined ? String(name).trim() : cat.name,
+      description: description !== undefined ? description : cat.description,
+      sort_order: sort_order !== undefined ? Number(sort_order) : cat.sort_order,
+      is_active: is_active !== undefined ? Boolean(is_active) : cat.is_active,
+    });
+    return res.json({ success: true, data: cat });
+  } catch (err) {
+    console.error("updateCategory error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+exports.deleteCategory = async (req, res) => {
+  try {
+    const cat = await GclCategory.findByPk(req.params.categoryId);
+    if (!cat) return res.status(404).json({ success: false, message: "Category not found." });
+    await cat.destroy();
+    return res.json({ success: true, message: "Category deleted." });
+  } catch (err) {
+    console.error("deleteCategory error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+/* ===========================
+ * 7. GCL REPORTING FREQUENCIES CONFIG
+ * =========================== */
+exports.listFrequencies = async (req, res) => {
+  try {
+    const where = {};
+    if (req.query.is_active !== undefined) where.is_active = req.query.is_active === "true";
+    const rows = await ProductionReportingFrequency.findAll({
+      where,
+      order: [["interval_days", "ASC"], ["name", "ASC"]],
+    });
+    return res.json({ success: true, data: rows });
+  } catch (err) {
+    console.error("listFrequencies error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+exports.createFrequency = async (req, res) => {
+  try {
+    const {
+      code,
+      name,
+      interval_days,
+      description,
+      calendar_basis,
+      reporting_phase_open_days_before,
+      reporting_phase_close_days_after,
+      allow_grace_period,
+      phase_description,
+      is_active,
+    } = req.body;
+    if (!code || !name) {
+      return res.status(400).json({ success: false, message: "code and name are required." });
+    }
+    const created = await ProductionReportingFrequency.create({
+      frequency_id: uuidv4(),
+      code: String(code).trim().toLowerCase().replace(/\s+/g, "_"),
+      name: String(name).trim(),
+      interval_days: interval_days !== undefined && interval_days !== "" ? Number(interval_days) : null,
+      description: description || null,
+      calendar_basis: calendar_basis || "gregorian",
+      reporting_phase_open_days_before: Number(reporting_phase_open_days_before ?? 0),
+      reporting_phase_close_days_after: Number(reporting_phase_close_days_after ?? 1),
+      allow_grace_period: allow_grace_period !== undefined ? Boolean(allow_grace_period) : true,
+      phase_description: phase_description || null,
+      is_active: is_active !== undefined ? Boolean(is_active) : true,
+    });
+    return res.status(201).json({ success: true, data: created });
+  } catch (err) {
+    console.error("createFrequency error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+exports.updateFrequency = async (req, res) => {
+  try {
+    const freq = await ProductionReportingFrequency.findByPk(req.params.frequencyId);
+    if (!freq) return res.status(404).json({ success: false, message: "Frequency not found." });
+    const {
+      name,
+      interval_days,
+      description,
+      calendar_basis,
+      reporting_phase_open_days_before,
+      reporting_phase_close_days_after,
+      allow_grace_period,
+      phase_description,
+      is_active,
+    } = req.body;
+    await freq.update({
+      name: name !== undefined ? String(name).trim() : freq.name,
+      interval_days: interval_days !== undefined ? (interval_days === "" ? null : Number(interval_days)) : freq.interval_days,
+      description: description !== undefined ? description : freq.description,
+      calendar_basis: calendar_basis || freq.calendar_basis,
+      reporting_phase_open_days_before:
+        reporting_phase_open_days_before !== undefined
+          ? Number(reporting_phase_open_days_before)
+          : freq.reporting_phase_open_days_before,
+      reporting_phase_close_days_after:
+        reporting_phase_close_days_after !== undefined
+          ? Number(reporting_phase_close_days_after)
+          : freq.reporting_phase_close_days_after,
+      allow_grace_period:
+        allow_grace_period !== undefined ? Boolean(allow_grace_period) : freq.allow_grace_period,
+      phase_description: phase_description !== undefined ? phase_description : freq.phase_description,
+      is_active: is_active !== undefined ? Boolean(is_active) : freq.is_active,
+    });
+    return res.json({ success: true, data: freq });
+  } catch (err) {
+    console.error("updateFrequency error:", err);
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+exports.deleteFrequency = async (req, res) => {
+  try {
+    const freq = await ProductionReportingFrequency.findByPk(req.params.frequencyId);
+    if (!freq) return res.status(404).json({ success: false, message: "Frequency not found." });
+    await freq.destroy();
+    return res.json({ success: true, message: "Frequency deleted." });
+  } catch (err) {
+    console.error("deleteFrequency error:", err);
     return res.status(500).json({ success: false, message: err.message });
   }
 };

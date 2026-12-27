@@ -208,4 +208,42 @@ router.post("/assignments/:assignmentId/report", reportWriteAccess, gclReporting
 router.post("/assignment-reports/:reportId/unlock", reportApproveAccess, gclReportingPlanController.unlockAssignmentReport);
 router.post("/assignment-reports/:reportId/review", reportApproveAccess, gclReportingPlanController.reviewAssignmentReport);
 
+// GCL Categories Configuration
+const categoryReadAccess = checkAnyPermission([
+  { resource: "gcl_categories", action: "read" },
+  { resource: "gcl_categories", action: "manage" },
+  { resource: "gcl_production_items", action: "read" },
+  { resource: "gcl_operations", action: "read" },
+]);
+const categoryManageAccess = checkAnyPermission([
+  { resource: "gcl_categories", action: "create" },
+  { resource: "gcl_categories", action: "update" },
+  { resource: "gcl_categories", action: "delete" },
+  { resource: "gcl_categories", action: "manage" },
+  { resource: "gcl_operations", action: "manage" },
+]);
+router.get("/categories", categoryReadAccess, gclReportingPlanController.listCategories);
+router.post("/categories", categoryManageAccess, gclReportingPlanController.createCategory);
+router.put("/categories/:categoryId", categoryManageAccess, gclReportingPlanController.updateCategory);
+router.delete("/categories/:categoryId", categoryManageAccess, gclReportingPlanController.deleteCategory);
+
+// GCL Reporting Frequencies Configuration
+const freqReadAccess = checkAnyPermission([
+  { resource: "gcl_frequencies", action: "read" },
+  { resource: "gcl_frequencies", action: "manage" },
+  { resource: "gcl_assignments", action: "read" },
+  { resource: "gcl_operations", action: "read" },
+]);
+const freqManageAccess = checkAnyPermission([
+  { resource: "gcl_frequencies", action: "create" },
+  { resource: "gcl_frequencies", action: "update" },
+  { resource: "gcl_frequencies", action: "delete" },
+  { resource: "gcl_frequencies", action: "manage" },
+  { resource: "gcl_operations", action: "manage" },
+]);
+router.get("/frequencies", freqReadAccess, gclReportingPlanController.listFrequencies);
+router.post("/frequencies", freqManageAccess, gclReportingPlanController.createFrequency);
+router.put("/frequencies/:frequencyId", freqManageAccess, gclReportingPlanController.updateFrequency);
+router.delete("/frequencies/:frequencyId", freqManageAccess, gclReportingPlanController.deleteFrequency);
+
 module.exports = router;

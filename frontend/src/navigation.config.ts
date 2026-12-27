@@ -7,6 +7,7 @@ import {
   Key,
   Building2,
   ListTree,
+  FolderTree,
   Scale,
   Palette,
   Settings,
@@ -274,6 +275,18 @@ export const PRIVATE_CATEGORIZED_NAVIGATION: NavCategory[] = [
             url: "/admin/gcl-operations/items",
             icon: Layers,
             anyPermissions: ["GCL_PRODUCTION_ITEMS:READ", "GCL_PRODUCTION_ITEMS:MANAGE", "GCL_OPERATIONS:MANAGE"],
+          },
+          {
+            title: "Categories",
+            url: "/admin/gcl-operations/categories",
+            icon: FolderTree,
+            anyPermissions: ["GCL_CATEGORIES:READ", "GCL_CATEGORIES:MANAGE", "GCL_OPERATIONS:MANAGE"],
+          },
+          {
+            title: "Reporting Frequencies",
+            url: "/admin/gcl-operations/frequencies",
+            icon: Settings,
+            anyPermissions: ["GCL_FREQUENCIES:READ", "GCL_FREQUENCIES:MANAGE", "GCL_OPERATIONS:MANAGE"],
           },
           {
             title: "Daily Reports",

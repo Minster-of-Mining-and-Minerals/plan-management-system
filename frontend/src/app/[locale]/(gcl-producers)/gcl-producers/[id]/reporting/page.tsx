@@ -1,9 +1,9 @@
 "use client";
 
 import { useParams } from "next/navigation";
-import GclPortalReportingView from "@/features/gcl-operations/GclPortalReportingView";
+import GclPortalReportingPlansView from "@/features/gcl-operations/GclPortalReportingPlansView";
 
 export default function GclProducerReportingPage() {
   const params = useParams<{ id: string }>();
-  return <GclPortalReportingView producerId={params?.id} />;
+  return <GclPortalReportingPlansView producerId={params?.id} />;
 }
