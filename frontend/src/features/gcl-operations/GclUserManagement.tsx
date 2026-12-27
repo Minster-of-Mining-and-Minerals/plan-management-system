@@ -9,6 +9,7 @@ import {
   Users,
   Plus,
   Edit,
+  Eye,
   Shield,
   Building2,
   Mail,
@@ -67,6 +68,11 @@ export function GclUserManagement({
   const { roles: userRoles } = useAuth();
   const isSuperAdmin = userRoles?.some((r) => String(r).toLowerCase() === "super admin");
 
+  const canRead =
+    can("GCL_USERS:READ") ||
+    can("GCL_USERS:MANAGE") ||
+    can("GCL_PRODUCERS:MANAGE") ||
+    isSuperAdmin;
   const canCreate =
     can("GCL_USERS:CREATE") ||
     can("GCL_USERS:MANAGE") ||
@@ -89,6 +95,7 @@ export function GclUserManagement({
   const searchQuery = searchParams.get("search") || "";
 
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [viewingUser, setViewingUser] = useState<any | null>(null);
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -164,6 +171,7 @@ export function GclUserManagement({
           id: editingUser.user_id,
           data: {
             full_name: fullName.trim(),
+            email: email.trim() || undefined,
             phone_number: phoneNumber.trim() || undefined,
             gcl_structure_id: selectedDeptId === "none" ? null : selectedDeptId,
             ...(canAssignRole && selectedRoleId ? { role_ids: [selectedRoleId] } : {}),
@@ -259,6 +267,17 @@ export function GclUserManagement({
         const u = row.original;
         return (
           <div className="flex items-center gap-1">
+            {canRead && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-8 w-8 p-0 text-blue-600 hover:text-blue-700"
+                onClick={() => setViewingUser(u)}
+                title="View User Details"
+              >
+                <Eye className="h-4 w-4" />
+              </Button>
+            )}
             {canUpdate && (
               <Button
                 variant="ghost"
@@ -385,12 +404,10 @@ export function GclUserManagement({
                 <Input value={fullName} onChange={(e) => setFullName(e.target.value)} required className="h-9 text-xs" />
               </div>
 
-              {!editingUser && (
-                <div className="space-y-1">
-                  <label className="text-xs font-medium">Email *</label>
-                  <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required className="h-9 text-xs" />
-                </div>
-              )}
+              <div className="space-y-1">
+                <label className="text-xs font-medium">Email *</label>
+                <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required className="h-9 text-xs" />
+              </div>
 
               <div className="space-y-1">
                 <label className="text-xs font-medium">Phone Number</label>
@@ -442,6 +459,80 @@ export function GclUserManagement({
               </Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* View User Detail Modal */}
+      <Dialog open={Boolean(viewingUser)} onOpenChange={(o) => !o && setViewingUser(null)}>
+        <DialogContent className="sm:max-w-[480px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Users className="h-4 w-4 text-primary" />
+              User Details
+            </DialogTitle>
+          </DialogHeader>
+          {viewingUser && (
+            <div className="space-y-4 text-xs">
+              <div className="flex items-center gap-3 p-3 rounded-lg bg-muted/40 border">
+                <div className="h-10 w-10 rounded-full bg-teal-100 text-teal-800 dark:bg-teal-950/60 dark:text-teal-300 flex items-center justify-center font-bold text-sm shrink-0">
+                  {(viewingUser.full_name || "U").slice(0, 2).toUpperCase()}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold text-sm text-foreground truncate">{viewingUser.full_name}</p>
+                  <p className="text-muted-foreground truncate">{viewingUser.email}</p>
+                </div>
+                <ActiveStatusBadge isActive={viewingUser.is_active} />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="p-2.5 rounded-md border bg-background">
+                  <p className="text-[11px] text-muted-foreground">Phone Number</p>
+                  <p className="font-medium mt-0.5">{viewingUser.phone_number || "—"}</p>
+                </div>
+                <div className="p-2.5 rounded-md border bg-background">
+                  <p className="text-[11px] text-muted-foreground">Department</p>
+                  <p className="font-medium mt-0.5">{viewingUser.gclStructure?.name || "Unassigned"}</p>
+                </div>
+                <div className="p-2.5 rounded-md border bg-background col-span-2">
+                  <p className="text-[11px] text-muted-foreground">Assigned Role(s)</p>
+                  <div className="flex flex-wrap gap-1.5 mt-1">
+                    {(viewingUser.roles || []).length === 0 ? (
+                      <span className="text-muted-foreground">No role assigned</span>
+                    ) : (
+                      (viewingUser.roles || []).map((r: any) => (
+                        <span
+                          key={r.role_id}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-teal-50 text-teal-700 border border-teal-200 dark:bg-teal-950/40 dark:text-teal-300 dark:border-teal-800"
+                        >
+                          <Shield className="h-3 w-3" />
+                          {r.name}
+                        </span>
+                      ))
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button type="button" variant="outline" size="sm" onClick={() => setViewingUser(null)}>
+              Close
+            </Button>
+            {canUpdate && viewingUser && (
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  const target = viewingUser;
+                  setViewingUser(null);
+                  openEditModal(target);
+                }}
+              >
+                <Edit className="h-3.5 w-3.5 mr-1.5" />
+                Edit User
+              </Button>
+            )}
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

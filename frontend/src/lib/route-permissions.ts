@@ -422,6 +422,7 @@ export const ROUTE_PERMISSION_RULES: RoutePermissionRule[] = [
   { pattern: "/regional", anyPermissions: ["REGIONAL_DASHBOARD:VIEW", "REGIONAL_STRUCTURES:READ", "REGIONAL_USERS:READ", "REGIONAL_BRANDING:READ"] },
 
   // Dynamic GCL Producer Workspace
+  { pattern: "/gcl-producers/[id]/reporting", anyPermissions: ["GCL_DAILY_REPORTS:READ", "GCL_DAILY_REPORTS:CREATE", "GCL_ASSIGNMENTS:READ", "GCL_DASHBOARD:VIEW"] },
   { pattern: "/gcl-producers/[id]/departments/[departmentId]", anyPermissions: ["GCL_STRUCTURES:READ", "GCL_STRUCTURES:MANAGE"] },
   { pattern: "/gcl-producers/[id]/departments", anyPermissions: ["GCL_STRUCTURES:READ", "GCL_STRUCTURES:MANAGE"] },
   { pattern: "/gcl-producers/[id]/users/roles/new", anyPermissions: ["GCL_ROLES:CREATE", "GCL_ROLES:MANAGE"] },
@@ -439,6 +440,9 @@ export const ROUTE_PERMISSION_RULES: RoutePermissionRule[] = [
   { pattern: "/gcl-producers/[id]", anyPermissions: ["GCL_DASHBOARD:VIEW"] },
 
   // Private Admin GCL Operations
+  { pattern: "/admin/gcl-operations/reporting-plans/[planId]", anyPermissions: ["GCL_REPORTING_PLANS:READ", "GCL_REPORTING_PLANS:MANAGE", "GCL_OPERATIONS:MANAGE"] },
+  { pattern: "/admin/gcl-operations/reporting-plans", anyPermissions: ["GCL_REPORTING_PLANS:READ", "GCL_REPORTING_PLANS:MANAGE", "GCL_OPERATIONS:MANAGE"] },
+  { pattern: "/admin/gcl-operations/items", anyPermissions: ["GCL_PRODUCTION_ITEMS:READ", "GCL_PRODUCTION_ITEMS:MANAGE", "GCL_OPERATIONS:MANAGE"] },
   { pattern: "/admin/gcl-operations/producers/[id]", anyPermissions: ["GCL_PRODUCERS:READ", "GCL_PRODUCERS:MANAGE", "GCL_OPERATIONS:MANAGE"] },
   { pattern: "/admin/gcl-operations/producers", anyPermissions: ["GCL_PRODUCERS:READ", "GCL_PRODUCERS:MANAGE", "GCL_OPERATIONS:MANAGE"] },
   { pattern: "/admin/gcl-operations/reports", anyPermissions: ["GCL_DAILY_REPORTS:READ", "GCL_DAILY_REPORTS:MANAGE", "GCL_OPERATIONS:READ"] },
