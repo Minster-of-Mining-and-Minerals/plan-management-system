@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { ColumnDef } from "@tanstack/react-table";
 import { Plus, Edit, Trash2, Clock, CheckCircle2 } from "lucide-react";
 import { TableLayout } from "@/features/template/component/tableList/TableLayout";
@@ -27,6 +27,18 @@ import {
 } from "@/redux/api/gclApi";
 import type { ActionButton } from "@/types/tableLayout";
 
+function getDivisionSpec(code: string, intervalDays: string): { count: number; defaultPrefix: string } | null {
+  const c = String(code || "").trim().toLowerCase();
+  const days = Number(intervalDays || 0);
+  // Daily, weekly, and custom frequencies do not use fixed division naming
+  if (c === "daily" || days === 1 || c === "weekly" || days === 7) return null;
+  if (c === "monthly" || days === 30) return { count: 12, defaultPrefix: "Month" };
+  if (c === "quarterly" || days === 90) return { count: 4, defaultPrefix: "Quarter" };
+  if (c === "semi_annual" || c === "biannual" || days === 180) return { count: 2, defaultPrefix: "Half" };
+  if (c === "annual" || days >= 360) return { count: 1, defaultPrefix: "Year" };
+  return null;
+}
+
 export default function GclFrequenciesConfigView() {
   const { data: frequencies = [], isLoading, refetch } = useGetGclFrequenciesQuery();
   const [createFreq, { isLoading: isCreating }] = useCreateGclFrequencyMutation();
@@ -42,7 +54,25 @@ export default function GclFrequenciesConfigView() {
   const [closeDaysAfter, setCloseDaysAfter] = useState("1");
   const [allowGrace, setAllowGrace] = useState(true);
   const [phaseDesc, setPhaseDesc] = useState("");
+  const [divisionLabels, setDivisionLabels] = useState<string[]>([]);
   const [isActive, setIsActive] = useState(true);
+
+  const divisionSpec = useMemo(() => {
+    // Custom creation (not editing an existing standard code and code doesn't match standard) skips fixed divisions
+    return getDivisionSpec(code, intervalDays);
+  }, [code, intervalDays]);
+
+  const syncDivisionArray = (nextCode: string, nextInterval: string, currentLabels: string[]) => {
+    const spec = getDivisionSpec(nextCode, nextInterval);
+    if (!spec) {
+      setDivisionLabels([]);
+      return;
+    }
+    const next = Array.from({ length: spec.count }, (_, idx) =>
+      currentLabels[idx] || (spec.count === 1 ? "Annual" : `${spec.defaultPrefix} ${idx + 1}`)
+    );
+    setDivisionLabels(next);
+  };
 
   const openCreate = () => {
     setEditing(null);
@@ -53,6 +83,7 @@ export default function GclFrequenciesConfigView() {
     setCloseDaysAfter("1");
     setAllowGrace(true);
     setPhaseDesc("");
+    setDivisionLabels([]);
     setIsActive(true);
     setModalOpen(true);
   };
@@ -61,12 +92,14 @@ export default function GclFrequenciesConfigView() {
     setEditing(f);
     setCode(f.code);
     setName(f.name);
-    setIntervalDays(f.interval_days !== null && f.interval_days !== undefined ? String(f.interval_days) : "");
+    const intervalStr = f.interval_days !== null && f.interval_days !== undefined ? String(f.interval_days) : "";
+    setIntervalDays(intervalStr);
     setOpenDaysBefore(String(f.reporting_phase_open_days_before ?? 0));
     setCloseDaysAfter(String(f.reporting_phase_close_days_after ?? 1));
     setAllowGrace(Boolean(f.allow_grace_period));
     setPhaseDesc(f.phase_description || "");
     setIsActive(f.is_active);
+    syncDivisionArray(f.code, intervalStr, f.division_labels_json || []);
     setModalOpen(true);
   };
 
@@ -81,6 +114,7 @@ export default function GclFrequenciesConfigView() {
         reporting_phase_close_days_after: Number(closeDaysAfter || 0),
         allow_grace_period: allowGrace,
         phase_description: phaseDesc || null,
+        division_labels_json: divisionSpec ? divisionLabels : [],
         is_active: isActive,
       };
       if (editing) {
@@ -116,6 +150,29 @@ export default function GclFrequenciesConfigView() {
           {row.original.interval_days ? `${row.original.interval_days} day(s)` : "Custom"}
         </span>
       ),
+    },
+    {
+      id: "divisions",
+      header: "Divisions",
+      cell: ({ row }) => {
+        const f = row.original;
+        const c = String(f.code || "").toLowerCase();
+        if (c === "daily" || f.interval_days === 1) {
+          return <span className="text-xs text-muted-foreground">Day 1, Day 2, ...</span>;
+        }
+        if (c === "weekly" || f.interval_days === 7) {
+          return <span className="text-xs text-muted-foreground">Week 1, Week 2, ...</span>;
+        }
+        const labels = f.division_labels_json || [];
+        if (labels.length > 0) {
+          return (
+            <span className="text-xs text-muted-foreground">
+              {labels.length} custom ({labels.slice(0, 2).join(", ")}{labels.length > 2 ? ", ..." : ""})
+            </span>
+          );
+        }
+        return <span className="text-xs text-muted-foreground">Default</span>;
+      },
     },
     {
       id: "window_rule",
@@ -192,14 +249,14 @@ export default function GclFrequenciesConfigView() {
     <div className="space-y-4">
       <TableLayout
         title="GCL Reporting Frequency & Window Configuration"
-        description="Customize frequency names and configure reporting window open/close/grace rules used by GCL assignments."
+        description="Customize frequency names, division labels (Monthly 12, Quarterly 4, Semi-Annual 2, Annual 1), and reporting window rules."
         actions={actions}
       >
         <DataTable columns={columns} data={frequencies} isLoading={isLoading} defaultPageSize={10} />
       </TableLayout>
 
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-        <DialogContent className="sm:max-w-[500px]">
+        <DialogContent className="sm:max-w-[560px] max-h-[88vh] overflow-y-auto">
           <form onSubmit={handleSave} className="space-y-3">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
@@ -210,16 +267,34 @@ export default function GclFrequenciesConfigView() {
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
                 <Label className="text-xs">Code *</Label>
-                <Input value={code} onChange={(e) => setCode(e.target.value)} disabled={Boolean(editing)} required className="h-9 text-xs font-mono" />
+                <Input
+                  value={code}
+                  onChange={(e) => {
+                    setCode(e.target.value);
+                    syncDivisionArray(e.target.value, intervalDays, divisionLabels);
+                  }}
+                  disabled={Boolean(editing)}
+                  required
+                  className="h-9 text-xs font-mono"
+                />
               </div>
               <div className="space-y-1">
                 <Label className="text-xs">Interval (Days)</Label>
-                <Input type="number" min={1} value={intervalDays} onChange={(e) => setIntervalDays(e.target.value)} className="h-9 text-xs" />
+                <Input
+                  type="number"
+                  min={1}
+                  value={intervalDays}
+                  onChange={(e) => {
+                    setIntervalDays(e.target.value);
+                    syncDivisionArray(code, e.target.value, divisionLabels);
+                  }}
+                  className="h-9 text-xs"
+                />
               </div>
             </div>
             <div className="space-y-1">
               <Label className="text-xs">Custom Frequency Name *</Label>
-              <Input value={name} onChange={(e) => setName(e.target.value)} required className="h-9 text-xs" placeholder="e.g. Daily Operational (08:00-08:00)" />
+              <Input value={name} onChange={(e) => setName(e.target.value)} required className="h-9 text-xs" />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
@@ -241,6 +316,30 @@ export default function GclFrequenciesConfigView() {
                 Active
               </label>
             </div>
+
+            {divisionSpec && (
+              <div className="space-y-2 border rounded-lg p-3 bg-muted/20">
+                <Label className="text-xs font-semibold">
+                  Custom Division Names ({divisionSpec.count} divisions)
+                </Label>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {divisionLabels.map((lbl, idx) => (
+                    <Input
+                      key={idx}
+                      value={lbl}
+                      onChange={(e) => {
+                        const next = [...divisionLabels];
+                        next[idx] = e.target.value;
+                        setDivisionLabels(next);
+                      }}
+                      placeholder={`${divisionSpec.defaultPrefix} ${idx + 1}`}
+                      className="h-8 text-xs"
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+
             <div className="space-y-1">
               <Label className="text-xs">Window Rule Description</Label>
               <Textarea value={phaseDesc} onChange={(e) => setPhaseDesc(e.target.value)} rows={2} className="text-xs" />

@@ -106,6 +106,15 @@ export default function GclCategoriesView() {
       ),
     },
     {
+      accessorKey: "items_count",
+      header: "Productions",
+      cell: ({ row }) => (
+        <Badge variant="secondary" className="font-mono text-xs">
+          {row.original.items_count ?? 0}
+        </Badge>
+      ),
+    },
+    {
       accessorKey: "sort_order",
       header: "Order",
       cell: ({ row }) => <span className="text-xs font-mono">{row.original.sort_order}</span>,

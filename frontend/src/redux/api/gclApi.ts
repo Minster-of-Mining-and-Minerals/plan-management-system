@@ -146,6 +146,7 @@ export interface GclCategory {
   description?: string | null;
   sort_order: number;
   is_active: boolean;
+  items_count?: number;
 }
 
 export interface GclFrequency {
@@ -159,6 +160,7 @@ export interface GclFrequency {
   reporting_phase_close_days_after: number;
   allow_grace_period: boolean;
   phase_description?: string | null;
+  division_labels_json?: string[];
   is_active: boolean;
 }
 

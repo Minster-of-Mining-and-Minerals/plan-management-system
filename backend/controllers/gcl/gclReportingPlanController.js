@@ -704,6 +704,7 @@ exports.getAssignmentWindows = async (req, res) => {
     const planEnd = assignment.plan?.extended_until || assignment.plan?.end_date || todayStr;
 
     const periods = [];
+    const divLabels = Array.isArray(freq?.division_labels_json) ? freq.division_labels_json : [];
     if (code === "daily" || Number(freq?.interval_days) === 1) {
       const targetMonth = String(req.query.month || opDateToday.slice(0, 7));
       const [yStr, mStr] = targetMonth.split("-");
@@ -717,7 +718,7 @@ exports.getAssignmentWindows = async (req, res) => {
           period_key: d,
           period_start_date: d,
           period_end_date: d,
-          period_label: `${d} (${String(startHour).padStart(2, "0")}:00–${String(startHour).padStart(2, "0")}:00)`,
+          period_label: `Day ${day} (${d})`,
         });
       }
     } else if (code === "weekly" || Number(freq?.interval_days) === 7) {
@@ -726,15 +727,17 @@ exports.getAssignmentWindows = async (req, res) => {
       const day = dt.getUTCDay();
       const monOffset = day === 0 ? -6 : 1 - day;
       cur = addDays(cur, monOffset);
+      let weekIdx = 1;
       while (cur <= planEnd) {
         const e = addDays(cur, 6);
         periods.push({
           period_key: `${cur}_to_${e}`,
           period_start_date: cur,
           period_end_date: e,
-          period_label: `Week ${cur} – ${e}`,
+          period_label: `Week ${weekIdx} (${cur} – ${e})`,
         });
         cur = addDays(cur, 7);
+        weekIdx += 1;
       }
     } else if (code === "quarterly" || Number(freq?.interval_days) === 90) {
       const start = new Date(`${planStart}T00:00:00Z`);
@@ -747,11 +750,12 @@ exports.getAssignmentWindows = async (req, res) => {
         const startM = String((curQ - 1) * 3 + 1).padStart(2, "0");
         const endM = String(curQ * 3).padStart(2, "0");
         const lastDay = new Date(Date.UTC(curY, Number(endM), 0)).getUTCDate();
+        const customLabel = divLabels[curQ - 1];
         periods.push({
           period_key: `${curY}-Q${curQ}`,
           period_start_date: `${curY}-${startM}-01`,
           period_end_date: `${curY}-${endM}-${String(lastDay).padStart(2, "0")}`,
-          period_label: `${curY} Q${curQ}`,
+          period_label: customLabel ? `${customLabel} (${curY})` : `Quarter ${curQ} (${curY})`,
         });
         curQ += 1;
         if (curQ > 4) {
@@ -759,15 +763,40 @@ exports.getAssignmentWindows = async (req, res) => {
           curY += 1;
         }
       }
+    } else if (code === "semi_annual" || code === "biannual" || Number(freq?.interval_days) === 180) {
+      const start = new Date(`${planStart}T00:00:00Z`);
+      const end = new Date(`${planEnd}T00:00:00Z`);
+      let curY = start.getUTCFullYear();
+      let curH = start.getUTCMonth() < 6 ? 1 : 2;
+      const endY = end.getUTCFullYear();
+      const endH = end.getUTCMonth() < 6 ? 1 : 2;
+      while (curY < endY || (curY === endY && curH <= endH)) {
+        const startM = curH === 1 ? "01" : "07";
+        const endM = curH === 1 ? "06" : "12";
+        const lastDay = new Date(Date.UTC(curY, Number(endM), 0)).getUTCDate();
+        const customLabel = divLabels[curH - 1];
+        periods.push({
+          period_key: `${curY}-H${curH}`,
+          period_start_date: `${curY}-${startM}-01`,
+          period_end_date: `${curY}-${endM}-${String(lastDay).padStart(2, "0")}`,
+          period_label: customLabel ? `${customLabel} (${curY})` : `Half ${curH} (${curY})`,
+        });
+        curH += 1;
+        if (curH > 2) {
+          curH = 1;
+          curY += 1;
+        }
+      }
     } else if (code === "annual" || Number(freq?.interval_days) >= 360) {
       const startY = Number(planStart.slice(0, 4));
       const endY = Number(planEnd.slice(0, 4));
       for (let y = startY; y <= endY; y++) {
+        const customLabel = divLabels[0];
         periods.push({
           period_key: `${y}`,
           period_start_date: `${y}-01-01`,
           period_end_date: `${y}-12-31`,
-          period_label: `Year ${y}`,
+          period_label: customLabel ? `${customLabel} (${y})` : `Year ${y}`,
         });
       }
     } else {
@@ -781,11 +810,12 @@ exports.getAssignmentWindows = async (req, res) => {
       while (curY < endY || (curY === endY && curM <= endM)) {
         const mStr = String(curM).padStart(2, "0");
         const lastDay = new Date(Date.UTC(curY, curM, 0)).getUTCDate();
+        const customLabel = divLabels[curM - 1];
         periods.push({
           period_key: `${curY}-${mStr}`,
           period_start_date: `${curY}-${mStr}-01`,
           period_end_date: `${curY}-${mStr}-${String(lastDay).padStart(2, "0")}`,
-          period_label: `${curY}-${mStr}`,
+          period_label: customLabel ? `${customLabel} (${curY})` : `${curY}-${mStr}`,
         });
         curM += 1;
         if (curM > 12) {
@@ -1193,7 +1223,23 @@ exports.listCategories = async (req, res) => {
       where,
       order: [["sort_order", "ASC"], ["name", "ASC"]],
     });
-    return res.json({ success: true, data: rows });
+    const items = await GclProductionItem.findAll({
+      attributes: ["category"],
+      raw: true,
+    });
+    const countMap = {};
+    for (const it of items) {
+      const key = String(it.category || "").toLowerCase();
+      countMap[key] = (countMap[key] || 0) + 1;
+    }
+    const data = rows.map((r) => {
+      const json = r.toJSON();
+      return {
+        ...json,
+        items_count: countMap[String(json.code || "").toLowerCase()] || 0,
+      };
+    });
+    return res.json({ success: true, data });
   } catch (err) {
     console.error("listCategories error:", err);
     return res.status(500).json({ success: false, message: err.message });
@@ -1282,6 +1328,7 @@ exports.createFrequency = async (req, res) => {
       reporting_phase_close_days_after,
       allow_grace_period,
       phase_description,
+      division_labels_json,
       is_active,
     } = req.body;
     if (!code || !name) {
@@ -1298,6 +1345,7 @@ exports.createFrequency = async (req, res) => {
       reporting_phase_close_days_after: Number(reporting_phase_close_days_after ?? 1),
       allow_grace_period: allow_grace_period !== undefined ? Boolean(allow_grace_period) : true,
       phase_description: phase_description || null,
+      division_labels_json: Array.isArray(division_labels_json) ? division_labels_json : [],
       is_active: is_active !== undefined ? Boolean(is_active) : true,
     });
     return res.status(201).json({ success: true, data: created });
@@ -1320,6 +1368,7 @@ exports.updateFrequency = async (req, res) => {
       reporting_phase_close_days_after,
       allow_grace_period,
       phase_description,
+      division_labels_json,
       is_active,
     } = req.body;
     await freq.update({
@@ -1338,6 +1387,7 @@ exports.updateFrequency = async (req, res) => {
       allow_grace_period:
         allow_grace_period !== undefined ? Boolean(allow_grace_period) : freq.allow_grace_period,
       phase_description: phase_description !== undefined ? phase_description : freq.phase_description,
+      division_labels_json: Array.isArray(division_labels_json) ? division_labels_json : freq.division_labels_json,
       is_active: is_active !== undefined ? Boolean(is_active) : freq.is_active,
     });
     return res.json({ success: true, data: freq });
