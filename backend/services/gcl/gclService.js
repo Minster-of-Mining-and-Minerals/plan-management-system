@@ -8,6 +8,8 @@ const {
   GclSite,
   GclFacility,
   GclDailyReport,
+  GclReportObservation,
+  GclProductionItem,
   Region,
   User,
   Role,
@@ -488,26 +490,90 @@ async function reviewDailyReport(reportId, { decision, comments }, userId) {
 
 // ---------------- Operations Dashboard (Approved Records Only - ToR Sec. 11.3) ----------------
 async function getOperationsDashboard(query = {}, scopedProducerId = null) {
-  const whereApproved = { status: "approved" };
-  if (scopedProducerId) whereApproved.gcl_producer_id = scopedProducerId;
-  else if (query.gcl_producer_id) whereApproved.gcl_producer_id = query.gcl_producer_id;
-  if (query.site_id) whereApproved.site_id = query.site_id;
-  if (query.facility_id) whereApproved.facility_id = query.facility_id;
+  const approvalFilter = String(query.approval_filter || "approved_only").toLowerCase();
+  const negativeFilter = String(query.negative_filter || "include").toLowerCase();
 
-  const approvedReports = await GclDailyReport.findAll({
-    where: whereApproved,
+  const whereReports = {};
+  if (approvalFilter === "approved_only") {
+    whereReports.status = "approved";
+  } else if (approvalFilter === "unapproved") {
+    whereReports.status = { [Op.in]: ["draft", "submitted", "returned"] };
+  } else if (["submitted", "draft", "returned", "approved"].includes(approvalFilter)) {
+    whereReports.status = approvalFilter;
+  }
+  // "all" leaves status unfiltered
+
+  if (scopedProducerId) whereReports.gcl_producer_id = scopedProducerId;
+  else if (query.gcl_producer_id) whereReports.gcl_producer_id = query.gcl_producer_id;
+  if (query.site_id) whereReports.site_id = query.site_id;
+  if (query.facility_id) whereReports.facility_id = query.facility_id;
+  if (query.date_from || query.date_to) {
+    whereReports.report_date = {};
+    if (query.date_from) whereReports.report_date[Op.gte] = query.date_from;
+    if (query.date_to) whereReports.report_date[Op.lte] = query.date_to;
+  }
+
+  const rawReports = await GclDailyReport.findAll({
+    where: whereReports,
     include: [
-      { model: GclSite, as: "site", attributes: ["site_id", "name", "code"] },
+      { model: GclSite, as: "site", attributes: ["site_id", "name", "code"], required: false },
       { model: GclFacility, as: "facility", attributes: ["facility_id", "name", "code"], required: false },
+      {
+        model: GclReportObservation,
+        as: "observations",
+        required: false,
+        include: [{ model: GclProductionItem, as: "productionItem", attributes: ["code", "aggregation_type"] }],
+      },
     ],
     order: [["report_date", "DESC"]],
     limit: 366,
   });
 
+  // Map normalized observation codes onto report fields so both legacy sheet & assignment reports aggregate seamlessly
+  const CODE_TO_FIELD = {
+    WELLHEAD_GAS_FLOW: "wellhead_gas_m3",
+    GAS_LNG_PLANT: "gas_lng_plant_m3",
+    GAS_CRYPTOMINING: "gas_crypto_mining_m3",
+    GAS_CAMP_CONSUMPTION: "gas_camp_m3",
+    LNG_PRODUCED: "lng_produced_ton",
+    LNG_WEIGHING_QTY: "lng_weighing_ton",
+    LNG_CAMP_GENERATOR: "lng_camp_generator_ton",
+    LNG_CAMP_KITCHEN: "lng_camp_kitchen_ton",
+    LNG_DELIVERED_OFF_CAMP_TANK: "lng_delivered_tank_ton",
+    LNG_DELIVERED_TRUCK_ENGINE: "lng_delivered_truck_engine_ton",
+    LNG_INVENTORY_CLOSING: "lng_inventory_closing_ton",
+    CONDENSATE_PRODUCED: "condensate_produced_ton",
+    CONDENSATE_DELIVERED: "condensate_delivered_ton",
+    CONDENSATE_INVENTORY_CLOSING: "condensate_inventory_closing_ton",
+    OPERATING_HOURS: "operating_hours",
+    DOWNTIME_HOURS: "downtime_hours",
+  };
+
+  const approvedReports = rawReports.map((r) => {
+    const json = r.toJSON();
+    for (const obs of json.observations || []) {
+      const code = obs.productionItem?.code;
+      const field = CODE_TO_FIELD[code];
+      if (field && obs.data_state === "numeric" && obs.value_numeric !== null && obs.value_numeric !== undefined) {
+        if (json[field] === null || json[field] === undefined) {
+          json[field] = Number(obs.value_numeric);
+        }
+      }
+    }
+    return json;
+  });
+
   const latest = approvedReports[0] || null;
   const prev = approvedReports[1] || null;
 
-  const num = (v) => (v === null || v === undefined ? 0 : Number(v));
+  const num = (v) => {
+    if (v === null || v === undefined) return 0;
+    const n = Number(v);
+    if (Number.isNaN(n)) return 0;
+    if (negativeFilter === "exclude" && n < 0) return 0;
+    if (negativeFilter === "only_negative" && n >= 0) return 0;
+    return n;
+  };
   const pctChange = (currVal, prevVal) => {
     if (currVal === null || prevVal === null || Number(prevVal) === 0) return null;
     return Number((((Number(currVal) - Number(prevVal)) / Number(prevVal)) * 100).toFixed(1));
@@ -627,6 +693,12 @@ async function getOperationsDashboard(query = {}, scopedProducerId = null) {
         remarks: r.highlights_remarks,
       })),
     workflow_summary: workflowSummary,
+    applied_filters: {
+      approval_filter: approvalFilter,
+      negative_filter: negativeFilter,
+      date_from: query.date_from || null,
+      date_to: query.date_to || null,
+    },
   };
 }
 

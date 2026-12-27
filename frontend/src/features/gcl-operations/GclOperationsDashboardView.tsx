@@ -42,6 +42,8 @@ import {
 export function GclOperationsDashboardView({ producerId }: { producerId?: string }) {
   const [selectedFacilityId, setSelectedFacilityId] = useState<string>("all");
   const [selectedPeriod, setSelectedPeriod] = useState<string>("today");
+  const [approvalFilter, setApprovalFilter] = useState<string>("approved_only");
+  const [negativeFilter, setNegativeFilter] = useState<string>("include");
 
   const { data: facilities = [] } = useGetGclFacilitiesQuery(
     producerId ? { producerId } : undefined
@@ -54,6 +56,8 @@ export function GclOperationsDashboardView({ producerId }: { producerId?: string
   } = useGetGclDashboardQuery({
     ...(producerId ? { producerId } : {}),
     ...(selectedFacilityId !== "all" ? { facility_id: selectedFacilityId } : {}),
+    approval_filter: approvalFilter,
+    negative_filter: negativeFilter,
   });
 
   const selectedFacilityLabel = useMemo(() => {
@@ -168,6 +172,43 @@ export function GclOperationsDashboardView({ producerId }: { producerId?: string
             </div>
           </div>
 
+          {/* Approval Scope Filter */}
+          <div className="flex flex-col">
+            <span className="text-[10px] font-medium text-slate-500 mb-1">Approval Scope</span>
+            <div className="flex items-center gap-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-2.5 h-9 shadow-2xs">
+              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+              <select
+                value={approvalFilter}
+                onChange={(e) => setApprovalFilter(e.target.value)}
+                className="bg-transparent text-xs font-medium text-slate-800 dark:text-slate-200 focus:outline-none pr-2"
+              >
+                <option value="approved_only">Approved Only (Official)</option>
+                <option value="all">All Statuses</option>
+                <option value="unapproved">Unapproved Only</option>
+                <option value="submitted">Submitted (Pending)</option>
+                <option value="draft">Drafts Only</option>
+                <option value="returned">Returned Only</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Negative Values Filter */}
+          <div className="flex flex-col">
+            <span className="text-[10px] font-medium text-slate-500 mb-1">Negative Values</span>
+            <div className="flex items-center gap-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-2.5 h-9 shadow-2xs">
+              <AlertTriangle className="h-3.5 w-3.5 text-amber-600 shrink-0" />
+              <select
+                value={negativeFilter}
+                onChange={(e) => setNegativeFilter(e.target.value)}
+                className="bg-transparent text-xs font-medium text-slate-800 dark:text-slate-200 focus:outline-none pr-2"
+              >
+                <option value="include">Include Negatives</option>
+                <option value="exclude">Exclude Negatives</option>
+                <option value="only_negative">Negatives Only</option>
+              </select>
+            </div>
+          </div>
+
           {/* Operational Day Window Pill */}
           <div className="flex flex-col">
             <span className="text-[10px] font-medium text-transparent select-none mb-1">Window</span>
@@ -198,6 +239,18 @@ export function GclOperationsDashboardView({ producerId }: { producerId?: string
           </div>
         </div>
       </div>
+
+      {(approvalFilter !== "approved_only" || negativeFilter !== "include") && (
+        <div className="rounded-lg border border-amber-300 bg-amber-50/80 dark:bg-amber-950/30 dark:border-amber-800 px-3.5 py-2 text-xs text-amber-900 dark:text-amber-200 flex items-center gap-2">
+          <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
+          <span>
+            Custom aggregation filter active:{" "}
+            <strong>{approvalFilter.replace("_", " ")}</strong> &middot;{" "}
+            <strong>{negativeFilter.replace("_", " ")}</strong>. Official published totals use{" "}
+            <strong>Approved Only</strong>.
+          </span>
+        </div>
+      )}
 
       {/* Row 1: 5 KPI Cards (matching reference template) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">

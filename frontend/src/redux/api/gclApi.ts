@@ -215,13 +215,27 @@ export interface GclDashboardData {
   } | null;
   recent_remarks: Array<{ report_id: string; report_date: string; site_name?: string; remarks: string }>;
   workflow_summary: { draft: number; submitted: number; approved: number; returned: number };
+  applied_filters?: {
+    approval_filter: string;
+    negative_filter: string;
+    date_from?: string | null;
+    date_to?: string | null;
+  };
 }
 
 export const gclApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
     getGclDashboard: builder.query<
       GclDashboardData,
-      { producerId?: string; site_id?: string; facility_id?: string } | void
+      {
+        producerId?: string;
+        site_id?: string;
+        facility_id?: string;
+        approval_filter?: string;
+        negative_filter?: string;
+        date_from?: string;
+        date_to?: string;
+      } | void
     >({
       query: (params) => {
         const p = params || {};
@@ -232,6 +246,10 @@ export const gclApi = baseApi.injectEndpoints({
           params: {
             ...(p.site_id ? { site_id: p.site_id } : {}),
             ...(p.facility_id ? { facility_id: p.facility_id } : {}),
+            ...(p.approval_filter ? { approval_filter: p.approval_filter } : {}),
+            ...(p.negative_filter ? { negative_filter: p.negative_filter } : {}),
+            ...(p.date_from ? { date_from: p.date_from } : {}),
+            ...(p.date_to ? { date_to: p.date_to } : {}),
           },
         };
       },

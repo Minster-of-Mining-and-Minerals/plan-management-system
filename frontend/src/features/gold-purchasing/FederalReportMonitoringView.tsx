@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { Link } from "@/i18n/navigation";
 import {
   FileCheck2,
@@ -11,6 +11,7 @@ import {
   RefreshCw,
   Store,
   ChevronRight,
+  MapPin,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -19,6 +20,7 @@ import { ActiveStatusBadge } from "@/components/ui/active-status-badge";
 import { DataTable } from "@/features/template/component/tableList/DataTable";
 import { ColumnDef } from "@tanstack/react-table";
 import { useGetFederalGoldOversightQuery } from "@/redux/api/goldApi";
+import { useGetRegionsQuery } from "@/redux/api/regionApi";
 import Loading01 from "@/features/template/component/Loading/Loading01";
 import { KpiCard } from "@/features/plan-management/dashboard/components/KpiCard";
 import { AnalyticsPanel } from "@/features/plan-management/dashboard/components/AnalyticsPanel";
@@ -32,9 +34,17 @@ export function FederalReportMonitoringView() {
       day: "2-digit",
     }).format(new Date());
   });
+  const [selectedRegionId, setSelectedRegionId] = useState<string>("all");
+
+  const { data: allRegions = [] } = useGetRegionsQuery();
+  const topRegions = useMemo(() => {
+    const filtered = allRegions.filter((r: any) => !r.unit_level || r.unit_level === "region");
+    return filtered.length > 0 ? filtered : allRegions;
+  }, [allRegions]);
 
   const { data, isLoading, isError, isFetching, refetch } = useGetFederalGoldOversightQuery({
     business_date: businessDate || undefined,
+    region_id: selectedRegionId !== "all" ? selectedRegionId : undefined,
   });
 
   const overview = data?.overview;
@@ -158,7 +168,24 @@ export function FederalReportMonitoringView() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-2 bg-card border border-border rounded-xl p-1 px-2.5 shadow-xs h-10">
+            <MapPin className="h-4 w-4 text-muted-foreground shrink-0" />
+            <select
+              value={selectedRegionId}
+              onChange={(e) => setSelectedRegionId(e.target.value)}
+              className="bg-transparent text-xs font-medium text-foreground focus:outline-none pr-1"
+            >
+              <option value="all">All Regions</option>
+              <option value="unassigned">Unassigned Region</option>
+              {topRegions.map((r: any) => (
+                <option key={r.region_id} value={r.region_id}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
           <div className="flex items-center gap-2 bg-card border border-border rounded-xl p-1 shadow-xs">
             <Calendar className="h-4 w-4 ml-2 text-muted-foreground" />
             <Input
