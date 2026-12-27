@@ -5,7 +5,8 @@ import { useState, useEffect, useMemo } from "react";
 import { Link, usePathname } from "@/i18n/navigation";
 import { useParams } from "next/navigation";
 import Image from "next/image";
-import { Building2, ChevronRight } from "lucide-react";
+import { useSession } from "next-auth/react";
+import { Building2, ChevronRight, ArrowLeftRight } from "lucide-react";
 import { canAccessItem } from "@/lib/can-access";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useBranding } from "@/providers/BrandingProvider";
@@ -19,6 +20,7 @@ import { isNavChildActive, isTopLevelNavItemActive } from "@/lib/navigationActiv
 import {
   Sidebar,
   SidebarContent,
+  SidebarFooter,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuItem,
@@ -27,6 +29,7 @@ import {
 export function CompanyAppSidebar({ companyId }: { companyId?: string }) {
   const [mounted, setMounted] = useState(false);
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
+  const { data: session } = useSession();
   const { branding, logoPrimaryUrl } = useBranding();
   const { permissions: userPermissions } = usePermissions();
   const pathname = usePathname();
@@ -300,6 +303,20 @@ export function CompanyAppSidebar({ companyId }: { companyId?: string }) {
           </div>
         ))}
       </SidebarContent>
+      {(session?.user?.companies?.length || 0) > 1 && (
+        <SidebarFooter className="border-t border-sidebar-border/60 p-2">
+          <Link
+            href="/select-company"
+            className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-semibold text-sidebar-foreground/85 hover:bg-sidebar-nav-hover hover:text-sidebar-foreground transition-colors"
+            title="Switch Company Workspace"
+          >
+            <ArrowLeftRight className="size-4 shrink-0 text-[#efc23f]" />
+            <span className="truncate group-data-[collapsible=icon]:hidden">
+              Switch Company
+            </span>
+          </Link>
+        </SidebarFooter>
+      )}
     </Sidebar>
   );
 }

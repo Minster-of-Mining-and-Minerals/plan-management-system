@@ -137,6 +137,47 @@ const authenticateToken = async (req, res, next) => {
     const isPurchasingCenter = !!user.purchasing_center_id;
     const isGclProducer = !!user.gcl_producer_id;
     const isFederal = !isRegional && !isCompany && !isPurchasingCenter && !isGclProducer;
+
+    let activeCompanyId = user.company_id;
+    let activeCompanyStructureId = user.company_structure_id;
+    if (isCompany && decoded.active_company_id) {
+      const { UserCompany, Company } = db;
+      const membership = await UserCompany.findOne({
+        where: {
+          user_id: user.user_id,
+          company_id: decoded.active_company_id,
+          is_active: true,
+        },
+        include: [
+          {
+            model: Company,
+            as: "company",
+            where: { is_active: true },
+            required: true,
+          },
+        ],
+      });
+
+      if (membership) {
+        activeCompanyId = membership.company_id;
+        activeCompanyStructureId = membership.company_structure_id || null;
+      } else if (decoded.active_company_id === user.company_id) {
+        const primaryCompany = await Company.findByPk(user.company_id);
+        if (!primaryCompany || !primaryCompany.is_active) {
+          return res.status(403).json({
+            success: false,
+            message: "Selected company is inactive or deleted. Access denied.",
+          });
+        }
+        activeCompanyId = user.company_id;
+        activeCompanyStructureId = user.company_structure_id;
+      } else {
+        return res.status(403).json({
+          success: false,
+          message: "You no longer have active access to the selected company.",
+        });
+      }
+    }
     const domain = isRegional
       ? "regional"
       : isPurchasingCenter
@@ -184,8 +225,8 @@ const authenticateToken = async (req, res, next) => {
       unit_level: unitLevel,
       parent_region_id: parentRegionId,
       descendant_region_ids: descendantRegionIds,
-      company_id: user.company_id,
-      company_structure_id: user.company_structure_id,
+      company_id: activeCompanyId,
+      company_structure_id: activeCompanyStructureId,
       purchasing_center_id: user.purchasing_center_id,
       gcl_producer_id: user.gcl_producer_id,
       gcl_structure_id: user.gcl_structure_id,

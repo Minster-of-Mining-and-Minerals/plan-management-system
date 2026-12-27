@@ -73,6 +73,8 @@ export default {
             company_structure_id: user.company_structure_id || null,
             company: user.company || null,
             company_structure: user.company_structure || null,
+            requires_company_selection: Boolean(data.requires_company_selection),
+            companies: data.companies || user.companies || [],
             purchasing_center_id: user.purchasing_center_id || null,
             purchasing_center: user.purchasing_center || null,
             gcl_producer_id: user.gcl_producer_id || null,

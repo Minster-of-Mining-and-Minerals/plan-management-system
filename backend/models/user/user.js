@@ -64,6 +64,11 @@ module.exports = (sequelize, DataTypes) => {
         foreignKey: "gcl_structure_id",
         as: "gclStructure",
       });
+
+      User.hasMany(models.UserCompany, {
+        foreignKey: "user_id",
+        as: "companyMemberships",
+      });
     }
   }
 

@@ -16,7 +16,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     error: AUTH_ROUTES.login,
   },
   callbacks: {
-    async jwt({ token, user }) {
+    async jwt({ token, user, trigger, session }) {
       if (user) {
         return {
           ...token,
@@ -32,6 +32,8 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           company_structure_id: user.company_structure_id,
           company: user.company,
           company_structure: user.company_structure,
+          requires_company_selection: user.requires_company_selection,
+          companies: user.companies,
           purchasing_center_id: user.purchasing_center_id,
           purchasing_center: user.purchasing_center,
           gcl_producer_id: user.gcl_producer_id,
@@ -41,6 +43,21 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           government_structure: user.government_structure,
           internal_structure: user.internal_structure,
         };
+      }
+      if (trigger === "update" && session) {
+        if (session.accessToken) token.accessToken = session.accessToken;
+        if (session.company_id !== undefined) token.company_id = session.company_id;
+        if (session.company_structure_id !== undefined) {
+          token.company_structure_id = session.company_structure_id;
+        }
+        if (session.company !== undefined) token.company = session.company;
+        if (session.company_structure !== undefined) {
+          token.company_structure = session.company_structure;
+        }
+        if (session.requires_company_selection !== undefined) {
+          token.requires_company_selection = session.requires_company_selection;
+        }
+        if (session.companies !== undefined) token.companies = session.companies;
       }
       if (token.exp && token.exp < Date.now() / 1000) {
         console.log("Token expired");
@@ -65,6 +82,8 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           company_structure_id: token.company_structure_id,
           company: token.company,
           company_structure: token.company_structure,
+          requires_company_selection: token.requires_company_selection,
+          companies: token.companies,
           purchasing_center_id: token.purchasing_center_id,
           purchasing_center: token.purchasing_center,
           gcl_producer_id: token.gcl_producer_id,
@@ -94,6 +113,8 @@ declare module "next-auth" {
     company_structure_id?: string | null;
     company?: any;
     company_structure?: any;
+    requires_company_selection?: boolean;
+    companies?: any[];
     purchasing_center_id?: string | null;
     purchasing_center?: any;
     gcl_producer_id?: string | null;
@@ -121,6 +142,8 @@ declare module "next-auth" {
       company_structure_id?: string | null;
       company?: any;
       company_structure?: any;
+      requires_company_selection?: boolean;
+      companies?: any[];
       purchasing_center_id?: string | null;
       purchasing_center?: any;
       gcl_producer_id?: string | null;
@@ -147,6 +170,8 @@ declare module "next-auth/jwt" {
     company_structure_id?: string | null;
     company?: any;
     company_structure?: any;
+    requires_company_selection?: boolean;
+    companies?: any[];
     purchasing_center_id?: string | null;
     purchasing_center?: any;
     gcl_producer_id?: string | null;

@@ -53,9 +53,13 @@ export default function ExternalLogin() {
       if (cancelled || !fresh?.user) return;
       const regionId = fresh.user.region_id ?? session?.user?.region_id;
       const companyId = fresh.user.company_id ?? session?.user?.company_id;
+      const requiresCompanySelection =
+        fresh.user.requires_company_selection ?? session?.user?.requires_company_selection;
       const purchasingCenterId = fresh.user.purchasing_center_id ?? session?.user?.purchasing_center_id;
       const gclProducerId = fresh.user.gcl_producer_id ?? session?.user?.gcl_producer_id;
-      if (gclProducerId && (!rawCallbackUrl || rawCallbackUrl === "/dashboard")) {
+      if (requiresCompanySelection) {
+        router.replace("/select-company" as any);
+      } else if (gclProducerId && (!rawCallbackUrl || rawCallbackUrl === "/dashboard")) {
         router.replace(`/gcl-producers/${gclProducerId}` as any);
       } else if (purchasingCenterId && (!rawCallbackUrl || rawCallbackUrl === "/dashboard")) {
         router.replace(`/purchasing-centers/${purchasingCenterId}` as any);
@@ -97,9 +101,12 @@ export default function ExternalLogin() {
       } else {
         const regionId = newSession?.user?.region_id;
         const companyId = newSession?.user?.company_id;
+        const requiresCompanySelection = newSession?.user?.requires_company_selection;
         const purchasingCenterId = newSession?.user?.purchasing_center_id;
         const gclProducerId = newSession?.user?.gcl_producer_id;
-        if (gclProducerId && (!rawCallbackUrl || rawCallbackUrl === "/dashboard")) {
+        if (requiresCompanySelection) {
+          router.replace("/select-company" as any);
+        } else if (gclProducerId && (!rawCallbackUrl || rawCallbackUrl === "/dashboard")) {
           router.replace(`/gcl-producers/${gclProducerId}` as any);
         } else if (purchasingCenterId && (!rawCallbackUrl || rawCallbackUrl === "/dashboard")) {
           router.replace(`/purchasing-centers/${purchasingCenterId}` as any);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useForm, Controller } from "react-hook-form";
 import { createFormResolver } from "@/lib/zod-form";
 import * as z from "zod";
@@ -19,6 +19,7 @@ import {
   useGetRegionalRolesQuery,
 } from "@/redux/api/regionApi";
 import {
+  useGetCompaniesQuery,
   useGetCompanyStructuresQuery,
   useGetCompanyRolesQuery,
 } from "@/redux/api/companyApi";
@@ -152,6 +153,16 @@ export default function UserDetailView({
     skip: !isCompanyUser,
   });
 
+  const isFederalAdmin = !session?.user?.company_id;
+  const { data: allCompaniesRes } = useGetCompaniesQuery(undefined, {
+    skip: !isCompanyUser || !isFederalAdmin,
+  });
+  const allCompanies = useMemo(
+    () => (Array.isArray(allCompaniesRes) ? allCompaniesRes : (allCompaniesRes as any)?.data || []),
+    [allCompaniesRes]
+  );
+  const [selectedCompanyIds, setSelectedCompanyIds] = useState<string[]>([]);
+
   const { data: gclStructures = EMPTY_STRUCTURES } = useGetGclStructuresQuery(
     effectiveGclProducerId || "",
     { skip: !isGclUser || !effectiveGclProducerId }
@@ -215,6 +226,11 @@ export default function UserDetailView({
         profile_image: user.profile_image || null,
         is_first_logged_in: user.is_first_logged_in,
       });
+      const memberIds =
+        user.companyMemberships?.filter((m) => m.is_active).map((m) => m.company_id) || [];
+      setSelectedCompanyIds(
+        memberIds.length > 0 ? memberIds : user.company_id ? [user.company_id] : []
+      );
     }
   }, [user?.user_id]);
 
@@ -273,6 +289,9 @@ export default function UserDetailView({
             phone_number: values.phone_number || undefined,
             role_ids: cleanRoleIds,
             company_structure_id: values.company_structure_id ? values.company_structure_id : null,
+            ...(isFederalAdmin && selectedCompanyIds.length > 0
+              ? { company_ids: selectedCompanyIds }
+              : {}),
             is_active: values.is_active,
             profile_image: values.profile_image ?? null,
             is_first_logged_in: values.is_first_logged_in,
@@ -667,14 +686,70 @@ export default function UserDetailView({
                 <>
                   <div>
                     <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">
-                      Assigned Company
+                      Assigned Companies
                     </p>
-                    <div className="flex items-center gap-2 p-3 bg-emerald-50/50 dark:bg-emerald-950/20 rounded-lg border border-emerald-100 dark:border-emerald-900/40">
-                      <Building2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-                      <span className="text-sm font-semibold text-emerald-950 dark:text-emerald-200">
-                        {user.company?.name || "Company Workspace Domain"}
-                      </span>
-                    </div>
+                    {isEditing && isFederalAdmin && allCompanies.length > 0 ? (
+                      <div className="border rounded-lg p-3 max-h-40 overflow-y-auto space-y-1.5 bg-muted/20">
+                        {allCompanies.map((c: any) => {
+                          const checked = selectedCompanyIds.includes(c.company_id);
+                          return (
+                            <label
+                              key={c.company_id}
+                              className="flex items-center gap-2 text-sm cursor-pointer hover:bg-muted/50 p-1 rounded"
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={(e) => {
+                                  if (e.target.checked) {
+                                    setSelectedCompanyIds((prev) =>
+                                      Array.from(new Set([...prev, c.company_id]))
+                                    );
+                                  } else {
+                                    if (selectedCompanyIds.length <= 1) return;
+                                    setSelectedCompanyIds((prev) =>
+                                      prev.filter((id) => id !== c.company_id)
+                                    );
+                                  }
+                                }}
+                                className="rounded border-border text-primary focus:ring-primary h-4 w-4"
+                              />
+                              <span className="font-medium">{c.name}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="space-y-1.5">
+                        {user.companyMemberships && user.companyMemberships.length > 0 ? (
+                          user.companyMemberships.map((m) => (
+                            <div
+                              key={m.company_id}
+                              className="flex items-center justify-between gap-2 p-2.5 bg-emerald-50/50 dark:bg-emerald-950/20 rounded-lg border border-emerald-100 dark:border-emerald-900/40"
+                            >
+                              <div className="flex items-center gap-2">
+                                <Building2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                                <span className="text-sm font-semibold text-emerald-950 dark:text-emerald-200">
+                                  {m.company?.name || m.company_id}
+                                </span>
+                              </div>
+                              {m.is_primary && (
+                                <Badge variant="secondary" className="text-[10px]">
+                                  Primary
+                                </Badge>
+                              )}
+                            </div>
+                          ))
+                        ) : (
+                          <div className="flex items-center gap-2 p-3 bg-emerald-50/50 dark:bg-emerald-950/20 rounded-lg border border-emerald-100 dark:border-emerald-900/40">
+                            <Building2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                            <span className="text-sm font-semibold text-emerald-950 dark:text-emerald-200">
+                              {user.company?.name || "Company Workspace Domain"}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                   <div>
                     <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">

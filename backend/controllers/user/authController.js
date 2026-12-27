@@ -1,5 +1,5 @@
 const db = require("../../models");
-const { User, Role, RolePermission, Permission, PermissionGroup, GovernmentStructure, InternalStructure, Region, RegionalStructure, Company, CompanyStructure, PurchasingCenter, GclProducer, GclStructure } = db;
+const { User, UserCompany, Role, RolePermission, Permission, PermissionGroup, GovernmentStructure, InternalStructure, Region, RegionalStructure, Company, CompanyStructure, PurchasingCenter, GclProducer, GclStructure } = db;
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const { normalizeEmail } = require("../../utils/emailUtils");
@@ -10,6 +10,36 @@ const { Op } = require("sequelize");
 const { createSession, terminateSession } = require("../../services/sessionSecurityService");
 const { hashToken } = require("../../utils/deviceDetector");
 const { recordSystemAuditLog, getClientIp, AUDIT_MODULES } = require("../../services/auditLogService");
+
+async function resolveUserCompanies(user) {
+  const memberships = await UserCompany.findAll({
+    where: { user_id: user.user_id, is_active: true },
+    include: [
+      { model: Company, as: "company", where: { is_active: true }, required: true },
+      { model: CompanyStructure, as: "companyStructure", required: false },
+    ],
+    order: [["is_primary", "DESC"], ["created_at", "ASC"]],
+  });
+
+  const companies = memberships.map((m) => ({
+    company_id: m.company_id,
+    company_structure_id: m.company_structure_id || null,
+    is_primary: !!m.is_primary,
+    company: m.company,
+    company_structure: m.companyStructure || null,
+  }));
+
+  if (companies.length === 0 && user.company_id && user.company && user.company.is_active) {
+    companies.push({
+      company_id: user.company_id,
+      company_structure_id: user.company_structure_id || null,
+      is_primary: true,
+      company: user.company,
+      company_structure: user.companyStructure || null,
+    });
+  }
+  return companies;
+}
 
 const login = async (req, res) => {
   try {
@@ -61,9 +91,11 @@ const login = async (req, res) => {
       }
     }
 
-    // Company account domain check: if user belongs to a company, company must be active
+    // Company account domain check: user must have at least one active company
+    let userCompanies = [];
     if (user.company_id) {
-      if (!user.company || !user.company.is_active) {
+      userCompanies = await resolveUserCompanies(user);
+      if (userCompanies.length === 0) {
         return res.status(403).json({
           success: false,
           message: "Assigned company is inactive or deleted. Access denied.",
@@ -118,6 +150,12 @@ const login = async (req, res) => {
       throw sessionErr;
     }
 
+    const requiresCompanySelection = user.company_id ? userCompanies.length > 1 : false;
+    const activeCompanyEntry =
+      user.company_id && !requiresCompanySelection && userCompanies.length === 1
+        ? userCompanies[0]
+        : null;
+
     // ===== Generate JWT Token (lean - includes session_id) =====
     const token = jwt.sign(
       {
@@ -125,6 +163,7 @@ const login = async (req, res) => {
         email: user.email,
         session_id: sessionResult ? sessionResult.sessionId : null,
         is_first_logged_in: user.is_first_logged_in,
+        ...(activeCompanyEntry ? { active_company_id: activeCompanyEntry.company_id } : {}),
       },
       process.env.JWT_SECRET,
       { expiresIn: process.env.JWT_EXPIRES_IN || "7d" }
@@ -159,6 +198,8 @@ const login = async (req, res) => {
       message: "Login successful",
       token,
       session_id: sessionResult ? sessionResult.sessionId : null,
+      requires_company_selection: requiresCompanySelection,
+      companies: userCompanies,
       data: {
         user: {
           user_id: user.user_id,
@@ -180,10 +221,16 @@ const login = async (req, res) => {
           regional_structure_id: user.regional_structure_id || null,
           region: user.region || null,
           regional_structure: user.regionalStructure || null,
-          company_id: user.company_id || null,
-          company_structure_id: user.company_structure_id || null,
-          company: user.company || null,
-          company_structure: user.companyStructure || null,
+          company_id: activeCompanyEntry ? activeCompanyEntry.company_id : user.company_id || null,
+          company_structure_id: activeCompanyEntry
+            ? activeCompanyEntry.company_structure_id
+            : user.company_structure_id || null,
+          company: activeCompanyEntry ? activeCompanyEntry.company : user.company || null,
+          company_structure: activeCompanyEntry
+            ? activeCompanyEntry.company_structure
+            : user.companyStructure || null,
+          companies: userCompanies,
+          requires_company_selection: requiresCompanySelection,
           purchasing_center_id: user.purchasing_center_id || null,
           purchasing_center: user.purchasingCenter || null,
           gcl_producer_id: user.gcl_producer_id || null,
@@ -278,6 +325,10 @@ const getMe = async (req, res) => {
         .json({ success: false, message: "User not found" });
     }
 
+    const activeCompanyId = req.user?.company_id || user.company_id || null;
+    const userCompanies = user.company_id ? await resolveUserCompanies(user) : [];
+    const activeEntry = userCompanies.find((c) => c.company_id === activeCompanyId);
+
     return res.status(200).json({
       success: true,
       data: {
@@ -301,10 +352,12 @@ const getMe = async (req, res) => {
           regional_structure_id: user.regional_structure_id || null,
           region: user.region || null,
           regional_structure: user.regionalStructure || null,
-          company_id: user.company_id || null,
-          company_structure_id: user.company_structure_id || null,
-          company: user.company || null,
-          company_structure: user.companyStructure || null,
+          company_id: activeCompanyId,
+          company_structure_id:
+            req.user?.company_structure_id ?? activeEntry?.company_structure_id ?? user.company_structure_id ?? null,
+          company: activeEntry?.company || user.company || null,
+          company_structure: activeEntry?.company_structure || user.companyStructure || null,
+          companies: userCompanies,
           purchasing_center_id: user.purchasing_center_id || null,
           purchasing_center: user.purchasingCenter || null,
           gcl_producer_id: user.gcl_producer_id || null,
@@ -373,4 +426,91 @@ const getMyPermissions = async (req, res) => {
   }
 };
 
-module.exports = { login, logout, getMe, getMyPermissions };
+// Switch / select active company workspace for multi-company users
+const selectCompany = async (req, res) => {
+  try {
+    const { company_id } = req.body || {};
+    if (!company_id) {
+      return res.status(400).json({
+        success: false,
+        message: "company_id is required.",
+      });
+    }
+
+    const user = await User.unscoped().findByPk(req.user.user_id, {
+      include: [
+        { model: Company, as: "company" },
+        { model: CompanyStructure, as: "companyStructure" },
+      ],
+    });
+
+    if (!user || !user.is_active) {
+      return res.status(403).json({
+        success: false,
+        message: "User not found or inactive.",
+      });
+    }
+
+    if (
+      !user.company_id ||
+      user.region_id ||
+      user.government_structure_id ||
+      user.purchasing_center_id ||
+      user.gcl_producer_id
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: "Company workspace selection is only available for company-domain users.",
+      });
+    }
+
+    const companies = await resolveUserCompanies(user);
+    const selected = companies.find((c) => c.company_id === company_id);
+    if (!selected) {
+      return res.status(403).json({
+        success: false,
+        message: "You do not have active access to the selected company.",
+      });
+    }
+
+    const token = jwt.sign(
+      {
+        user_id: user.user_id,
+        email: user.email,
+        session_id: req.sessionId || null,
+        is_first_logged_in: user.is_first_logged_in,
+        active_company_id: selected.company_id,
+      },
+      process.env.JWT_SECRET,
+      { expiresIn: process.env.JWT_EXPIRES_IN || "7d" }
+    );
+
+    if (req.session) {
+      await req.session.update({
+        session_token_hash: hashToken(token),
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Company workspace selected",
+      token,
+      data: {
+        company_id: selected.company_id,
+        company_structure_id: selected.company_structure_id,
+        company: selected.company,
+        company_structure: selected.company_structure,
+        companies,
+      },
+    });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+      error: error.message,
+    });
+  }
+};
+
+module.exports = { login, logout, getMe, getMyPermissions, selectCompany };

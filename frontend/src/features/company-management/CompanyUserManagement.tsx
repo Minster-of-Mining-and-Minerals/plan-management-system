@@ -45,6 +45,7 @@ import {
   useResetUserPasswordMutation,
 } from "@/redux/api/userApi";
 import {
+  useGetCompaniesQuery,
   useGetCompanyStructuresQuery,
   useGetCompanyRolesQuery,
 } from "@/redux/api/companyApi";
@@ -113,6 +114,15 @@ export function CompanyUserManagement({
     { skip: !companyId }
   );
 
+  const isFederalAdmin = !session?.user?.company_id;
+  const { data: allCompaniesRes } = useGetCompaniesQuery(undefined, {
+    skip: !isFederalAdmin,
+  });
+  const allCompanies = useMemo(
+    () => (Array.isArray(allCompaniesRes) ? allCompaniesRes : (allCompaniesRes as any)?.data || []),
+    [allCompaniesRes]
+  );
+
   // Mutations
   const [createUser, { isLoading: isCreating }] = useCreateUserMutation();
   const [updateUser, { isLoading: isUpdating }] = useUpdateUserMutation();
@@ -127,6 +137,7 @@ export function CompanyUserManagement({
   const [phoneNumber, setPhoneNumber] = useState("");
   const [selectedDeptId, setSelectedDeptId] = useState("");
   const [selectedRoleIds, setSelectedRoleIds] = useState<string[]>([]);
+  const [selectedCompanyIds, setSelectedCompanyIds] = useState<string[]>([]);
 
   const handleOpenAddModal = () => {
     setEditingUser(null);
@@ -135,6 +146,7 @@ export function CompanyUserManagement({
     setPhoneNumber("");
     setSelectedDeptId("");
     setSelectedRoleIds([]);
+    setSelectedCompanyIds(companyId ? [companyId] : []);
     setIsModalOpen(true);
   };
 
@@ -145,6 +157,11 @@ export function CompanyUserManagement({
     setPhoneNumber(user.phone_number || "");
     setSelectedDeptId(user.company_structure_id || "");
     setSelectedRoleIds(user.roles?.map((r) => r.role_id) || []);
+    const memberIds =
+      user.companyMemberships?.filter((m) => m.is_active).map((m) => m.company_id) || [];
+    setSelectedCompanyIds(
+      memberIds.length > 0 ? memberIds : user.company_id ? [user.company_id] : companyId ? [companyId] : []
+    );
     setIsModalOpen(true);
   };
 
@@ -165,6 +182,9 @@ export function CompanyUserManagement({
             phone_number: phoneNumber.trim() || undefined,
             company_structure_id: selectedDeptId || null,
             role_ids: selectedRoleIds,
+            ...(isFederalAdmin && selectedCompanyIds.length > 0
+              ? { company_ids: selectedCompanyIds }
+              : {}),
           },
         }).unwrap();
         actionFeedback.success(`User '${fullName}' updated successfully.`);
@@ -174,10 +194,13 @@ export function CompanyUserManagement({
           email: email.trim().toLowerCase(),
           phone_number: phoneNumber.trim() || undefined,
           company_id: companyId,
+          ...(isFederalAdmin && selectedCompanyIds.length > 0
+            ? { company_ids: selectedCompanyIds }
+            : {}),
           company_structure_id: selectedDeptId || null,
           role_ids: selectedRoleIds,
         }).unwrap();
-        actionFeedback.success(`Company user '${fullName}' created successfully.`);
+        actionFeedback.success(`Company user '${fullName}' saved successfully.`);
       }
       setIsModalOpen(false);
       refetch();
@@ -484,6 +507,48 @@ export function CompanyUserManagement({
                   User can only be assigned to valid departments belonging to this company.
                 </p>
               </div>
+
+              {isFederalAdmin && allCompanies.length > 0 && (
+                <div className="space-y-2">
+                  <label className="text-sm font-medium">
+                    Assigned Companies ({selectedCompanyIds.length})
+                  </label>
+                  <div className="border rounded-md p-3 max-h-36 overflow-y-auto space-y-1.5 bg-muted/20">
+                    {allCompanies.map((c: any) => {
+                      const checked = selectedCompanyIds.includes(c.company_id);
+                      return (
+                        <label
+                          key={c.company_id}
+                          className="flex items-center gap-2 text-sm cursor-pointer hover:bg-muted/50 p-1 rounded"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                setSelectedCompanyIds((prev) =>
+                                  Array.from(new Set([...prev, c.company_id]))
+                                );
+                              } else {
+                                if (selectedCompanyIds.length <= 1) return;
+                                setSelectedCompanyIds((prev) =>
+                                  prev.filter((id) => id !== c.company_id)
+                                );
+                              }
+                            }}
+                            className="rounded border-border text-primary focus:ring-primary h-4 w-4"
+                          />
+                          <span className="font-medium text-foreground">{c.name}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Users belonging to 2+ companies will choose their company workspace upon login.
+                    Entering an existing company user&apos;s email links them to the selected companies.
+                  </p>
+                </div>
+              )}
 
               {canAssignRole && (
                 <div className="space-y-2">

@@ -55,6 +55,7 @@ router.post("/login", validateLogin, authController.login);
  *         description: Unauthorized
  */
 router.get("/me", authenticateToken, authController.getMe);
+router.post("/select-company", authenticateToken, authController.selectCompany);
 
 /**
  * @swagger

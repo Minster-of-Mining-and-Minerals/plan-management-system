@@ -65,6 +65,10 @@ export default function DynamicCompanyLayout({
   // 3. Domain separation and Company Ownership Invariant enforcement
   useEffect(() => {
     if (status === "authenticated") {
+      if (session?.user?.requires_company_selection) {
+        router.replace("/select-company" as any);
+        return;
+      }
       // If user belongs to a specific company: strictly enforce requestedCompanyId === assignedCompanyId
       if (assignedCompanyId) {
         if (requestedCompanyId && requestedCompanyId !== assignedCompanyId) {

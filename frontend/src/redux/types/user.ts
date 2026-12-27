@@ -79,6 +79,22 @@ export interface User {
     company_structure_id: string;
     name: string;
   };
+  companyMemberships?: Array<{
+    user_company_id: string;
+    company_id: string;
+    company_structure_id?: string | null;
+    is_primary: boolean;
+    is_active: boolean;
+    company?: {
+      company_id: string;
+      name: string;
+      code?: string;
+    };
+    companyStructure?: {
+      company_structure_id: string;
+      name: string;
+    } | null;
+  }>;
   purchasing_center_id?: string | null;
   purchasing_center?: {
     purchasing_center_id: string;
@@ -98,6 +114,7 @@ export interface CreateUserPayload {
   region_id?: string;
   regional_structure_id?: string | null;
   company_id?: string;
+  company_ids?: string[];
   company_structure_id?: string | null;
   purchasing_center_id?: string | null;
 }
@@ -112,6 +129,7 @@ export interface UpdateUserPayload {
   region_id?: string;
   regional_structure_id?: string | null;
   company_id?: string;
+  company_ids?: string[];
   company_structure_id?: string | null;
   purchasing_center_id?: string | null;
   is_active?: boolean;

@@ -1,5 +1,6 @@
 const {
   User,
+  UserCompany,
   Role,
   UserRoles,
   sequelize,
@@ -119,6 +120,16 @@ const userDetailIncludes = [
     as: "companyStructure",
   },
   {
+    model: UserCompany,
+    as: "companyMemberships",
+    where: { is_active: true },
+    required: false,
+    include: [
+      { model: Company, as: "company" },
+      { model: CompanyStructure, as: "companyStructure" },
+    ],
+  },
+  {
     model: PurchasingCenter,
     as: "purchasingCenter",
   },
@@ -150,6 +161,7 @@ const createUser = async (req, res) => {
       region_id,
       regional_structure_id,
       company_id,
+      company_ids,
       company_structure_id,
       purchasing_center_id,
       gcl_producer_id,
@@ -159,7 +171,11 @@ const createUser = async (req, res) => {
 
     const hasFederal = Boolean(government_structure_id || internal_structure_id);
     const hasRegional = Boolean(region_id || regional_structure_id);
-    const hasCompany = Boolean(company_id || company_structure_id);
+    const hasCompany = Boolean(
+      company_id ||
+        company_structure_id ||
+        (Array.isArray(company_ids) && company_ids.length > 0)
+    );
     const hasPurchasingCenter = Boolean(purchasing_center_id);
     const hasGclProducer = Boolean(gcl_producer_id || gcl_structure_id);
 
@@ -210,9 +226,20 @@ const createUser = async (req, res) => {
 
     // Company account creation path
     if (hasCompany || req.user?.is_company) {
-      let targetCompanyId = company_id;
+      let requestedCompanyIds = Array.from(
+        new Set(
+          [
+            ...(Array.isArray(company_ids) ? company_ids : []),
+            ...(company_id ? [company_id] : []),
+          ].filter(Boolean)
+        )
+      );
+
+      let targetCompanyId = requestedCompanyIds[0] || company_id;
       if (req.user?.is_company) {
-        if (company_id && company_id !== req.user.company_id) {
+        if (
+          requestedCompanyIds.some((cid) => cid !== req.user.company_id)
+        ) {
           await t.rollback();
           return res.status(403).json({
             success: false,
@@ -220,6 +247,7 @@ const createUser = async (req, res) => {
           });
         }
         targetCompanyId = req.user.company_id;
+        requestedCompanyIds = [req.user.company_id];
 
         const actorPerms = (req.user.permissions || []).map((p) => String(p).toLowerCase());
         const hasCompanyCreatePerm =
@@ -251,7 +279,7 @@ const createUser = async (req, res) => {
         }
       }
 
-      if (!targetCompanyId) {
+      if (!targetCompanyId || requestedCompanyIds.length === 0) {
         await t.rollback();
         return res.status(400).json({
           success: false,
@@ -259,21 +287,26 @@ const createUser = async (req, res) => {
         });
       }
 
-      const targetCompany = await Company.findByPk(targetCompanyId, { transaction: t });
-      if (!targetCompany) {
+      const targetCompanies = await Company.findAll({
+        where: { company_id: { [Op.in]: requestedCompanyIds } },
+        transaction: t,
+      });
+      if (targetCompanies.length !== requestedCompanyIds.length) {
         await t.rollback();
         return res.status(400).json({
           success: false,
-          message: "Target company not found.",
+          message: "One or more target companies not found.",
         });
       }
-      if (!targetCompany.is_active) {
+      if (targetCompanies.some((c) => !c.is_active)) {
         await t.rollback();
         return res.status(400).json({
           success: false,
           message: "Cannot create accounts in a deactivated company.",
         });
       }
+      const targetCompany =
+        targetCompanies.find((c) => c.company_id === targetCompanyId) || targetCompanies[0];
 
       if (company_structure_id) {
         const compStruct = await CompanyStructure.findByPk(company_structure_id, { transaction: t });
@@ -305,8 +338,88 @@ const createUser = async (req, res) => {
         transaction: t,
       });
       if (existingUser) {
-        await t.rollback();
-        return res.status(400).json({ success: false, message: "User already exists." });
+        if (
+          !existingUser.company_id ||
+          existingUser.region_id ||
+          existingUser.government_structure_id ||
+          existingUser.purchasing_center_id ||
+          existingUser.gcl_producer_id
+        ) {
+          await t.rollback();
+          return res.status(400).json({
+            success: false,
+            message: "User already exists in another domain and cannot be added to a company.",
+          });
+        }
+
+        const existingMemberships = await UserCompany.findAll({
+          where: { user_id: existingUser.user_id },
+          transaction: t,
+        });
+        const existingMap = new Map(existingMemberships.map((m) => [m.company_id, m]));
+        let addedAny = false;
+
+        if (!existingMap.has(existingUser.company_id)) {
+          await UserCompany.create(
+            {
+              user_company_id: uuidv4(),
+              user_id: existingUser.user_id,
+              company_id: existingUser.company_id,
+              company_structure_id: existingUser.company_structure_id || null,
+              is_primary: true,
+              is_active: true,
+            },
+            { transaction: t }
+          );
+        }
+
+        for (const cid of requestedCompanyIds) {
+          const found = existingMap.get(cid);
+          if (!found && cid !== existingUser.company_id) {
+            await UserCompany.create(
+              {
+                user_company_id: uuidv4(),
+                user_id: existingUser.user_id,
+                company_id: cid,
+                company_structure_id: cid === targetCompanyId ? company_structure_id || null : null,
+                is_primary: false,
+                is_active: true,
+              },
+              { transaction: t }
+            );
+            addedAny = true;
+          } else if (found && !found.is_active) {
+            await found.update(
+              {
+                is_active: true,
+                company_structure_id:
+                  cid === targetCompanyId
+                    ? company_structure_id || found.company_structure_id
+                    : found.company_structure_id,
+              },
+              { transaction: t }
+            );
+            addedAny = true;
+          }
+        }
+
+        if (!addedAny) {
+          await t.rollback();
+          return res.status(400).json({
+            success: false,
+            message: "User already exists in the selected company.",
+          });
+        }
+
+        await t.commit();
+        const updatedWithIncludes = await User.findByPk(existingUser.user_id, {
+          include: userDetailIncludes,
+        });
+        return res.status(200).json({
+          success: true,
+          message: "Existing company user assigned to additional company successfully.",
+          data: updatedWithIncludes || existingUser,
+        });
       }
 
       const password = "12345678";
@@ -331,6 +444,18 @@ const createUser = async (req, res) => {
           created_at: new Date(),
           updated_at: new Date(),
         },
+        { transaction: t }
+      );
+
+      await UserCompany.bulkCreate(
+        requestedCompanyIds.map((cid) => ({
+          user_company_id: uuidv4(),
+          user_id: user.user_id,
+          company_id: cid,
+          company_structure_id: cid === targetCompanyId ? company_structure_id || null : null,
+          is_primary: cid === targetCompanyId,
+          is_active: true,
+        })),
         { transaction: t }
       );
 
@@ -1155,6 +1280,7 @@ const updateUser = async (req, res) => {
       region_id,
       regional_structure_id,
       company_id,
+      company_ids,
       company_structure_id,
       purchasing_center_id,
       profile_image,
@@ -1182,6 +1308,7 @@ const updateUser = async (req, res) => {
     let targetStructureId = user.government_structure_id;
     let targetInternalStructureId = user.internal_structure_id;
     let targetRegionalStructureId = user.regional_structure_id;
+    let targetCompanyId = user.company_id;
     let targetCompanyStructureId = user.company_structure_id;
 
     // Strict account-domain boundary check:
@@ -1202,7 +1329,71 @@ const updateUser = async (req, res) => {
         });
       }
 
-      if (company_id && company_id !== user.company_id) {
+      if (Array.isArray(company_ids)) {
+        const cleanCompanyIds = Array.from(new Set(company_ids.filter(Boolean)));
+        if (cleanCompanyIds.length === 0) {
+          await t.rollback();
+          return res.status(400).json({
+            success: false,
+            message: "A company user must belong to at least one company.",
+          });
+        }
+        if (req.user?.is_company && (cleanCompanyIds.length > 1 || cleanCompanyIds[0] !== req.user.company_id)) {
+          await t.rollback();
+          return res.status(403).json({
+            success: false,
+            message: "Company users cannot reassign users across other companies.",
+          });
+        }
+        const validCompanies = await Company.findAll({
+          where: { company_id: { [Op.in]: cleanCompanyIds }, is_active: true },
+          transaction: t,
+        });
+        if (validCompanies.length !== cleanCompanyIds.length) {
+          await t.rollback();
+          return res.status(400).json({
+            success: false,
+            message: "One or more selected companies are invalid or inactive.",
+          });
+        }
+
+        if (!cleanCompanyIds.includes(targetCompanyId)) {
+          targetCompanyId = cleanCompanyIds[0];
+          targetCompanyStructureId = null;
+        }
+
+        const existingMemberships = await UserCompany.findAll({
+          where: { user_id: user.user_id },
+          transaction: t,
+        });
+        const existingMap = new Map(existingMemberships.map((m) => [m.company_id, m]));
+
+        for (const m of existingMemberships) {
+          const keep = cleanCompanyIds.includes(m.company_id);
+          await m.update(
+            {
+              is_active: keep,
+              is_primary: m.company_id === targetCompanyId,
+            },
+            { transaction: t }
+          );
+        }
+        for (const cid of cleanCompanyIds) {
+          if (!existingMap.has(cid)) {
+            await UserCompany.create(
+              {
+                user_company_id: uuidv4(),
+                user_id: user.user_id,
+                company_id: cid,
+                company_structure_id: null,
+                is_primary: cid === targetCompanyId,
+                is_active: true,
+              },
+              { transaction: t }
+            );
+          }
+        }
+      } else if (company_id && company_id !== user.company_id) {
         await t.rollback();
         return res.status(400).json({
           success: false,
@@ -1395,6 +1586,7 @@ const updateUser = async (req, res) => {
         government_structure_id: targetStructureId,
         internal_structure_id: targetInternalStructureId,
         regional_structure_id: targetRegionalStructureId,
+        company_id: targetCompanyId,
         company_structure_id: targetCompanyStructureId,
         profile_image: profile_image !== undefined ? profile_image : user.profile_image,
         updated_at: new Date(),
@@ -1498,6 +1690,7 @@ const getUsers = async (req, res) => {
       region_id,
       regional_structure_id,
       company_id,
+      company_ids,
       company_structure_id,
       purchasing_center_id,
       gcl_producer_id,
@@ -1579,7 +1772,16 @@ const getUsers = async (req, res) => {
         });
       }
 
-      whereClause.company_id = req.user.company_id;
+      const companyFilterId = req.user.company_id;
+      const memberRows = await UserCompany.findAll({
+        where: { company_id: companyFilterId, is_active: true },
+        attributes: ["user_id"],
+      });
+      const memberIds = memberRows.map((m) => m.user_id);
+      whereClause[Op.or] = [
+        { company_id: companyFilterId },
+        ...(memberIds.length > 0 ? [{ user_id: { [Op.in]: memberIds } }] : []),
+      ];
       if (company_structure_id || internal_structure_id) {
         whereClause.company_structure_id = company_structure_id || internal_structure_id;
       }
@@ -1693,7 +1895,15 @@ const getUsers = async (req, res) => {
         }
 
         if (company_id) {
-          whereClause.company_id = company_id;
+          const memberRows = await UserCompany.findAll({
+            where: { company_id, is_active: true },
+            attributes: ["user_id"],
+          });
+          const memberIds = memberRows.map((m) => m.user_id);
+          whereClause[Op.or] = [
+            { company_id },
+            ...(memberIds.length > 0 ? [{ user_id: { [Op.in]: memberIds } }] : []),
+          ];
         } else {
           whereClause.company_id = { [Op.ne]: null };
         }
