@@ -1,5 +1,5 @@
 // controllers/roleController.js
-const { Role, Permission, RolePermission, UserRoles } = require("../../models");
+const { Role, Permission, RolePermission, UserRoles, GovernmentStructure } = require("../../models");
 const { v4: uuidv4 } = require("uuid");
 const { Op } = require("sequelize");
 const { ROLE_SCOPE } = require("../../constants/systemRoles");
@@ -854,6 +854,12 @@ const getRoles = async (req, res) => {
     const roles = await Role.findAll({
       where: whereClause,
       include: [
+        {
+          model: GovernmentStructure,
+          as: "governmentStructure",
+          attributes: ["government_structure_id", "name", "level"],
+          required: false,
+        },
         {
           model: RolePermission,
           as: "rolePermissions",

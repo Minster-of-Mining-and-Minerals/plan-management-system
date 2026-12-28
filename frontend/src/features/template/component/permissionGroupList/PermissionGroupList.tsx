@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Download, Plus, Edit, Trash2, Eye, Lock } from "lucide-react";
 
 import { useGetPermissionGroupsQuery, useDeletePermissionGroupMutation } from "@/redux/api/permissionGroupApi";
+import { useGetGovernmentStructuresQuery } from "@/redux/api/governmentStructureApi";
 import type { PermissionGroup } from "@/redux/types/permissionGroup";
 import type { FilterField, ActionButton } from "@/types/tableLayout";
 import { useRouter, useParams } from "next/navigation";
@@ -78,6 +79,12 @@ export default function PermissionGroupList({
   const searchParams = useSearchParams();
   const searchQuery = searchParams.get("search") || "";
   const [statusFilter, setStatusFilter] = useState("");
+  const [sectorFilter, setSectorFilter] = useState("");
+
+  const showSectorColumnAndFilter = !isRegional && !isCompany && !isGclProducer;
+  const { data: sectors = [] } = useGetGovernmentStructuresQuery(undefined, {
+    skip: !showSectorColumnAndFilter || Boolean(government_structure_id) || !isSuperAdmin,
+  });
 
   const columns: ColumnDef<PermissionGroup>[] = [
     {
@@ -98,6 +105,31 @@ export default function PermissionGroupList({
       accessorKey: "description",
       header: "Description",
     },
+    ...(showSectorColumnAndFilter
+      ? [
+          {
+            id: "sector",
+            header: "Sector",
+            accessorFn: (group: PermissionGroup) =>
+              (group.structures || []).map((s) => s.name).join(", ") || "—",
+            cell: ({ row }: { row: { original: PermissionGroup } }) => {
+              const structs = row.original.structures || [];
+              if (!structs.length) {
+                return <span className="text-xs text-muted-foreground">—</span>;
+              }
+              return (
+                <div className="flex flex-wrap gap-1">
+                  {structs.map((s) => (
+                    <Badge key={s.government_structure_id} variant="outline" className="font-normal">
+                      {s.name}
+                    </Badge>
+                  ))}
+                </div>
+              );
+            },
+          } as ColumnDef<PermissionGroup>,
+        ]
+      : []),
     {
       accessorKey: "is_active",
       header: "Status",
@@ -188,7 +220,40 @@ export default function PermissionGroupList({
     },
   ];
 
+  const sectorOptions = (() => {
+    const map = new Map<string, string>();
+    (sectors as any[]).forEach((s) => {
+      if (s?.government_structure_id && s?.name) {
+        map.set(s.government_structure_id, s.name);
+      }
+    });
+    data.forEach((group) => {
+      (group.structures || []).forEach((s) => {
+        if (s?.government_structure_id && s?.name) {
+          map.set(s.government_structure_id, s.name);
+        }
+      });
+    });
+    return [
+      { label: "All Sectors", value: "" },
+      ...Array.from(map.entries()).map(([value, label]) => ({ label, value })),
+    ];
+  })();
+
   const filters: FilterField[] = [
+    ...(showSectorColumnAndFilter && !government_structure_id
+      ? [
+          {
+            key: "sector",
+            label: "Sector",
+            type: "select" as const,
+            placeholder: "All Sectors",
+            value: sectorFilter,
+            onChange: setSectorFilter,
+            options: sectorOptions,
+          },
+        ]
+      : []),
     {
       key: "status",
       label: "Status",
@@ -233,7 +298,14 @@ export default function PermissionGroupList({
 
   const filteredData = data.filter((group) => {
     if (!matchesActiveInactiveFilter(statusFilter, group.is_active)) return false;
-    return matchesSearchQuery(searchQuery, [group.name, group.description]);
+    if (sectorFilter) {
+      const hasSector = (group.structures || []).some(
+        (s) => s.government_structure_id === sectorFilter
+      );
+      if (!hasSector) return false;
+    }
+    const sectorNames = (group.structures || []).map((s) => s.name).join(" ");
+    return matchesSearchQuery(searchQuery, [group.name, group.description, sectorNames]);
   });
 
   return (
@@ -251,7 +323,7 @@ export default function PermissionGroupList({
       actions={actions}
       sideActions={sideActions}
       filters={filters}
-      filterColumnsPerRow={2}
+      filterColumnsPerRow={showSectorColumnAndFilter && !government_structure_id ? 3 : 2}
     >
       <DataTable
         columns={columns}
@@ -260,7 +332,7 @@ export default function PermissionGroupList({
         isError={isError}
         errorMessage="Failed to load permission groups."
         onRetry={refetch}
-        resetKey={`${searchQuery}-${statusFilter}-${structureId}-${config.groupKind}`}
+        resetKey={`${searchQuery}-${statusFilter}-${sectorFilter}-${structureId}-${config.groupKind}`}
       />
     </TableLayout>
   );

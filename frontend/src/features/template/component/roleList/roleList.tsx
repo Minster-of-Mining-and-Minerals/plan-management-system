@@ -10,6 +10,7 @@ import { Download, Plus, KeyRound } from "lucide-react";
 import { Edit, Trash2 } from "lucide-react";
 
 import { useGetRolesQuery, useDeleteRoleMutation } from "@/redux/api/roleApi";
+import { useGetGovernmentStructuresQuery } from "@/redux/api/governmentStructureApi";
 import type { Role } from "@/redux/types/roles";
 import type { FilterField, ActionButton } from "@/types/tableLayout";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -57,6 +58,11 @@ export default function RoleList({
   const router = useRouter();
   const searchQuery = searchParams.get("search") || "";
   const [statusFilter, setStatusFilter] = useState("");
+  const [sectorFilter, setSectorFilter] = useState("");
+
+  const { data: sectors = [] } = useGetGovernmentStructuresQuery(undefined, {
+    skip: Boolean(propStructureId) || !isSuperAdmin,
+  });
 
   const newRolePath = withStructureQuery("/users/roles/new", structureId);
 
@@ -86,6 +92,27 @@ export default function RoleList({
         return (
           <Badge variant={variant}>{formatRoleScopeLabel(scope)}</Badge>
         );
+      },
+    },
+    {
+      id: "sector",
+      header: "Sector",
+      accessorFn: (role) =>
+        role.governmentStructure?.name ||
+        (role.scope === "global" ? "Global" : role.scope === "private" ? "Private" : "—"),
+      cell: ({ row }) => {
+        const role = row.original;
+        if (role.governmentStructure?.name) {
+          return (
+            <Badge variant="outline" className="font-normal">
+              {role.governmentStructure.name}
+            </Badge>
+          );
+        }
+        if (role.scope === "global") {
+          return <Badge variant="secondary">Global</Badge>;
+        }
+        return <span className="text-xs text-muted-foreground">—</span>;
       },
     },
     {
@@ -180,7 +207,39 @@ export default function RoleList({
     },
   ];
 
+  const sectorOptions = (() => {
+    const map = new Map<string, string>();
+    (sectors as any[]).forEach((s) => {
+      if (s?.government_structure_id && s?.name) {
+        map.set(s.government_structure_id, s.name);
+      }
+    });
+    data.forEach((role) => {
+      if (role.governmentStructure?.government_structure_id && role.governmentStructure?.name) {
+        map.set(role.governmentStructure.government_structure_id, role.governmentStructure.name);
+      }
+    });
+    return [
+      { label: "All Sectors", value: "" },
+      { label: "Global", value: "global" },
+      ...Array.from(map.entries()).map(([value, label]) => ({ label, value })),
+    ];
+  })();
+
   const filters: FilterField[] = [
+    ...(!propStructureId
+      ? [
+          {
+            key: "sector",
+            label: "Sector",
+            type: "select" as const,
+            placeholder: "All Sectors",
+            value: sectorFilter,
+            onChange: setSectorFilter,
+            options: sectorOptions,
+          },
+        ]
+      : []),
     {
       key: "status",
       label: "Status",
@@ -216,7 +275,19 @@ export default function RoleList({
     if (!matchesActiveInactiveFilter(statusFilter, role.is_active ?? false)) {
       return false;
     }
-    return matchesSearchQuery(searchQuery, [role.name, role.description]);
+    if (sectorFilter) {
+      if (sectorFilter === "global") {
+        if (role.scope !== "global") return false;
+      } else {
+        const roleSecId = role.government_structure_id || role.governmentStructure?.government_structure_id;
+        if (roleSecId !== sectorFilter) return false;
+      }
+    }
+    return matchesSearchQuery(searchQuery, [
+      role.name,
+      role.description,
+      role.governmentStructure?.name,
+    ]);
   });
 
   return (
@@ -232,13 +303,13 @@ export default function RoleList({
       actions={actions}
       sideActions={sideActions}
       filters={filters}
-      filterColumnsPerRow={2}
+      filterColumnsPerRow={propStructureId ? 2 : 3}
     >
       <DataTable
         columns={columns}
         data={filteredData}
         isLoading={isLoading}
-        resetKey={`${searchQuery}-${statusFilter}-${structureId}`}
+        resetKey={`${searchQuery}-${statusFilter}-${sectorFilter}-${structureId}`}
       />
     </TableLayout>
   );

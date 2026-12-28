@@ -14,6 +14,11 @@ export interface Role {
   is_active: boolean;
   scope?: "global" | "private" | "structure" | "regional" | "company" | "purchasing_center" | "gcl_producer";
   government_structure_id?: string | null;
+  governmentStructure?: {
+    government_structure_id: string;
+    name: string;
+    level?: number;
+  } | null;
   region_id?: string | null;
   company_id?: string | null;
   purchasing_center_id?: string | null;
