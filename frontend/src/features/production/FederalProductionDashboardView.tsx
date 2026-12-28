@@ -20,7 +20,11 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ColumnDef } from "@tanstack/react-table";
+import { DataTable } from "@/features/template/component/tableList/DataTable";
+import { TableLayout } from "@/features/template/component/tableList/TableLayout";
 import Loading01 from "@/features/template/component/Loading/Loading01";
 
 import {
@@ -124,6 +128,10 @@ export function FederalProductionDashboardView() {
   const [selectedRegion, setSelectedRegion] = useState<string>("all");
   const [selectedItemId, setSelectedItemId] = useState<string>("all");
   const [selectedPeriodStart, setSelectedPeriodStart] = useState<string>("");
+  const [gridCompanyFilter, setGridCompanyFilter] = useState<string>("all");
+  const [gridPeriodFilter, setGridPeriodFilter] = useState<string>("all");
+  const [gridStatusFilter, setGridStatusFilter] = useState<string>("all");
+  const [gridSearch, setGridSearch] = useState<string>("");
 
   const { data: plans = [] } = useGetCompanyPlansQuery();
   const { data: licenseTypes = [] } = useGetLicenseTypesQuery();
@@ -202,6 +210,125 @@ export function FederalProductionDashboardView() {
   const byMonth = overview?.by_month || [];
   const totalsByUnit = overview?.totals_by_unit || [];
   const statusGrid = overview?.status_grid || [];
+
+  type StatusGridRow = (typeof statusGrid)[number];
+
+  const gridCompanyOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const r of statusGrid) {
+      if (r.company_id && !map.has(r.company_id)) {
+        map.set(r.company_id, r.company_name);
+      }
+    }
+    return Array.from(map.entries())
+      .map(([company_id, company_name]) => ({ company_id, company_name }))
+      .sort((a, b) => a.company_name.localeCompare(b.company_name));
+  }, [statusGrid]);
+
+  const effectiveGridPeriod =
+    gridPeriodFilter !== "all" ? gridPeriodFilter : activePeriodStart || "";
+
+  const filteredGridRows = useMemo(() => {
+    return statusGrid.filter((row) => {
+      if (gridCompanyFilter !== "all" && row.company_id !== gridCompanyFilter) {
+        return false;
+      }
+      if (gridStatusFilter !== "all") {
+        const targetCells =
+          gridPeriodFilter !== "all"
+            ? row.cells.filter((c) => c.period_start === gridPeriodFilter)
+            : effectiveGridPeriod
+            ? row.cells.filter((c) => c.period_start === effectiveGridPeriod)
+            : row.cells;
+        const matchesStatus = targetCells.some((c) => {
+          if (gridStatusFilter === "reported") {
+            return c.status === "approved" || c.status === "waiting_review";
+          }
+          return c.status === gridStatusFilter;
+        });
+        if (!matchesStatus) return false;
+      }
+      if (gridSearch.trim()) {
+        const q = gridSearch.trim().toLowerCase();
+        const hay = `${row.company_name} ${row.item_name} ${row.license_number}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [statusGrid, gridCompanyFilter, gridPeriodFilter, gridStatusFilter, gridSearch, effectiveGridPeriod]);
+
+  const gridColumns: ColumnDef<StatusGridRow>[] = useMemo(() => {
+    const baseCols: ColumnDef<StatusGridRow>[] = [
+      {
+        accessorKey: "company_name",
+        header: "Company · Product · License",
+        cell: ({ row }) => {
+          const r = row.original;
+          return (
+            <div className="min-w-[230px]">
+              <div className="font-semibold text-foreground truncate max-w-[240px]">
+                {r.company_name}
+              </div>
+              <div className="text-[11px] text-muted-foreground flex flex-wrap items-center gap-1.5 mt-0.5">
+                <span>{r.item_name}</span>
+                <span>·</span>
+                <span className="font-mono">{r.license_number}</span>
+                {r.reporting_mode === "document_only" && (
+                  <Badge
+                    variant="outline"
+                    className="bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/30 text-[10px] py-0 px-1.5"
+                  >
+                    Exploration · document only
+                  </Badge>
+                )}
+              </div>
+            </div>
+          );
+        },
+      },
+    ];
+
+    const visiblePeriods =
+      gridPeriodFilter !== "all"
+        ? periods.filter((p) => p.start_date === gridPeriodFilter)
+        : periods;
+
+    for (const p of visiblePeriods) {
+      baseCols.push({
+        id: `period_${p.start_date}`,
+        header: () => <div className="text-center whitespace-nowrap">{p.label}</div>,
+        enableSorting: false,
+        cell: ({ row }) => {
+          const r = row.original;
+          const cell = r.cells.find((c) => c.period_start === p.start_date);
+          if (!cell) return <div className="text-center text-muted-foreground">—</div>;
+          const meta = MATRIX_STATUS_META[cell.status] || MATRIX_STATUS_META.not_due;
+          return (
+            <div className="text-center">
+              <button
+                type="button"
+                onClick={() =>
+                  router.push(
+                    buildReportsUrl({
+                      period: cell.period_start,
+                      q: r.license_number !== "—" ? r.license_number : r.company_name,
+                    })
+                  )
+                }
+                aria-label={`${r.company_name}, ${p.label}: ${meta.label}`}
+                title={`${p.label}: ${meta.label}`}
+                className={`inline-flex items-center justify-center w-7 h-7 rounded border text-[11px] font-bold transition-transform hover:scale-105 ${meta.cellClass}`}
+              >
+                {meta.short}
+              </button>
+            </div>
+          );
+        },
+      });
+    }
+
+    return baseCols;
+  }, [periods, gridPeriodFilter, buildReportsUrl, router]);
 
   return (
     <div className="space-y-6">
@@ -605,103 +732,125 @@ export function FederalProductionDashboardView() {
       </div>
 
       {/* Monthly Reporting Status Grid */}
-      <Card>
-        <CardHeader className="pb-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+      <TableLayout
+        title="Monthly reporting status grid"
+        description={`Showing ${filteredGridRows.length} of ${statusGrid.length} assignments & licenses. Click any cell to open the Reporting Matrix filtered to that company and month.`}
+        actions={[
+          {
+            label: "Open Full Matrix",
+            variant: "outline",
+            onClick: () => router.push(buildReportsUrl({})),
+          },
+        ]}
+      >
+        <div className="p-4 border-b border-border bg-card/50 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <div>
-            <CardTitle className="text-sm font-semibold">
-              Monthly reporting status grid
-            </CardTitle>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Click any row or open the Reporting Matrix for full filtering and actions.
-            </p>
+            <label className="text-[11px] font-medium text-muted-foreground block mb-1">
+              Search
+            </label>
+            <Input
+              placeholder="Search company, product, license..."
+              value={gridSearch}
+              onChange={(e) => setGridSearch(e.target.value)}
+              className="h-9 text-xs"
+            />
           </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="text-xs"
-            onClick={() => router.push(buildReportsUrl({}))}
-          >
-            Open Full Matrix
-          </Button>
-        </CardHeader>
-        <CardContent className="p-0 overflow-x-auto">
-          {statusGrid.length === 0 ? (
-            <div className="p-8 text-center text-xs text-muted-foreground">
-              No companies or assignments match the selected filters.
+
+          <div>
+            <label className="text-[11px] font-medium text-muted-foreground block mb-1">
+              Company
+            </label>
+            <select
+              aria-label="Filter grid by company"
+              value={gridCompanyFilter}
+              onChange={(e) => setGridCompanyFilter(e.target.value)}
+              className="w-full h-9 rounded-md border border-input bg-background px-2.5 text-xs"
+            >
+              <option value="all">All Companies ({gridCompanyOptions.length})</option>
+              {gridCompanyOptions.map((c) => (
+                <option key={c.company_id} value={c.company_id}>
+                  {c.company_name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="text-[11px] font-medium text-muted-foreground block mb-1">
+              Reporting Period
+            </label>
+            <select
+              aria-label="Filter grid by reporting period"
+              value={gridPeriodFilter}
+              onChange={(e) => setGridPeriodFilter(e.target.value)}
+              className="w-full h-9 rounded-md border border-input bg-background px-2.5 text-xs"
+            >
+              <option value="all">All EC Months ({periods.length})</option>
+              {periods.map((p) => (
+                <option key={p.start_date} value={p.start_date}>
+                  {p.label}
+                  {p.state === "open" ? " (open)" : ""}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="text-[11px] font-medium text-muted-foreground block mb-1">
+              Status {gridPeriodFilter === "all" && activePeriod ? `(${activePeriod.label})` : ""}
+            </label>
+            <div className="flex items-center gap-1.5">
+              <select
+                aria-label="Filter grid by status"
+                value={gridStatusFilter}
+                onChange={(e) => setGridStatusFilter(e.target.value)}
+                className="w-full h-9 rounded-md border border-input bg-background px-2.5 text-xs"
+              >
+                <option value="all">All Statuses</option>
+                <option value="reported">Reported (Approved + Waiting)</option>
+                <option value="approved">Approved</option>
+                <option value="waiting_review">Waiting review</option>
+                <option value="not_reported">Not reported</option>
+                <option value="reopened">Reopened</option>
+                <option value="open">Open</option>
+                <option value="rejected">Rejected</option>
+                <option value="exploration_sent">Document sent</option>
+                <option value="exploration_missing">Document missing</option>
+                <option value="no_target">No target</option>
+                <option value="not_due">Not due</option>
+              </select>
+              {(gridCompanyFilter !== "all" ||
+                gridPeriodFilter !== "all" ||
+                gridStatusFilter !== "all" ||
+                gridSearch) && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-9 px-2 text-xs shrink-0"
+                  onClick={() => {
+                    setGridCompanyFilter("all");
+                    setGridPeriodFilter("all");
+                    setGridStatusFilter("all");
+                    setGridSearch("");
+                  }}
+                >
+                  Clear
+                </Button>
+              )}
             </div>
-          ) : (
-            <table className="w-full text-xs text-left border-collapse">
-              <thead className="bg-muted/60 text-muted-foreground uppercase text-[10px] border-y">
-                <tr>
-                  <th scope="col" className="px-4 py-2.5 sticky left-0 bg-muted/95 z-10 min-w-[240px]">
-                    Company · Product · License
-                  </th>
-                  {periods.map((p) => (
-                    <th key={p.start_date} scope="col" className="px-2 py-2.5 text-center whitespace-nowrap">
-                      {p.label}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {statusGrid.slice(0, 50).map((row, idx) => (
-                  <tr
-                    key={`${row.assignment_id || row.license_id || idx}`}
-                    className="hover:bg-muted/30"
-                  >
-                    <th
-                      scope="row"
-                      className="px-4 py-2.5 font-normal text-left sticky left-0 bg-card z-10 border-r"
-                    >
-                      <div className="font-semibold text-foreground truncate max-w-[230px]">
-                        {row.company_name}
-                      </div>
-                      <div className="text-[11px] text-muted-foreground flex flex-wrap items-center gap-1.5 mt-0.5">
-                        <span>{row.item_name}</span>
-                        <span>·</span>
-                        <span className="font-mono">{row.license_number}</span>
-                        {row.reporting_mode === "document_only" && (
-                          <Badge
-                            variant="outline"
-                            className="bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/30 text-[10px] py-0 px-1.5"
-                          >
-                            Exploration · document only
-                          </Badge>
-                        )}
-                      </div>
-                    </th>
-                    {row.cells.map((cell) => {
-                      const periodObj = periods.find((p) => p.start_date === cell.period_start);
-                      const meta = MATRIX_STATUS_META[cell.status] || MATRIX_STATUS_META.not_due;
-                      return (
-                        <td key={cell.period_start} className="px-1.5 py-2 text-center">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              router.push(
-                                buildReportsUrl({
-                                  period: cell.period_start,
-                                  q: row.license_number !== "—" ? row.license_number : row.company_name,
-                                })
-                              )
-                            }
-                            aria-label={`${row.company_name}, ${periodObj?.label || cell.period_start}: ${meta.label}`}
-                            title={`${periodObj?.label || cell.period_start}: ${meta.label}`}
-                            className={`inline-flex items-center justify-center w-7 h-7 rounded border text-[11px] font-bold transition-transform hover:scale-105 ${meta.cellClass}`}
-                          >
-                            {meta.short}
-                          </button>
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </CardContent>
-      </Card>
+          </div>
+        </div>
+
+        <DataTable
+          columns={gridColumns}
+          data={filteredGridRows}
+          isLoading={isFetching && !statusGrid.length}
+          onRetry={refetch}
+          defaultPageSize={10}
+          resetKey={`${gridCompanyFilter}-${gridPeriodFilter}-${gridStatusFilter}-${gridSearch}-${effectivePlanId}`}
+        />
+      </TableLayout>
     </div>
   );
 }
