@@ -224,6 +224,8 @@ export function FederalProductionDashboardView() {
   const effectiveGridPeriod =
     gridPeriodFilter !== "all" ? gridPeriodFilter : activePeriodStart || "";
 
+  const effectiveGridPeriodObj = periods.find((p) => p.start_date === effectiveGridPeriod);
+
   const filteredGridRows = useMemo(() => {
     return statusGrid.filter((row) => {
       if (gridCompanyFilter !== "all" && row.company_id !== gridCompanyFilter) {
@@ -238,7 +240,18 @@ export function FederalProductionDashboardView() {
             : row.cells;
         const matchesStatus = targetCells.some((c) => {
           if (gridStatusFilter === "reported") {
-            return c.status === "approved" || c.status === "waiting_review";
+            return (
+              c.status === "approved" ||
+              c.status === "waiting_review" ||
+              c.status === "exploration_sent"
+            );
+          }
+          if (gridStatusFilter === "not_reported_any") {
+            return (
+              c.status !== "approved" &&
+              c.status !== "waiting_review" &&
+              c.status !== "exploration_sent"
+            );
           }
           return c.status === gridStatusFilter;
         });
@@ -252,6 +265,33 @@ export function FederalProductionDashboardView() {
       return true;
     });
   }, [statusGrid, gridCompanyFilter, gridPeriodFilter, gridStatusFilter, gridSearch, effectiveGridPeriod]);
+
+  const companyReportingSummary = useMemo(() => {
+    const companyReportedMap = new Map<string, boolean>();
+    for (const row of filteredGridRows) {
+      if (!row.company_id) continue;
+      const cell = effectiveGridPeriod
+        ? row.cells.find((c) => c.period_start === effectiveGridPeriod)
+        : row.cells[0];
+      const isReported =
+        cell?.status === "approved" ||
+        cell?.status === "waiting_review" ||
+        cell?.status === "exploration_sent";
+      const prev = companyReportedMap.get(row.company_id) || false;
+      companyReportedMap.set(row.company_id, prev || isReported);
+    }
+    let reported = 0;
+    let notReported = 0;
+    for (const hasRep of companyReportedMap.values()) {
+      if (hasRep) reported += 1;
+      else notReported += 1;
+    }
+    return {
+      total: companyReportedMap.size,
+      reported,
+      notReported,
+    };
+  }, [filteredGridRows, effectiveGridPeriod]);
 
   const gridColumns: ColumnDef<StatusGridRow>[] = useMemo(() => {
     const baseCols: ColumnDef<StatusGridRow>[] = [
@@ -450,8 +490,8 @@ export function FederalProductionDashboardView() {
         </div>
       </div>
 
-      {/* Account Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      {/* Account & Company Reporting Summary Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         <button
           type="button"
           onClick={() => router.push(buildReportsUrl({}))}
@@ -509,6 +549,74 @@ export function FederalProductionDashboardView() {
             Require company user onboarding
           </div>
         </button>
+
+        <div className="rounded-xl border bg-card p-4 shadow-xs flex flex-col justify-between">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-muted-foreground">
+              Companies ({effectiveGridPeriodObj?.label || activePeriod?.label || "Period"})
+            </span>
+            <span className="text-[11px] font-mono text-muted-foreground">
+              {companyReportingSummary.total} total
+            </span>
+          </div>
+
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                setGridStatusFilter((prev) => (prev === "reported" ? "all" : "reported"))
+              }
+              className={`rounded-lg border px-2.5 py-1.5 text-left transition-colors ${
+                gridStatusFilter === "reported"
+                  ? "border-emerald-500 bg-emerald-500/15"
+                  : "border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/15"
+              }`}
+            >
+              <div className="text-[10px] font-semibold uppercase text-emerald-700 dark:text-emerald-300">
+                Reported
+              </div>
+              <div className="text-xl font-bold font-mono text-emerald-600 dark:text-emerald-400">
+                {companyReportingSummary.reported}
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                setGridStatusFilter((prev) =>
+                  prev === "not_reported_any" ? "all" : "not_reported_any"
+                )
+              }
+              className={`rounded-lg border px-2.5 py-1.5 text-left transition-colors ${
+                gridStatusFilter === "not_reported_any"
+                  ? "border-red-500 bg-red-500/15"
+                  : "border-red-500/30 bg-red-500/10 hover:bg-red-500/15"
+              }`}
+            >
+              <div className="text-[10px] font-semibold uppercase text-red-700 dark:text-red-300">
+                Not Reported
+              </div>
+              <div className="text-xl font-bold font-mono text-red-600 dark:text-red-400">
+                {companyReportingSummary.notReported}
+              </div>
+            </button>
+          </div>
+
+          <div className="mt-2 h-1.5 w-full rounded-full bg-red-500/30 overflow-hidden flex">
+            <div
+              className="h-full bg-emerald-600 dark:bg-emerald-500 transition-all"
+              style={{
+                width: `${
+                  companyReportingSummary.total > 0
+                    ? Math.round(
+                        (companyReportingSummary.reported / companyReportingSummary.total) * 100
+                      )
+                    : 0
+                }%`,
+              }}
+            />
+          </div>
+        </div>
       </div>
 
       {/* Monthly Reporting Cards for Selected Month */}
