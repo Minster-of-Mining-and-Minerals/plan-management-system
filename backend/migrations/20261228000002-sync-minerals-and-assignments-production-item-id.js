@@ -30,12 +30,10 @@ module.exports = {
             name: m.name,
             code: m.code,
             category: m.category || "Mineral",
-            unit_category_id: m.unit_category_id || null,
             base_unit_id: m.base_unit_id,
             default_reporting_unit_id: m.default_reporting_unit_id || m.base_unit_id,
             description: m.description || null,
             is_active: m.is_active !== false,
-            created_by: m.created_by || null,
             created_at: now,
             updated_at: now,
           },
@@ -60,10 +58,12 @@ module.exports = {
         if (!hasPiu || hasPiu.length === 0) {
           await queryInterface.bulkInsert("production_item_units", [
             {
-              production_item_unit_id: uuidv4(),
+              item_unit_id: uuidv4(),
               production_item_id: itemId,
               unit_id: mu.unit_id,
+              conversion_factor_to_base: 1.0,
               is_default: Boolean(mu.is_default),
+              is_active: true,
               created_at: now,
               updated_at: now,
             },
