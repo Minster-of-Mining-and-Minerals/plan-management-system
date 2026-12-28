@@ -43,6 +43,71 @@ const {
   resolveEffectiveCompanyPhaseConfig,
   getBusinessToday,
 } = require("./productionPeriodAccessService");
+const {
+  generateCalendarPeriods: generateEcCalendarPeriods,
+  calculateCalendarAnnualEndDate,
+} = require("../../utils/calendarUtils");
+
+function addDaysIso(dateStr, days) {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
+function addMonthsAnchoredIso(anchor, months) {
+  const [y, m, d] = anchor.split("-").map(Number);
+  const target = new Date(Date.UTC(y, m - 1 + months, 1));
+  const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  target.setUTCDate(Math.min(d, lastDay));
+  return target.toISOString().slice(0, 10);
+}
+
+function generatePlanPeriodRanges(plan, depthOrFreq = "monthly") {
+  if (!plan || !plan.start_date || !plan.end_date) return [];
+  const start = String(plan.start_date).slice(0, 10);
+  const end = String(plan.end_date).slice(0, 10);
+  const cal = String(plan.calendar_system || "EC").toUpperCase() === "GC" ? "GC" : "EC";
+  const depth = String(depthOrFreq || "monthly").toLowerCase();
+
+  let freq = "monthly";
+  let monthsPerPeriod = 1;
+  if (depth === "quarterly") {
+    freq = "quarterly";
+    monthsPerPeriod = 3;
+  } else if (depth === "semi_annual" || depth === "semi_annually" || depth === "half_year") {
+    freq = "semi_annually";
+    monthsPerPeriod = 6;
+  } else if (depth === "annual" || depth === "annually" || depth === "year") {
+    return [{ start_date: start, end_date: end }];
+  }
+
+  if (cal === "GC") {
+    const out = [];
+    for (let i = 0; i < 600; i++) {
+      const pStart = addMonthsAnchoredIso(start, i * monthsPerPeriod);
+      if (pStart > end) break;
+      let pEnd = addDaysIso(addMonthsAnchoredIso(start, (i + 1) * monthsPerPeriod), -1);
+      if (pEnd > end) pEnd = end;
+      out.push({ start_date: pStart, end_date: pEnd });
+    }
+    return out;
+  }
+
+  const out = [];
+  let cursor = start;
+  for (let yr = 0; yr < 50 && cursor <= end; yr++) {
+    const yearEnd = calculateCalendarAnnualEndDate(cursor, "EC") || end;
+    const sliceEnd = yearEnd < end ? yearEnd : end;
+    const ecSlices = generateEcCalendarPeriods(cursor, sliceEnd, freq, "EC");
+    if (!ecSlices.length) break;
+    for (const s of ecSlices) {
+      out.push({ start_date: s.start_date, end_date: s.end_date });
+    }
+    const lastEnd = ecSlices[ecSlices.length - 1].end_date;
+    if (lastEnd >= end) break;
+    cursor = addDaysIso(lastEnd, 1);
+  }
+  return out;
+}
 
 /**
  * List assignments with optional filters.
@@ -778,7 +843,10 @@ async function getUnitFactorToBase(productionItemId, unitId) {
  */
 async function saveTargetHierarchy({ assignmentId, targets, revisionReason, userId }) {
   const assignment = await CompanyProductionAssignment.findByPk(assignmentId, {
-    include: [{ model: ProductionItem, as: "productionItem" }],
+    include: [
+      { model: ProductionItem, as: "productionItem" },
+      { model: CompanyReportingPlan, as: "plan", required: false },
+    ],
   });
   if (!assignment) {
     const err = new Error("Company production assignment not found.");
@@ -792,6 +860,49 @@ async function saveTargetHierarchy({ assignmentId, targets, revisionReason, user
     throw err;
   }
 
+  // Plan-based period validation safety net
+  if (assignment.plan && assignment.plan.start_date && assignment.plan.end_date) {
+    const planStart = String(assignment.plan.start_date).slice(0, 10);
+    const planEnd = String(assignment.plan.end_date).slice(0, 10);
+    const expectedChildren = generatePlanPeriodRanges(assignment.plan, assignment.target_allocation_depth);
+
+    for (const rootTarget of targets) {
+      if (
+        String(rootTarget.period_start_date).slice(0, 10) !== planStart ||
+        String(rootTarget.period_end_date).slice(0, 10) !== planEnd
+      ) {
+        const err = new Error(
+          `Root target dates (${rootTarget.period_start_date} to ${rootTarget.period_end_date}) do not match the Reporting Plan dates (${planStart} to ${planEnd}).`
+        );
+        err.status = 400;
+        throw err;
+      }
+
+      const depth = String(assignment.target_allocation_depth || "quarterly").toLowerCase();
+      if (depth !== "annual" && depth !== "year") {
+        const children = Array.isArray(rootTarget.children) ? rootTarget.children : [];
+        if (children.length !== expectedChildren.length) {
+          const err = new Error(
+            `Expected ${expectedChildren.length} child periods matching the Reporting Plan (${planStart} to ${planEnd}), but received ${children.length}.`
+          );
+          err.status = 400;
+          throw err;
+        }
+        const expectedSet = new Set(expectedChildren.map((c) => `${c.start_date}_${c.end_date}`));
+        for (const ch of children) {
+          const key = `${String(ch.period_start_date).slice(0, 10)}_${String(ch.period_end_date).slice(0, 10)}`;
+          if (!expectedSet.has(key)) {
+            const err = new Error(
+              `Child target period '${ch.period_label}' (${ch.period_start_date} to ${ch.period_end_date}) does not match the Reporting Plan periods.`
+            );
+            err.status = 400;
+            throw err;
+          }
+        }
+      }
+    }
+  }
+
   // Find latest version number
   const latestTarget = await CompanyProductionTarget.findOne({
     where: { assignment_id: assignmentId },
@@ -800,14 +911,14 @@ async function saveTargetHierarchy({ assignmentId, targets, revisionReason, user
   const newVersion = latestTarget ? latestTarget.version_number + 1 : 1;
 
   await sequelize.transaction(async (t) => {
-    // If there were existing published targets, mark them as superseded
+    // If there were existing published/approved targets, mark them as superseded
     if (latestTarget) {
       await CompanyProductionTarget.update(
         { status: "superseded" },
         {
           where: {
             assignment_id: assignmentId,
-            status: "published",
+            status: { [Op.in]: ["published", "approved"] },
           },
           transaction: t,
         }
@@ -882,6 +993,13 @@ async function saveTargetHierarchy({ assignmentId, targets, revisionReason, user
           err.status = 400;
           throw err;
         }
+        if (Math.abs(childSumBase - targetQuantityBase) > 0.0001) {
+          const err = new Error(
+            `Child target allocation sum (${childSumBase} base units) must equal parent target '${period_label}' (${targetQuantityBase} base units).`
+          );
+          err.status = 400;
+          throw err;
+        }
       }
 
       // Create target record
@@ -897,7 +1015,7 @@ async function saveTargetHierarchy({ assignmentId, targets, revisionReason, user
           target_quantity: numQuantity,
           unit_id: targetUnitId,
           target_quantity_base: targetQuantityBase,
-          status: "published",
+          status: "approved",
           revision_reason: revisionReason || null,
           created_by: userId,
         },
@@ -929,7 +1047,7 @@ async function getTargetsByAssignment(assignmentId, versionNumber) {
   if (versionNumber) {
     where.version_number = versionNumber;
   } else {
-    where.status = "published";
+    where.status = { [Op.in]: ["approved", "published"] };
   }
 
   const allTargets = await CompanyProductionTarget.findAll({
@@ -1645,6 +1763,8 @@ async function calculateProductionPerformance({
   if (assignmentId) {
     assignment = await CompanyProductionAssignment.findByPk(assignmentId, {
       include: [
+        { model: CompanyReportingPlan, as: "plan", required: false },
+        { model: CompanyLicense, as: "license", required: false },
         {
           model: ProductionItem,
           as: "productionItem",
@@ -1669,6 +1789,8 @@ async function calculateProductionPerformance({
         is_active: true,
       },
       include: [
+        { model: CompanyReportingPlan, as: "plan", required: false },
+        { model: CompanyLicense, as: "license", required: false },
         {
           model: ProductionItem,
           as: "productionItem",
@@ -1703,40 +1825,96 @@ async function calculateProductionPerformance({
   }
 
   // 2. Fetch published or approved target for the period
-  const targetWhere = {
-    assignment_id: assignment.assignment_id,
-    status: ["approved", "published"],
-  };
-  if (periodLabel) {
-    targetWhere.period_label = periodLabel;
-  } else if (startDate && endDate) {
-    targetWhere.period_start_date = { [Op.lte]: endDate };
-    targetWhere.period_end_date = { [Op.gte]: startDate };
-    if (periodType) targetWhere.target_period_type = periodType;
-  } else if (periodType) {
-    targetWhere.target_period_type = periodType;
-  } else {
-    targetWhere.target_period_type = "year";
-  }
+  const approvedStatusList = ["approved", "published"];
+  let target = null;
+  let rangeTargetSum = null;
+  let latestTargetVersion = null;
 
-  let target = await CompanyProductionTarget.findOne({
-    where: targetWhere,
+  const latestRootTarget = await CompanyProductionTarget.findOne({
+    where: {
+      assignment_id: assignment.assignment_id,
+      status: approvedStatusList,
+      target_period_type: "year",
+    },
     include: [{ model: GoldMeasurementUnit, as: "unit" }],
     order: [["version_number", "DESC"], ["period_start_date", "ASC"]],
   });
 
-  // Fallback to any approved target if year target is not present
-  if (!target && !periodLabel && !startDate) {
+  if (latestRootTarget) {
+    latestTargetVersion = latestRootTarget.version_number;
+  }
+
+  if (periodLabel) {
     target = await CompanyProductionTarget.findOne({
-      where: { assignment_id: assignment.assignment_id, status: ["approved", "published"] },
+      where: {
+        assignment_id: assignment.assignment_id,
+        status: approvedStatusList,
+        period_label: periodLabel,
+      },
+      include: [{ model: GoldMeasurementUnit, as: "unit" }],
+      order: [["version_number", "DESC"]],
+    });
+  } else if (startDate && endDate) {
+    // 2f: Sum child period targets falling inside the requested date range
+    const childWhere = {
+      assignment_id: assignment.assignment_id,
+      status: approvedStatusList,
+      target_period_type: { [Op.ne]: "year" },
+      period_start_date: { [Op.lte]: endDate },
+      period_end_date: { [Op.gte]: startDate },
+    };
+    if (latestTargetVersion !== null) {
+      childWhere.version_number = latestTargetVersion;
+    }
+    const matchingChildren = await CompanyProductionTarget.findAll({
+      where: childWhere,
+      include: [{ model: GoldMeasurementUnit, as: "unit" }],
+      order: [["period_start_date", "ASC"]],
+    });
+    if (matchingChildren.length > 0) {
+      rangeTargetSum = roundDecimal(
+        matchingChildren.reduce((s, c) => s + Number(c.target_quantity || 0), 0),
+        4
+      );
+      target = matchingChildren[0];
+    } else {
+      target = latestRootTarget;
+    }
+  } else if (periodType) {
+    target = await CompanyProductionTarget.findOne({
+      where: {
+        assignment_id: assignment.assignment_id,
+        status: approvedStatusList,
+        target_period_type: periodType,
+      },
       include: [{ model: GoldMeasurementUnit, as: "unit" }],
       order: [["version_number", "DESC"], ["period_start_date", "ASC"]],
     });
+  } else {
+    target = latestRootTarget;
+  }
+
+  // Fallback to any approved target if year target is not present
+  if (!target && !periodLabel && !startDate) {
+    target = await CompanyProductionTarget.findOne({
+      where: { assignment_id: assignment.assignment_id, status: approvedStatusList },
+      include: [{ model: GoldMeasurementUnit, as: "unit" }],
+      order: [["version_number", "DESC"], ["period_start_date", "ASC"]],
+    });
+    if (target && latestTargetVersion === null) latestTargetVersion = target.version_number;
   }
 
   // Effective period boundaries
-  const effStart = startDate || (target ? target.period_start_date : assignment.effective_from);
-  const effEnd = endDate || (target ? target.period_end_date : new Date().toISOString().slice(0, 10));
+  const effStart =
+    startDate ||
+    (target ? target.period_start_date : null) ||
+    assignment.plan?.start_date ||
+    assignment.effective_from;
+  const effEnd =
+    endDate ||
+    (target ? target.period_end_date : null) ||
+    assignment.plan?.end_date ||
+    new Date().toISOString().slice(0, 10);
 
   // 3. Sum cumulative actual production reports in this period strictly for this assignment
   const reportWhere = {
@@ -1755,6 +1933,8 @@ async function calculateProductionPerformance({
       "parent_report_id",
       "version_number",
       "report_date",
+      "reporting_period_key",
+      "period_label",
       "quantity_reported",
       "reported_unit_id",
       "normalized_quantity",
@@ -1763,13 +1943,22 @@ async function calculateProductionPerformance({
     order: [["report_date", "ASC"]],
   });
 
+  // 2g: Only approved (latest non-superseded) reports count toward verified actuals; submitted count separately as pending
   let totalActualBase = 0;
+  let pendingActualBase = 0;
+  const validNonSupersededReports = [];
   for (const r of reports) {
     if (r.status === "superseded" || r.status === "rejected") continue;
-    if (r.parent_report_id && r.status !== "approved") continue; // Exclude pending revisions from calculation
-    totalActualBase += Number(r.normalized_quantity || 0);
+    if (r.parent_report_id && r.status !== "approved") continue; // Exclude pending revisions
+    validNonSupersededReports.push(r);
+    if (r.status === "approved") {
+      totalActualBase += Number(r.normalized_quantity || 0);
+    } else if (r.status === "submitted") {
+      pendingActualBase += Number(r.normalized_quantity || 0);
+    }
   }
   totalActualBase = roundDecimal(totalActualBase, 4);
+  pendingActualBase = roundDecimal(pendingActualBase, 4);
 
   // Convert total actual into display unit (matching target's unit, or assignment default unit)
   const itemMeta = assignment.productionItem || assignment.mineral || null;
@@ -1789,6 +1978,10 @@ async function calculateProductionPerformance({
     factorFromBaseToDisplay > 0 ? totalActualBase / factorFromBaseToDisplay : totalActualBase,
     4
   );
+  const pendingDisplay = roundDecimal(
+    factorFromBaseToDisplay > 0 ? pendingActualBase / factorFromBaseToDisplay : pendingActualBase,
+    4
+  );
 
   let targetDisplay = null;
   let remainingQuantity = null;
@@ -1797,60 +1990,124 @@ async function calculateProductionPerformance({
 
   if (target) {
     hasTarget = true;
-    targetDisplay = Number(target.target_quantity);
+    targetDisplay = rangeTargetSum !== null ? rangeTargetSum : Number(target.target_quantity);
     remainingQuantity = calculateRemaining(totalActualDisplay, targetDisplay);
     achievementPercentage = calculateAchievementPercentage(totalActualDisplay, targetDisplay);
   }
 
-  // 4. Frequency-Adaptive Reporting Compliance Calculation
+  // 4. Plan-Aware & Window-Aware Reporting Compliance Calculation (2d & 2e)
   const todayStr = asOfDate || new Date().toISOString().slice(0, 10);
-  const startDay = new Date(effStart);
   const endDay = new Date(effEnd > todayStr ? todayStr : effEnd);
   const freqCode = assignment.reportingFrequency ? assignment.reportingFrequency.code : "daily";
+  const phaseConfig = resolveEffectiveCompanyPhaseConfig(assignment.reportingFrequency, assignment);
+  const lockOverrides = assignment.lock_overrides || {};
 
-  let expectedReports = 0;
-  // Future periods have 0 expected reports (not overdue)
-  if (effStart <= todayStr && endDay >= startDay) {
-    if (freqCode === "daily") {
-      const diffTime = Math.max(0, endDay.getTime() - startDay.getTime());
-      expectedReports = Math.floor(diffTime / (1000 * 60 * 60 * 24)) + 1;
-    } else if (freqCode === "weekly") {
-      const diffTime = Math.max(0, endDay.getTime() - startDay.getTime());
-      const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24)) + 1;
-      expectedReports = Math.max(1, Math.ceil(diffDays / 7));
-    } else if (freqCode === "monthly") {
-      const startYear = startDay.getUTCFullYear();
-      const startMonth = startDay.getUTCMonth();
-      const endYear = endDay.getUTCFullYear();
-      const endMonth = endDay.getUTCMonth();
-      expectedReports = Math.max(0, (endYear - startYear) * 12 + (endMonth - startMonth) + 1);
-    } else if (freqCode === "quarterly") {
-      const startYear = startDay.getUTCFullYear();
-      const startQuarter = Math.floor(startDay.getUTCMonth() / 3);
-      const endYear = endDay.getUTCFullYear();
-      const endQuarter = Math.floor(endDay.getUTCMonth() / 3);
-      expectedReports = Math.max(0, (endYear - startYear) * 4 + (endQuarter - startQuarter) + 1);
-    } else if (freqCode === "annual") {
-      const startYear = startDay.getUTCFullYear();
-      const endYear = endDay.getUTCFullYear();
-      expectedReports = Math.max(0, endYear - startYear + 1);
+  // Build candidate periods from plan (EC/GC) or assignment dates
+  let candidatePeriods = [];
+  if (freqCode === "daily") {
+    const startDay = new Date(effStart);
+    const maxDay = new Date(effEnd > todayStr ? todayStr : effEnd);
+    for (let d = new Date(startDay); d <= maxDay; d.setUTCDate(d.getUTCDate() + 1)) {
+      const ds = d.toISOString().slice(0, 10);
+      candidatePeriods.push({ start_date: ds, end_date: ds, label: ds });
+    }
+  } else {
+    const planObj =
+      assignment.plan && assignment.plan.start_date && assignment.plan.end_date
+        ? assignment.plan
+        : { start_date: effStart, end_date: effEnd, calendar_system: "EC" };
+    const generated = generatePlanPeriodRanges(planObj, freqCode);
+    candidatePeriods = generated
+      .filter((p) => p.start_date <= effEnd && p.end_date >= effStart)
+      .map((p, i) => ({
+        start_date: p.start_date,
+        end_date: p.end_date,
+        label: `${p.start_date} – ${p.end_date}`,
+        index: i + 1,
+      }));
+  }
+
+  // Determine which periods are DUE (their reporting window has closed and is not reopened on demand)
+  const duePeriods = [];
+  for (const p of candidatePeriods) {
+    if (p.start_date > todayStr) continue;
+    const allowance = calculateAllowanceWindow({
+      frequencyCode: freqCode,
+      dateStr: p.start_date,
+      periodStartDate: p.start_date,
+      periodEndDate: p.end_date,
+      phaseConfig,
+    });
+    const overrideEntry = lockOverrides[p.start_date] || lockOverrides[p.label];
+    const isManuallyUnlocked =
+      overrideEntry &&
+      overrideEntry.is_unlocked &&
+      (!overrideEntry.unlocked_until || overrideEntry.unlocked_until >= todayStr);
+    const isWindowStillOpen = todayStr <= (allowance?.graceEndDate || p.end_date) || isManuallyUnlocked;
+    if (!isWindowStillOpen) {
+      duePeriods.push(p);
     }
   }
 
-  const submittedReportCount = reports.length;
-  const missingReportCount = Math.max(0, expectedReports - submittedReportCount);
-  const complianceRate = expectedReports > 0 ? Math.min(100, roundDecimal((submittedReportCount / expectedReports) * 100, 1)) : 100;
+  // Match distinct valid non-superseded, non-rejected reports to due periods
+  const periodHasValidReport = (p) =>
+    validNonSupersededReports.some((r) => {
+      if (r.reporting_period_key && (r.reporting_period_key === p.start_date || r.reporting_period_key === p.label)) {
+        return true;
+      }
+      if (r.period_label && r.period_label === p.label) return true;
+      return r.report_date >= p.start_date && r.report_date <= p.end_date;
+    });
 
-  // 5. Projected Estimate / Expected Pace (clearly labeled as estimate)
+  const expectedReports = duePeriods.length;
+  const submittedDueCount = duePeriods.filter(periodHasValidReport).length;
+  const missingPeriodsList = duePeriods.filter((p) => !periodHasValidReport(p));
+  const missingReportCount = missingPeriodsList.length;
+  const missingPeriodLabels = missingPeriodsList.map((p) => p.label);
+
+  // Distinct valid periods reported overall (even if submitted early for open period)
+  const distinctReportedPeriods = new Set(
+    validNonSupersededReports.map((r) => r.reporting_period_key || r.period_label || r.report_date)
+  );
+  const submittedReportCount = expectedReports > 0 ? submittedDueCount : distinctReportedPeriods.size;
+  const complianceRate =
+    expectedReports > 0 ? Math.min(100, roundDecimal((submittedDueCount / expectedReports) * 100, 1)) : null;
+
+  // 5. Due-Period Target & Pace Achievement (2h)
+  let dueTargetQuantity = null;
+  if (hasTarget && latestTargetVersion !== null && duePeriods.length > 0) {
+    const dueEndMax = duePeriods[duePeriods.length - 1].end_date;
+    const dueChildTargets = await CompanyProductionTarget.findAll({
+      where: {
+        assignment_id: assignment.assignment_id,
+        version_number: latestTargetVersion,
+        status: approvedStatusList,
+        target_period_type: { [Op.ne]: "year" },
+        period_start_date: { [Op.gte]: effStart },
+        period_end_date: { [Op.lte]: dueEndMax },
+      },
+      attributes: ["target_quantity"],
+    });
+    if (dueChildTargets.length > 0) {
+      dueTargetQuantity = roundDecimal(
+        dueChildTargets.reduce((s, c) => s + Number(c.target_quantity || 0), 0),
+        4
+      );
+    }
+  }
+
   let projectedEstimate = null;
   if (hasTarget && targetDisplay > 0) {
     const periodFullDiff = Math.max(1, Math.floor((new Date(effEnd).getTime() - new Date(effStart).getTime()) / (1000 * 60 * 60 * 24)) + 1);
     const elapsedDiff = Math.max(0, Math.min(periodFullDiff, Math.floor((new Date(endDay).getTime() - new Date(effStart).getTime()) / (1000 * 60 * 60 * 24)) + 1));
-    const expectedPaceToDate = roundDecimal((targetDisplay / periodFullDiff) * elapsedDiff, 4);
+    const expectedPaceToDate =
+      dueTargetQuantity !== null
+        ? dueTargetQuantity
+        : roundDecimal((targetDisplay / periodFullDiff) * elapsedDiff, 4);
     const paceAchievement = expectedPaceToDate > 0 ? roundDecimal((totalActualDisplay / expectedPaceToDate) * 100, 2) : null;
     projectedEstimate = {
-      is_estimate: true,
-      label: "Projected Estimate (Calculated, Not Configured Target)",
+      is_estimate: dueTargetQuantity === null,
+      label: dueTargetQuantity !== null ? "Due-Period Target Pace" : "Projected Estimate (Calculated, Not Configured Target)",
       total_period_days: periodFullDiff,
       elapsed_days: elapsedDiff,
       expected_pace_to_date: expectedPaceToDate,
@@ -1892,15 +2149,20 @@ async function calculateProductionPerformance({
     has_target: hasTarget,
     target_quantity: targetDisplay,
     actual_quantity: totalActualDisplay,
+    pending_quantity: pendingDisplay,
     remaining_quantity: remainingQuantity,
     achievement_percentage: achievementPercentage,
+    due_target_quantity: dueTargetQuantity,
+    pace_achievement_percentage: projectedEstimate?.pace_achievement_percentage ?? null,
     is_overachieved: hasTarget && targetDisplay > 0 ? totalActualDisplay > targetDisplay : false,
     projected_estimate: projectedEstimate,
     reporting_compliance: {
       frequency: freqCode,
       expected_reports: expectedReports,
+      due_reports: expectedReports,
       submitted_reports: submittedReportCount,
       missing_reports: missingReportCount,
+      missing_period_labels: missingPeriodLabels,
       compliance_rate: complianceRate,
     },
     report_count: submittedReportCount,
@@ -1921,6 +2183,8 @@ async function getFederalDashboard(query = {}) {
     where: whereAssignment,
     include: [
       { model: Company, as: "company", attributes: ["company_id", "name", "code"] },
+      { model: CompanyLicense, as: "license", attributes: ["license_id", "license_number", "status"], required: false },
+      { model: CompanyReportingPlan, as: "plan", attributes: ["plan_id", "title", "calendar_system", "start_date", "end_date"], required: false },
       {
         model: ProductionItem,
         as: "productionItem",
@@ -1947,23 +2211,12 @@ async function getFederalDashboard(query = {}) {
   let totalCompanies = new Set();
   let totalItems = new Set();
 
-  // Deduplicate assignments by unique (company_id, item/mineral) to eliminate redundancy
-  const uniqueItemMap = new Map();
+  // 2a: One card per active assignment (company + license + product), no deduplication
   for (const assign of assignments) {
     totalCompanies.add(assign.company_id);
     const itemKey = assign.production_item_id || assign.mineral_id || assign.assignment_id;
     totalItems.add(itemKey);
 
-    const key = `${assign.company_id}_${itemKey}`;
-    const existing = uniqueItemMap.get(key);
-    const hasTargets = assign.targets && assign.targets.length > 0;
-    if (!existing || (!existing.hasTargets && hasTargets)) {
-      uniqueItemMap.set(key, { assign, hasTargets });
-    }
-  }
-
-  for (const { assign } of uniqueItemMap.values()) {
-    // Calculate current quarter / annual performance
     const perf = await calculateProductionPerformance({
       companyId: assign.company_id,
       productionItemId: assign.production_item_id || assign.mineral_id,
@@ -1976,6 +2229,7 @@ async function getFederalDashboard(query = {}) {
     assignmentSummaries.push({
       assignment_id: assign.assignment_id,
       company: assign.company,
+      license: assign.license || null,
       production_item: assign.productionItem || assign.mineral || null,
       reporting_frequency: assign.reportingFrequency,
       target_allocation_depth: assign.target_allocation_depth,
@@ -1998,9 +2252,10 @@ async function getFederalDashboard(query = {}) {
     return aName.localeCompare(bName);
   });
 
-  // Calculate Aggregated Portfolio Target Achievement Metrics
-  let totalTarget = 0;
-  let totalActual = 0;
+  // Calculate Aggregated Portfolio Target Achievement Metrics grouped by unit (2b, 2c, 2h)
+  const unitTotalsMap = new Map();
+  let achievementSum = 0;
+  let achievementCount = 0;
   let totalExpectedReports = 0;
   let totalSubmittedReports = 0;
   let completedCount = 0;
@@ -2016,31 +2271,50 @@ async function getFederalDashboard(query = {}) {
     const t = Number(perf.target_quantity || 0);
     const a = Number(perf.actual_quantity || 0);
     const ach = perf.achievement_percentage ?? (t > 0 ? (a / t) * 100 : 0);
+    const paceAch = perf.pace_achievement_percentage ?? perf.projected_estimate?.pace_achievement_percentage ?? ach;
 
-    totalTarget += t;
-    totalActual += a;
+    const unitObj = perf.display_unit;
+    const unitKey = unitObj?.unit_id || unitObj?.symbol || unitObj?.name || "unit";
+    const unitEntry = unitTotalsMap.get(unitKey) || {
+      unit_id: unitObj?.unit_id || null,
+      unit: unitObj?.name || "Unit",
+      unit_symbol: unitObj?.symbol || unitObj?.code || "",
+      target: 0,
+      actual: 0,
+      pending: 0,
+    };
+    unitEntry.target = roundDecimal(unitEntry.target + t, 4);
+    unitEntry.actual = roundDecimal(unitEntry.actual + a, 4);
+    unitEntry.pending = roundDecimal(unitEntry.pending + Number(perf.pending_quantity || 0), 4);
+    unitTotalsMap.set(unitKey, unitEntry);
 
     if (a > 0) {
       companiesWithReports.add(item.company?.company_id);
     }
     if (t > 0) {
       companiesWithTargets.add(item.company?.company_id);
-      if (ach >= 100) completedCount++;
-      else if (ach >= 70) onTrackCount++;
-      else if (ach >= 40) moderateCount++;
+      achievementSum += ach;
+      achievementCount += 1;
+
+      if (paceAch >= 100) completedCount++;
+      else if (paceAch >= 90) onTrackCount++;
+      else if (paceAch >= 70) moderateCount++;
       else atRiskCount++;
     }
 
-    if (perf.reporting_compliance) {
+    if (perf.reporting_compliance && perf.reporting_compliance.compliance_rate !== null) {
       totalExpectedReports += Number(perf.reporting_compliance.expected_reports || 0);
       totalSubmittedReports += Number(perf.reporting_compliance.submitted_reports || 0);
     }
   }
 
-  totalTarget = roundDecimal(totalTarget, 4);
-  totalActual = roundDecimal(totalActual, 4);
-  const overallAchievement = totalTarget > 0 ? roundDecimal((totalActual / totalTarget) * 100, 2) : 0;
-  const overallComplianceRate = totalExpectedReports > 0 ? Math.min(100, roundDecimal((totalSubmittedReports / totalExpectedReports) * 100, 1)) : 100;
+  const totalsByUnit = Array.from(unitTotalsMap.values()).map((u) => ({
+    ...u,
+    achievement_percentage: u.target > 0 ? roundDecimal((u.actual / u.target) * 100, 2) : null,
+  }));
+  const overallAchievement = achievementCount > 0 ? roundDecimal(achievementSum / achievementCount, 2) : 0;
+  const overallComplianceRate =
+    totalExpectedReports > 0 ? Math.min(100, roundDecimal((totalSubmittedReports / totalExpectedReports) * 100, 1)) : null;
 
   // Recent reports
   const recentReports = await CompanyProductionReport.findAll({
@@ -2055,14 +2329,15 @@ async function getFederalDashboard(query = {}) {
   });
 
   const kpis = {
-    active_assignments: uniqueItemMap.size,
+    active_assignments: assignmentSummaries.length,
     reporting_companies: totalCompanies.size,
     active_production_items: totalItems.size,
     companies_with_reports: companiesWithReports.size,
     companies_with_targets: companiesWithTargets.size,
-    total_target_quantity: totalTarget,
-    total_actual_quantity: totalActual,
-    net_variance: roundDecimal(totalActual - totalTarget, 4),
+    totals_by_unit: totalsByUnit,
+    total_target_quantity: totalsByUnit.length === 1 ? totalsByUnit[0].target : null,
+    total_actual_quantity: totalsByUnit.length === 1 ? totalsByUnit[0].actual : null,
+    net_variance: totalsByUnit.length === 1 ? roundDecimal(totalsByUnit[0].actual - totalsByUnit[0].target, 4) : null,
     overall_achievement_percentage: overallAchievement,
     total_expected_reports: totalExpectedReports,
     total_submitted_reports: totalSubmittedReports,
@@ -2091,6 +2366,8 @@ async function getCompanyDashboard(companyId, query = {}) {
   const assignments = await CompanyProductionAssignment.findAll({
     where: whereAssignment,
     include: [
+      { model: CompanyLicense, as: "license", attributes: ["license_id", "license_number", "status"], required: false },
+      { model: CompanyReportingPlan, as: "plan", attributes: ["plan_id", "title", "calendar_system", "start_date", "end_date"], required: false },
       {
         model: ProductionItem,
         as: "productionItem",
@@ -2113,19 +2390,9 @@ async function getCompanyDashboard(companyId, query = {}) {
     ],
   });
 
-  // Group assignments by unique item/mineral to eliminate redundant cards for the same mineral/item
-  const uniqueItemMap = new Map();
-  for (const assign of assignments) {
-    const itemId = assign.production_item_id || assign.mineral_id || assign.assignment_id;
-    const existing = uniqueItemMap.get(itemId);
-    const hasTargets = assign.targets && assign.targets.length > 0;
-    if (!existing || (!existing.hasTargets && hasTargets)) {
-      uniqueItemMap.set(itemId, { assign, hasTargets });
-    }
-  }
-
+  // 2a: One card per active assignment (no deduplication across licenses)
   const itemPerformances = [];
-  for (const { assign } of uniqueItemMap.values()) {
+  for (const assign of assignments) {
     const perf = await calculateProductionPerformance({
       companyId,
       productionItemId: assign.production_item_id || assign.mineral_id,
@@ -2141,9 +2408,10 @@ async function getCompanyDashboard(companyId, query = {}) {
     });
   }
 
-  // Calculate Company-level Aggregated Metrics
-  let totalTarget = 0;
-  let totalActual = 0;
+  // Calculate Company-level Aggregated Metrics grouped by unit (2b, 2c, 2h)
+  const unitTotalsMap = new Map();
+  let achievementSum = 0;
+  let achievementCount = 0;
   let totalExpectedReports = 0;
   let totalSubmittedReports = 0;
   let completedCount = 0;
@@ -2151,32 +2419,51 @@ async function getCompanyDashboard(companyId, query = {}) {
   let moderateCount = 0;
   let atRiskCount = 0;
 
-  for (const { assignment, performance } of itemPerformances) {
+  for (const { performance } of itemPerformances) {
     if (!performance) continue;
     const t = Number(performance.target_quantity || 0);
     const a = Number(performance.actual_quantity || 0);
     const ach = performance.achievement_percentage ?? (t > 0 ? (a / t) * 100 : 0);
+    const paceAch =
+      performance.pace_achievement_percentage ?? performance.projected_estimate?.pace_achievement_percentage ?? ach;
 
-    totalTarget += t;
-    totalActual += a;
+    const unitObj = performance.display_unit;
+    const unitKey = unitObj?.unit_id || unitObj?.symbol || unitObj?.name || "unit";
+    const unitEntry = unitTotalsMap.get(unitKey) || {
+      unit_id: unitObj?.unit_id || null,
+      unit: unitObj?.name || "Unit",
+      unit_symbol: unitObj?.symbol || unitObj?.code || "",
+      target: 0,
+      actual: 0,
+      pending: 0,
+    };
+    unitEntry.target = roundDecimal(unitEntry.target + t, 4);
+    unitEntry.actual = roundDecimal(unitEntry.actual + a, 4);
+    unitEntry.pending = roundDecimal(unitEntry.pending + Number(performance.pending_quantity || 0), 4);
+    unitTotalsMap.set(unitKey, unitEntry);
 
     if (t > 0) {
-      if (ach >= 100) completedCount++;
-      else if (ach >= 70) onTrackCount++;
-      else if (ach >= 40) moderateCount++;
+      achievementSum += ach;
+      achievementCount += 1;
+      if (paceAch >= 100) completedCount++;
+      else if (paceAch >= 90) onTrackCount++;
+      else if (paceAch >= 70) moderateCount++;
       else atRiskCount++;
     }
 
-    if (performance.reporting_compliance) {
+    if (performance.reporting_compliance && performance.reporting_compliance.compliance_rate !== null) {
       totalExpectedReports += Number(performance.reporting_compliance.expected_reports || 0);
       totalSubmittedReports += Number(performance.reporting_compliance.submitted_reports || 0);
     }
   }
 
-  totalTarget = roundDecimal(totalTarget, 4);
-  totalActual = roundDecimal(totalActual, 4);
-  const overallAchievement = totalTarget > 0 ? roundDecimal((totalActual / totalTarget) * 100, 2) : 0;
-  const overallComplianceRate = totalExpectedReports > 0 ? Math.min(100, roundDecimal((totalSubmittedReports / totalExpectedReports) * 100, 1)) : 100;
+  const totalsByUnit = Array.from(unitTotalsMap.values()).map((u) => ({
+    ...u,
+    achievement_percentage: u.target > 0 ? roundDecimal((u.actual / u.target) * 100, 2) : null,
+  }));
+  const overallAchievement = achievementCount > 0 ? roundDecimal(achievementSum / achievementCount, 2) : 0;
+  const overallComplianceRate =
+    totalExpectedReports > 0 ? Math.min(100, roundDecimal((totalSubmittedReports / totalExpectedReports) * 100, 1)) : null;
 
   // Recent reports for this company
   const recentReports = await CompanyProductionReport.findAll({
@@ -2190,9 +2477,10 @@ async function getCompanyDashboard(companyId, query = {}) {
   });
 
   const kpis = {
-    total_target_quantity: totalTarget,
-    total_actual_quantity: totalActual,
-    net_variance: roundDecimal(totalActual - totalTarget, 4),
+    totals_by_unit: totalsByUnit,
+    total_target_quantity: totalsByUnit.length === 1 ? totalsByUnit[0].target : null,
+    total_actual_quantity: totalsByUnit.length === 1 ? totalsByUnit[0].actual : null,
+    net_variance: totalsByUnit.length === 1 ? roundDecimal(totalsByUnit[0].actual - totalsByUnit[0].target, 4) : null,
     overall_achievement_percentage: overallAchievement,
     total_expected_reports: totalExpectedReports,
     total_submitted_reports: totalSubmittedReports,
@@ -3755,11 +4043,11 @@ async function getProductionDetail(assignmentId, companyScope = null) {
     throw err;
   }
 
-  // Fetch active approved target
+  // Fetch active approved target (supports Ministry-set approved/published targets)
   const approvedTarget = await CompanyProductionTarget.findOne({
     where: {
       assignment_id: assignmentId,
-      status: "approved",
+      status: { [Op.in]: ["approved", "published"] },
       target_period_type: "year",
     },
     order: [["version_number", "DESC"]],
@@ -4809,4 +5097,5 @@ module.exports = {
   listTargetAmendments,
   getReportingHierarchy,
   getDailyReportingMatrix,
+  generatePlanPeriodRanges,
 };

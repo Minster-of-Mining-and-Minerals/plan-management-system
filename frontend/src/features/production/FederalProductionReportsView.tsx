@@ -894,7 +894,7 @@ export function FederalProductionReportsView() {
               }}
               className="w-full h-9 rounded-md border border-input bg-background px-3 text-xs focus:ring-2 focus:ring-teal-500"
             >
-              <option value="all">All Companies</option>
+              <option value="all">All Plans</option>
               <option value="approved">Approved Annual Plans Only</option>
             </select>
           </div>

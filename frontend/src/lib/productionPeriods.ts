@@ -87,3 +87,77 @@ export function generateCalendarPeriods(
   }
   return out;
 }
+
+export interface PlanLikeForTargets {
+  plan_id?: string;
+  title?: string;
+  start_date: string;
+  end_date: string;
+  calendar_system?: string;
+}
+
+export interface GeneratedTargetNode {
+  target_period_type: "year" | "month" | "quarter" | "half_year";
+  period_label: string;
+  period_start_date: string;
+  period_end_date: string;
+  children: Array<{
+    target_period_type: "month" | "quarter" | "half_year";
+    period_label: string;
+    period_start_date: string;
+    period_end_date: string;
+  }>;
+}
+
+/**
+ * Builds root + child target period templates anchored to an Annual Company Reporting Plan's
+ * exact start/end dates and calendar system (EC or GC).
+ */
+export function buildPlanTargetStructure(
+  plan: PlanLikeForTargets,
+  allocationDepth: string
+): GeneratedTargetNode {
+  const cal: "EC" | "GC" = String(plan.calendar_system || "EC").toUpperCase() === "GC" ? "GC" : "EC";
+  const depth = String(allocationDepth || "quarterly").toLowerCase();
+
+  let monthsPerPeriod = 3;
+  let prefix = "Q";
+  let childType: "month" | "quarter" | "half_year" = "quarter";
+
+  if (depth === "monthly") {
+    monthsPerPeriod = 1;
+    prefix = "M";
+    childType = "month";
+  } else if (depth === "semi_annual" || depth === "half_year") {
+    monthsPerPeriod = 6;
+    prefix = "H";
+    childType = "half_year";
+  } else if (depth === "annual" || depth === "year") {
+    monthsPerPeriod = 12;
+    prefix = "Y";
+  }
+
+  const rootLabel =
+    plan.title ||
+    (cal === "EC"
+      ? formatDateRangeByCalendar(plan.start_date, plan.end_date, "EC", { showSuffix: true })
+      : `${plan.start_date} – ${plan.end_date}`);
+
+  const children =
+    depth === "annual" || depth === "year"
+      ? []
+      : generateCalendarPeriods(plan.start_date, plan.end_date, monthsPerPeriod, prefix, cal).map((sl) => ({
+          target_period_type: childType,
+          period_label: sl.label,
+          period_start_date: sl.start,
+          period_end_date: sl.end,
+        }));
+
+  return {
+    target_period_type: "year",
+    period_label: rootLabel,
+    period_start_date: plan.start_date,
+    period_end_date: plan.end_date,
+    children,
+  };
+}

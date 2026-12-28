@@ -29,6 +29,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { BackReportingTab } from "@/features/company-production/BackReportingTab";
+import { buildPlanTargetStructure } from "@/lib/productionPeriods";
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -200,13 +201,40 @@ function CompanyProductionAssignmentsInner({
   const [saveTargetHierarchy, { isLoading: isSavingTargets }] = useSaveTargetHierarchyMutation();
 
   // Dynamic target period generator query for target hierarchy modal
+  const modalPlan = useMemo(() => {
+    if (!targetModalAssignment) return null;
+    if ((targetModalAssignment as any).plan?.start_date && (targetModalAssignment as any).plan?.end_date) {
+      return (targetModalAssignment as any).plan;
+    }
+    if (targetModalAssignment.plan_id && activePlan?.start_date && activePlan?.end_date) {
+      return activePlan;
+    }
+    return null;
+  }, [targetModalAssignment, activePlan]);
+
   const { data: generatedPeriods = [] } = useGetTargetPeriodsQuery(
     {
       year: targetYear,
       allocationDepth: targetModalAssignment ? targetModalAssignment.target_allocation_depth : "quarterly",
     },
-    { skip: !targetModalAssignment }
+    { skip: !targetModalAssignment || Boolean(modalPlan) }
   );
+
+  const effectiveRootPeriod = useMemo(() => {
+    if (!targetModalAssignment) return null;
+    if (modalPlan) {
+      return buildPlanTargetStructure(modalPlan, targetModalAssignment.target_allocation_depth);
+    }
+    return (
+      generatedPeriods[0] || {
+        target_period_type: "year" as const,
+        period_label: String(targetYear),
+        period_start_date: `${targetYear}-01-01`,
+        period_end_date: `${targetYear}-12-31`,
+        children: [],
+      }
+    );
+  }, [targetModalAssignment, modalPlan, generatedPeriods, targetYear]);
 
   const pendingAmendmentsMap = useMemo(() => {
     const map = new Map<string, any>();
@@ -516,15 +544,36 @@ function CompanyProductionAssignmentsInner({
     setTargetError("");
     setRevisionReason("");
 
+    const planForAssign =
+      (assignment as any).plan?.start_date && (assignment as any).plan?.end_date
+        ? (assignment as any).plan
+        : assignment.plan_id && activePlan?.start_date && activePlan?.end_date
+        ? activePlan
+        : null;
+
     const rootTarget = assignment.targets?.find((t) => t.target_period_type === "year");
     if (rootTarget) {
       setAnnualQuantity(String(rootTarget.target_quantity));
       const childMap: Record<string, string> = {};
-      assignment.targets?.forEach((t) => {
-        if (t.target_period_type !== "year") {
+      const existingChildren = (assignment.targets || []).filter((t) => t.target_period_type !== "year");
+
+      if (planForAssign) {
+        const expectedStruct = buildPlanTargetStructure(planForAssign, assignment.target_allocation_depth);
+        expectedStruct.children.forEach((cp) => {
+          const matched = existingChildren.find(
+            (t) =>
+              t.period_label === cp.period_label ||
+              (t.period_start_date === cp.period_start_date && t.period_end_date === cp.period_end_date)
+          );
+          if (matched) {
+            childMap[cp.period_label] = String(matched.target_quantity);
+          }
+        });
+      } else {
+        existingChildren.forEach((t) => {
           childMap[t.period_label] = String(t.target_quantity);
-        }
-      });
+        });
+      }
       setChildQuantities(childMap);
     } else {
       setAnnualQuantity("");
@@ -532,24 +581,28 @@ function CompanyProductionAssignmentsInner({
     }
   };
 
+  const displayedChildPeriods = effectiveRootPeriod?.children || [];
+
   const calculatedChildSum = useMemo(() => {
     let sum = 0;
-    Object.values(childQuantities).forEach((val) => {
-      const num = parseFloat(val);
+    displayedChildPeriods.forEach((cp) => {
+      const num = parseFloat(childQuantities[cp.period_label] || "");
       if (!isNaN(num)) sum += num;
     });
     return sum;
-  }, [childQuantities]);
+  }, [childQuantities, displayedChildPeriods]);
 
   const parentQuantityNum = parseFloat(annualQuantity) || 0;
   const unallocatedRemainder = parentQuantityNum - calculatedChildSum;
   const isOverAllocated = calculatedChildSum > parentQuantityNum + 0.0001;
+  const isUnderAllocated =
+    displayedChildPeriods.length > 0 && parentQuantityNum > 0 && calculatedChildSum < parentQuantityNum - 0.0001;
 
   const handleSaveTargets = async (e: React.FormEvent) => {
     e.preventDefault();
     setTargetError("");
 
-    if (!targetModalAssignment) return;
+    if (!targetModalAssignment || !effectiveRootPeriod) return;
     if (!parentQuantityNum || parentQuantityNum <= 0) {
       setTargetError("Annual Target quantity must be a positive number.");
       return;
@@ -562,29 +615,39 @@ function CompanyProductionAssignmentsInner({
       return;
     }
 
-    const rootPeriod = generatedPeriods[0] || {
-      target_period_type: "year",
-      period_label: String(targetYear),
-      period_start_date: `${targetYear}-01-01`,
-      period_end_date: `${targetYear}-12-31`,
-      children: [],
-    };
+    if (isUnderAllocated) {
+      setTargetError(
+        `Sum of child targets (${calculatedChildSum}) must equal Annual Target (${parentQuantityNum}).`
+      );
+      return;
+    }
 
-    const childrenPayload: TargetPeriodNode[] = (rootPeriod.children || []).map((cp) => ({
+    if (displayedChildPeriods.length > 0) {
+      const emptyChild = displayedChildPeriods.find((cp) => {
+        const val = parseFloat(childQuantities[cp.period_label] || "");
+        return isNaN(val) || val <= 0;
+      });
+      if (emptyChild) {
+        setTargetError(`Please enter a positive target quantity for '${emptyChild.period_label}'.`);
+        return;
+      }
+    }
+
+    const childrenPayload: TargetPeriodNode[] = displayedChildPeriods.map((cp) => ({
       target_period_type: cp.target_period_type,
       period_label: cp.period_label,
       period_start_date: cp.period_start_date,
       period_end_date: cp.period_end_date,
-      target_quantity: parseFloat(childQuantities[cp.period_label]) || 0,
+      target_quantity: parseFloat(childQuantities[cp.period_label] || "0"),
       unit_id: targetModalAssignment.default_reporting_unit_id || targetModalAssignment.productionItem?.base_unit_id,
     }));
 
     const targetsPayload: TargetPeriodNode[] = [
       {
         target_period_type: "year",
-        period_label: String(targetYear),
-        period_start_date: rootPeriod.period_start_date,
-        period_end_date: rootPeriod.period_end_date,
+        period_label: effectiveRootPeriod.period_label,
+        period_start_date: effectiveRootPeriod.period_start_date,
+        period_end_date: effectiveRootPeriod.period_end_date,
         target_quantity: parentQuantityNum,
         unit_id: targetModalAssignment.default_reporting_unit_id || targetModalAssignment.productionItem?.base_unit_id,
         children: childrenPayload,
@@ -1460,15 +1523,27 @@ function CompanyProductionAssignmentsInner({
 
             <form onSubmit={handleSaveTargets} className="space-y-4 text-sm mt-3">
               <div className="grid grid-cols-2 gap-3 bg-muted/30 p-3 rounded-lg border">
-                <div>
-                  <label className="block text-xs font-medium mb-1">Target Year</label>
-                  <Input
-                    type="number"
-                    value={targetYear}
-                    onChange={(e) => setTargetYear(parseInt(e.target.value, 10) || 2026)}
-                    className="h-8 text-xs font-semibold"
-                  />
-                </div>
+                {modalPlan ? (
+                  <div>
+                    <label className="block text-xs font-medium mb-1">Reporting Plan Period</label>
+                    <div className="min-h-8 px-3 py-1 rounded-md bg-card border flex flex-col justify-center text-xs font-medium text-foreground">
+                      <span className="truncate font-semibold">{modalPlan.title || "Annual Plan"}</span>
+                      <span className="text-[10px] text-muted-foreground font-mono">
+                        {modalPlan.start_date} &rarr; {modalPlan.end_date} ({String(modalPlan.calendar_system || "EC").toUpperCase()})
+                      </span>
+                    </div>
+                  </div>
+                ) : (
+                  <div>
+                    <label className="block text-xs font-medium mb-1">Target Year</label>
+                    <Input
+                      type="number"
+                      value={targetYear}
+                      onChange={(e) => setTargetYear(parseInt(e.target.value, 10) || 2026)}
+                      className="h-8 text-xs font-semibold"
+                    />
+                  </div>
+                )}
                 <div>
                   <label className="block text-xs font-medium mb-1">Target Measurement Unit</label>
                   <div className="h-8 px-3 rounded-md bg-card border flex items-center text-xs font-medium text-foreground">
@@ -1480,7 +1555,7 @@ function CompanyProductionAssignmentsInner({
 
               <div className="rounded-lg border p-4 bg-teal-50/50 dark:bg-teal-950/20 border-teal-200 dark:border-teal-800">
                 <label className="block text-xs font-bold text-teal-950 dark:text-teal-200 mb-1">
-                  Approved Annual Target ({targetYear}) *
+                  Approved Annual Target ({modalPlan ? modalPlan.title : targetYear}) *
                 </label>
                 <div className="flex items-center gap-2">
                   <Input
@@ -1498,7 +1573,7 @@ function CompanyProductionAssignmentsInner({
                 </div>
               </div>
 
-              {generatedPeriods[0]?.children && generatedPeriods[0].children.length > 0 && (
+              {displayedChildPeriods.length > 0 && (
                 <div className="space-y-3 pt-2">
                   <div className="flex items-center justify-between">
                     <label className="text-xs font-bold text-foreground">
@@ -1506,7 +1581,7 @@ function CompanyProductionAssignmentsInner({
                     </label>
                     <div className="text-xs">
                       <span className="text-muted-foreground">Allocated: </span>
-                      <span className={`font-mono font-bold ${isOverAllocated ? "text-destructive" : "text-teal-600"}`}>
+                      <span className={`font-mono font-bold ${isOverAllocated || isUnderAllocated ? "text-destructive" : "text-teal-600"}`}>
                         {calculatedChildSum.toLocaleString()} / {parentQuantityNum.toLocaleString()}
                       </span>
                       {unallocatedRemainder > 0 && (
@@ -1518,11 +1593,11 @@ function CompanyProductionAssignmentsInner({
                   </div>
 
                   <div className="grid grid-cols-2 gap-3 max-h-56 overflow-y-auto p-2 border rounded-lg bg-card">
-                    {generatedPeriods[0].children.map((child) => (
+                    {displayedChildPeriods.map((child) => (
                       <div key={child.period_label} className="p-2.5 rounded-md border bg-muted/20">
-                        <div className="flex justify-between items-center mb-1">
-                          <span className="font-bold text-xs">{child.period_label}</span>
-                          <span className="text-[10px] text-muted-foreground font-mono">
+                        <div className="flex justify-between items-center mb-1 gap-1">
+                          <span className="font-bold text-xs truncate" title={child.period_label}>{child.period_label}</span>
+                          <span className="text-[10px] text-muted-foreground font-mono shrink-0">
                             {child.period_start_date.slice(5)} to {child.period_end_date.slice(5)}
                           </span>
                         </div>
@@ -1568,7 +1643,7 @@ function CompanyProductionAssignmentsInner({
                 </Button>
                 <Button
                   type="submit"
-                  disabled={isSavingTargets || isOverAllocated}
+                  disabled={isSavingTargets || isOverAllocated || isUnderAllocated}
                   className="bg-teal-600 hover:bg-teal-700 text-white"
                 >
                   {isSavingTargets ? "Publishing Targets..." : "Publish Approved Targets"}

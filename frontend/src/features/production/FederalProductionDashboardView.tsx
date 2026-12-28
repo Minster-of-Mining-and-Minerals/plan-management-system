@@ -122,11 +122,23 @@ export function FederalProductionDashboardView() {
     at_risk_count: 0,
   };
 
+  const totalsByUnit: Array<{
+    unit_id?: string | null;
+    unit: string;
+    unit_symbol: string;
+    target: number;
+    actual: number;
+    pending?: number;
+    achievement_percentage?: number | null;
+  }> = Array.isArray((kpis as any).totals_by_unit) ? (kpis as any).totals_by_unit : [];
+
   const totalTarget = Number(kpis.total_target_quantity || 0);
   const totalActual = Number(kpis.total_actual_quantity || 0);
   const achievementPct = Number(kpis.overall_achievement_percentage || 0);
-  const netVariance = Number(kpis.net_variance ?? (totalActual - totalTarget));
-  const complianceRate = Number(kpis.overall_compliance_rate ?? 100);
+  const complianceRate =
+    kpis.overall_compliance_rate !== null && kpis.overall_compliance_rate !== undefined
+      ? Number(kpis.overall_compliance_rate)
+      : null;
 
   const recentReportColumns: ColumnDef<any>[] = [
     {
@@ -237,27 +249,51 @@ export function FederalProductionDashboardView() {
               <Target className="h-3.5 w-3.5" />
             </span>
           </div>
-          <div className="text-2xl font-bold tracking-tight text-foreground font-mono truncate">
-            {totalTarget.toLocaleString()}
-          </div>
+          {totalsByUnit.length <= 1 ? (
+            <div className="text-2xl font-bold tracking-tight text-foreground font-mono truncate">
+              {(totalsByUnit[0]?.target ?? totalTarget).toLocaleString()}{" "}
+              <span className="text-xs font-semibold text-muted-foreground">{totalsByUnit[0]?.unit_symbol || ""}</span>
+            </div>
+          ) : (
+            <div className="space-y-0.5 max-h-16 overflow-y-auto pr-1">
+              {totalsByUnit.map((u, idx) => (
+                <div key={u.unit_id || u.unit_symbol || idx} className="flex items-center justify-between text-xs font-mono">
+                  <span className="text-muted-foreground">{u.unit_symbol || u.unit}</span>
+                  <span className="font-bold text-foreground">{u.target.toLocaleString()}</span>
+                </div>
+              ))}
+            </div>
+          )}
           <p className="text-[10px] text-muted-foreground truncate">
-            National annual commitment
+            {totalsByUnit.length > 1 ? `Across ${totalsByUnit.length} units (unmixed)` : "National commitment"}
           </p>
         </div>
 
-        {/* 2. Total Extracted Output */}
+        {/* 2. Total Extracted Output (Grouped by Unit) */}
         <div className="rounded-xl border bg-card p-4 shadow-sm space-y-1">
           <div className="flex items-center justify-between text-muted-foreground">
-            <span className="text-[10.5px] font-semibold uppercase tracking-wider">Total Extracted</span>
+            <span className="text-[10.5px] font-semibold uppercase tracking-wider">Verified Extracted</span>
             <span className="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
               <TrendingUp className="h-3.5 w-3.5" />
             </span>
           </div>
-          <div className="text-2xl font-bold tracking-tight text-emerald-600 dark:text-emerald-400 font-mono truncate">
-            {totalActual.toLocaleString()}
-          </div>
+          {totalsByUnit.length <= 1 ? (
+            <div className="text-2xl font-bold tracking-tight text-emerald-600 dark:text-emerald-400 font-mono truncate">
+              {(totalsByUnit[0]?.actual ?? totalActual).toLocaleString()}{" "}
+              <span className="text-xs font-semibold">{totalsByUnit[0]?.unit_symbol || ""}</span>
+            </div>
+          ) : (
+            <div className="space-y-0.5 max-h-16 overflow-y-auto pr-1">
+              {totalsByUnit.map((u, idx) => (
+                <div key={u.unit_id || u.unit_symbol || idx} className="flex items-center justify-between text-xs font-mono">
+                  <span className="text-muted-foreground">{u.unit_symbol || u.unit}</span>
+                  <span className="font-bold text-emerald-600 dark:text-emerald-400">{u.actual.toLocaleString()}</span>
+                </div>
+              ))}
+            </div>
+          )}
           <p className="text-[10px] text-emerald-600/80 dark:text-emerald-400/80 truncate">
-            Verified yield reported
+            Approved yield reported
           </p>
         </div>
 
@@ -274,7 +310,7 @@ export function FederalProductionDashboardView() {
           }`}
         >
           <div className="flex items-center justify-between text-muted-foreground">
-            <span className="text-[10.5px] font-semibold uppercase tracking-wider">Achievement Rate</span>
+            <span className="text-[10.5px] font-semibold uppercase tracking-wider">Avg Achievement</span>
             <span
               className={`p-1.5 rounded-lg ${
                 achievementPct >= 100
@@ -303,13 +339,7 @@ export function FederalProductionDashboardView() {
             {achievementPct.toFixed(1)}%
           </div>
           <p className="text-[10px] text-muted-foreground truncate">
-            {achievementPct >= 100
-              ? "Exceeding Target"
-              : achievementPct >= 70
-              ? "On Pace"
-              : achievementPct >= 40
-              ? "Moderate Progress"
-              : "At Risk / Deficit"}
+            Mean across targeted assignments
           </p>
         </div>
 
@@ -322,10 +352,10 @@ export function FederalProductionDashboardView() {
             </span>
           </div>
           <div className="text-2xl font-bold tracking-tight text-foreground font-mono">
-            {complianceRate}%
+            {complianceRate !== null ? `${complianceRate}%` : "N/A"}
           </div>
           <p className="text-[10px] text-muted-foreground truncate">
-            {kpis.total_submitted_reports || 0}/{kpis.total_expected_reports || 0} scheduled reports
+            {kpis.total_submitted_reports || 0}/{kpis.total_expected_reports || 0} due reports
           </p>
         </div>
 
@@ -381,7 +411,11 @@ export function FederalProductionDashboardView() {
             </span>
             <span className="text-muted-foreground">•</span>
             <span className="text-muted-foreground font-mono">
-              {totalActual.toLocaleString()} of {totalTarget.toLocaleString()} Base Output Units Extracted
+              {totalsByUnit.length > 0
+                ? totalsByUnit
+                    .map((u) => `${u.actual.toLocaleString()} / ${u.target.toLocaleString()} ${u.unit_symbol || u.unit}`)
+                    .join("  •  ")
+                : `${totalActual.toLocaleString()} of ${totalTarget.toLocaleString()} Units`}
             </span>
           </div>
 
@@ -426,7 +460,10 @@ export function FederalProductionDashboardView() {
         </div>
 
         {/* Portfolio Status Distribution Footnote */}
-        <div className="flex flex-wrap items-center justify-between text-[11px] text-muted-foreground pt-1">
+        <div
+          className="flex flex-wrap items-center justify-between text-[11px] text-muted-foreground pt-1"
+          title="Pace health vs due-period targets: Completed (>=100%), On Track (>=90%), Moderate (>=70%), At Risk (<70%)"
+        >
           <div className="flex items-center gap-3">
             <span className="flex items-center gap-1">
               <span className="h-2 w-2 rounded-full bg-emerald-500" />
@@ -591,13 +628,23 @@ export function FederalProductionDashboardView() {
                             </Badge>
                           )}
                         </div>
-                        <div className="flex items-center gap-2 mt-1">
+                        <div className="flex flex-wrap items-center gap-2 mt-1">
                           <Badge variant="outline" className="text-xs bg-muted/40 font-mono">
                             {a.company?.code}
                           </Badge>
+                          {(a as any).license?.license_number && (
+                            <Badge variant="secondary" className="text-[10px] font-mono">
+                              {(a as any).license.license_number}
+                            </Badge>
+                          )}
                           <span className="text-xs font-semibold text-teal-700 dark:text-teal-300">
                             {a.production_item?.name}
                           </span>
+                          {(perf as any).pending_quantity > 0 && (
+                            <Badge variant="outline" className="text-[10px] border-amber-400 text-amber-700 dark:text-amber-300">
+                              +{Number((perf as any).pending_quantity).toLocaleString()} {unitSymbol} pending review
+                            </Badge>
+                          )}
                         </div>
                       </div>
 
@@ -709,12 +756,15 @@ export function FederalProductionDashboardView() {
                       <span className="text-[10px] text-muted-foreground block">Compliance Rate:</span>
                       <Badge
                         variant={
-                          (perf.reporting_compliance?.compliance_rate || 0) >= 90
+                          (perf.reporting_compliance?.compliance_rate ?? 0) >= 90
                             ? "default"
                             : "outline"
                         }
                       >
-                        {perf.reporting_compliance?.compliance_rate || 100}%
+                        {perf.reporting_compliance?.compliance_rate !== null &&
+                        perf.reporting_compliance?.compliance_rate !== undefined
+                          ? `${perf.reporting_compliance.compliance_rate}%`
+                          : "N/A"}
                       </Badge>
                     </div>
                   </div>

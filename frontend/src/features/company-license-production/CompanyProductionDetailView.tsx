@@ -3413,7 +3413,9 @@ function AnalyticsTabContent({
           </CardHeader>
           <CardContent className="px-3.5 pb-3.5">
             <div className="text-xl font-bold font-mono text-blue-600 dark:text-blue-400">
-              {compliance ? `${compliance.compliance_rate}%` : "100%"}
+              {compliance && compliance.compliance_rate !== null && compliance.compliance_rate !== undefined
+                ? `${compliance.compliance_rate}%`
+                : "N/A"}
             </div>
             <span className="text-[10px] text-muted-foreground mt-0.5 block">
               {compliance ? `${compliance.submitted_reports}/${compliance.expected_reports} reports` : "On schedule"}
@@ -3521,7 +3523,7 @@ function AnalyticsTabContent({
               <span>Regulatory Standing</span>
             </div>
             <p className="text-muted-foreground leading-relaxed">
-              Statutory reporting compliance stands at <strong>{compliance ? `${compliance.compliance_rate}%` : "100%"}</strong>. Periodic report submissions are locked and audited under active target version <strong>v{approvedTarget?.version_number || 1}</strong>.
+              Statutory reporting compliance stands at <strong>{compliance && compliance.compliance_rate !== null && compliance.compliance_rate !== undefined ? `${compliance.compliance_rate}%` : "N/A"}</strong>. Periodic report submissions are locked and audited under active target version <strong>v{approvedTarget?.version_number || 1}</strong>.
             </p>
           </div>
         </div>
