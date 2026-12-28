@@ -1670,6 +1670,13 @@ const updateUser = async (req, res) => {
 
     await t.commit();
 
+    try {
+      const { reconcilePendingReports } = require("../../services/shortTermReportApprovalService");
+      reconcilePendingReports({ sectorId: user.government_structure_id || null }).catch((err) =>
+        console.error("Short-term gate reconciliation after updateUser failed:", err.message)
+      );
+    } catch (_) {}
+
     const updatedWithIncludes = await User.findByPk(user.user_id, {
       include: userDetailIncludes,
     });
@@ -2081,6 +2088,13 @@ const deleteUser = async (req, res) => {
     );
     await t.commit();
 
+    try {
+      const { reconcilePendingReports } = require("../../services/shortTermReportApprovalService");
+      reconcilePendingReports({ sectorId: user.government_structure_id || null }).catch((err) =>
+        console.error("Short-term gate reconciliation after toggleUserActiveStatus failed:", err.message)
+      );
+    } catch (_) {}
+
     return res.status(200).json({
       success: true,
       message: "User deactivated successfully.",
@@ -2138,6 +2152,13 @@ const toggleUserActiveStatus = async (req, res) => {
       { transaction: t }
     );
     await t.commit();
+
+    try {
+      const { reconcilePendingReports } = require("../../services/shortTermReportApprovalService");
+      reconcilePendingReports({ sectorId: user.government_structure_id || null }).catch((err) =>
+        console.error("Short-term gate reconciliation after toggleUserActiveStatus failed:", err.message)
+      );
+    } catch (_) {}
 
     return res.status(200).json({
       success: true,

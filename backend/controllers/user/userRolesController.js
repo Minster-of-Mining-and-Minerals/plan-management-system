@@ -85,6 +85,13 @@ const assignRolesToUser = async (req, res) => {
       },
     });
 
+    try {
+      const { reconcilePendingReports } = require("../../services/shortTermReportApprovalService");
+      reconcilePendingReports({ sectorId: user.government_structure_id || null }).catch((err) =>
+        console.error("Short-term gate reconciliation after assignRolesToUser failed:", err.message)
+      );
+    } catch (_) {}
+
     return res.status(200).json({
       message: "Roles assigned successfully.",
       data: userWithRoles,
@@ -132,6 +139,13 @@ const removeRoleFromUser = async (req, res) => {
 
     assignment.is_active = false;
     await assignment.save();
+
+    try {
+      const { reconcilePendingReports } = require("../../services/shortTermReportApprovalService");
+      reconcilePendingReports({ sectorId: user.government_structure_id || null }).catch((err) =>
+        console.error("Short-term gate reconciliation after removeRoleFromUser failed:", err.message)
+      );
+    } catch (_) {}
 
     return res.status(200).json({ message: "Role removed from user successfully." });
   } catch (error) {

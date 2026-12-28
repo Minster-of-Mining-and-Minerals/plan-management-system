@@ -1075,6 +1075,13 @@ const updateRole = async (req, res) => {
 
     await t.commit();
 
+    try {
+      const { reconcilePendingReports } = require("../../services/shortTermReportApprovalService");
+      reconcilePendingReports({ sectorId: role?.government_structure_id || null }).catch((err) =>
+        console.error("Short-term gate reconciliation after updateRole failed:", err.message)
+      );
+    } catch (_) {}
+
     const updatedRole = await Role.findOne({
       where: { role_id: id },
       include: [

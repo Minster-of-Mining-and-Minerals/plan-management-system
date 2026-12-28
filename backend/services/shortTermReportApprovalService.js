@@ -686,6 +686,12 @@ async function listApprovals(user, req, filters = {}) {
     };
   }
 
+  if (userSectorId) {
+    await reconcilePendingReports({ sectorId: userSectorId }).catch((err) => {
+      console.error("Short-term gate reconciliation on listApprovals failed:", err.message);
+    });
+  }
+
   const status = filters.status || REVIEW_STATUS.PENDING;
   const where = {};
 
@@ -839,6 +845,208 @@ async function getReportHistory(reportId) {
   });
 }
 
+/**
+ * Reconciles ONLY pending reports (`pending_approval` and `pending_validation`)
+ * when approvers/validators are removed, deactivated, or reassigned.
+ * Never retroactively un-approves already `approved` reports.
+ */
+async function reconcilePendingReports({ sectorId = null, io = null } = {}) {
+  const pendingReports = await ShortTermPeriodReport.findAll({
+    where: {
+      review_status: { [Op.in]: [REVIEW_STATUS.PENDING, REVIEW_STATUS.PENDING_VALIDATION] },
+    },
+    include: [
+      {
+        model: ShortTermKpi,
+        as: "kpi",
+        attributes: ["short_term_kpi_id", "title", "short_term_plan_id"],
+        include: [{ model: ShortTermPlan, as: "plan", attributes: ["short_term_plan_id", "government_structure_id"] }],
+      },
+      {
+        model: ShortTermKpiAssignment,
+        as: "assignment",
+        attributes: ["assignment_id", "government_structure_id", "internal_structure_id"],
+      },
+      {
+        model: User,
+        as: "submittedByUser",
+        attributes: ["user_id", "full_name", "government_structure_id", "internal_structure_id"],
+      },
+    ],
+  });
+
+  if (!pendingReports.length) return { checked: 0, rerouted: 0, auto_approved: 0 };
+
+  const deptApproversCache = new Map();
+  const sectorValidatorsCache = new Map();
+
+  const getCachedDeptApprovers = async (deptId) => {
+    if (!deptId) return [];
+    if (!deptApproversCache.has(deptId)) {
+      deptApproversCache.set(deptId, await loadDepartmentApprovers(deptId));
+    }
+    return deptApproversCache.get(deptId);
+  };
+
+  const getCachedSectorValidators = async (secId) => {
+    if (!secId) return [];
+    if (!sectorValidatorsCache.has(secId)) {
+      sectorValidatorsCache.set(secId, await loadSectorValidators(secId));
+    }
+    return sectorValidatorsCache.get(secId);
+  };
+
+  let rerouted = 0;
+  let autoApproved = 0;
+  let checked = 0;
+
+  for (const report of pendingReports) {
+    const reportSectorId = await resolveSectorIdForReport(report.assignment, report.submittedByUser, report.kpi);
+    if (sectorId && reportSectorId !== sectorId) continue;
+    checked += 1;
+
+    if (report.review_status === REVIEW_STATUS.PENDING) {
+      const currentGateId = report.approver_structure_id || null;
+      const currentApprovers = currentGateId ? await getCachedDeptApprovers(currentGateId) : [];
+
+      if (currentApprovers.length > 0) {
+        // Gate still has at least one active approver; keep as-is.
+        continue;
+      }
+
+      // Current gate department lost its approvers: walk up parent chain
+      let nextGate = null;
+      if (currentGateId) {
+        const currentDept = await InternalStructure.findByPk(currentGateId, {
+          attributes: ["internal_structure_id", "parent_id"],
+        });
+        if (currentDept?.parent_id) {
+          nextGate = await resolveApprovalGate(currentDept.parent_id, null, reportSectorId);
+        }
+      } else {
+        const reporterDeptId = await resolveReporterDepartmentId(report.assignment, report.submittedByUser);
+        if (reporterDeptId) {
+          nextGate = await resolveApprovalGate(reporterDeptId, null, reportSectorId);
+        }
+      }
+
+      if (nextGate && nextGate.approvers.length > 0) {
+        await recordReview(
+          report,
+          "rerouted",
+          null,
+          "Previous gate department has no active approvers; automatically escalated to parent approver department.",
+          null,
+          nextGate.departmentId
+        );
+        await report.update({
+          review_status: REVIEW_STATUS.PENDING,
+          approver_structure_id: nextGate.departmentId,
+        });
+        rerouted += 1;
+
+        try {
+          await sendNotification(
+            nextGate.approvers.map((u) => ({ user_id: u.user_id })),
+            {
+              category: "plans",
+              notification_type: "short_term_report_submitted",
+              title: "Short-term report escalated for approval",
+              message: `"${report.kpi?.title || "A KPI"}" (${report.period_label}) was automatically escalated to your department for approval.`,
+              related_entity_type: "short_term_period_report",
+              related_entity_id: report.report_id,
+              link_path: approvalsLink(),
+              icon_variant: "clipboard-check",
+              priority: "normal",
+              metadata: { report_id: report.report_id, short_term_kpi_id: report.short_term_kpi_id },
+            },
+            io
+          );
+        } catch (err) {
+          console.error("Short-term escalation notification failed:", err.message);
+        }
+        continue;
+      }
+
+      // No parent approver left in chain; check sector validators
+      const validators = reportSectorId ? await getCachedSectorValidators(reportSectorId) : [];
+      if (validators.length > 0) {
+        await recordReview(
+          report,
+          "rerouted",
+          null,
+          "No active approvers remain in department chain; moved to sector validation.",
+          null,
+          null
+        );
+        await report.update({
+          review_status: REVIEW_STATUS.PENDING_VALIDATION,
+          approver_structure_id: null,
+        });
+        rerouted += 1;
+
+        try {
+          await sendNotification(
+            validators.map((u) => ({ user_id: u.user_id })),
+            {
+              category: "plans",
+              notification_type: "short_term_report_submitted",
+              title: "Short-term report awaiting validation",
+              message: `"${report.kpi?.title || "A KPI"}" (${report.period_label}) was moved to sector validation.`,
+              related_entity_type: "short_term_period_report",
+              related_entity_id: report.report_id,
+              link_path: approvalsLink(),
+              icon_variant: "clipboard-check",
+              priority: "normal",
+              metadata: { report_id: report.report_id, short_term_kpi_id: report.short_term_kpi_id },
+            },
+            io
+          );
+        } catch (err) {
+          console.error("Short-term validation reroute notification failed:", err.message);
+        }
+        continue;
+      }
+
+      // Neither approvers nor validators remain: auto-approve
+      await recordReview(
+        report,
+        "auto_approved",
+        null,
+        "Auto-approved after gate reconciliation (no active approvers or validators remain).",
+        null,
+        null
+      );
+      await report.update({
+        review_status: REVIEW_STATUS.APPROVED,
+        approver_structure_id: null,
+        reviewed_at: new Date(),
+      });
+      autoApproved += 1;
+    } else if (report.review_status === REVIEW_STATUS.PENDING_VALIDATION) {
+      const validators = reportSectorId ? await getCachedSectorValidators(reportSectorId) : [];
+      if (validators.length === 0) {
+        await recordReview(
+          report,
+          "auto_approved",
+          null,
+          "Auto-approved after gate reconciliation (no active sector validators remain).",
+          null,
+          null
+        );
+        await report.update({
+          review_status: REVIEW_STATUS.APPROVED,
+          approver_structure_id: null,
+          reviewed_at: new Date(),
+        });
+        autoApproved += 1;
+      }
+    }
+  }
+
+  return { checked, rerouted, auto_approved: autoApproved };
+}
+
 module.exports = {
   APPROVE_KEY,
   VALIDATE_KEY,
@@ -854,6 +1062,7 @@ module.exports = {
   validateReport,
   listApprovals,
   getReportHistory,
+  reconcilePendingReports,
   canUserReviewReport,
   canUserValidateReport,
 };

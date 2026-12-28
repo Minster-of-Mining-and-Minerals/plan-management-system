@@ -31,6 +31,12 @@ const assignPermissionsToRole = async (req, res) => {
     });
 
     res.status(201).json(roleWithPermissions);
+    try {
+      const { reconcilePendingReports } = require("../../services/shortTermReportApprovalService");
+      reconcilePendingReports().catch((err) =>
+        console.error("Short-term gate reconciliation after assignPermissionsToRole failed:", err.message)
+      );
+    } catch (_) {}
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: "Internal server error", error: error.message });
@@ -69,6 +75,12 @@ const updateRolePermission = async (req, res) => {
     await rolePermission.save();
 
     res.status(200).json(rolePermission);
+    try {
+      const { reconcilePendingReports } = require("../../services/shortTermReportApprovalService");
+      reconcilePendingReports().catch((err) =>
+        console.error("Short-term gate reconciliation after updateRolePermission failed:", err.message)
+      );
+    } catch (_) {}
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: "Internal server error", error: error.message });
@@ -87,6 +99,12 @@ const removePermissionFromRole = async (req, res) => {
     }
 
     res.status(200).json({ message: "Permission removed from role successfully." });
+    try {
+      const { reconcilePendingReports } = require("../../services/shortTermReportApprovalService");
+      reconcilePendingReports().catch((err) =>
+        console.error("Short-term gate reconciliation after removePermissionFromRole failed:", err.message)
+      );
+    } catch (_) {}
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: "Internal server error", error: error.message });
