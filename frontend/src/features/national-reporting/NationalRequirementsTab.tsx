@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import { getCurrentFiscalYearDefaults } from "@/utils/calendarUtils";
 import { isUnitReportingScope, getReportingOwner } from "@/lib/reportingScope";
 import { useGetRegionalAssignedRequirementsQuery } from "@/redux/api/nationalReportingApi";
 import {
@@ -181,8 +182,9 @@ export function NationalRequirementsTab({ planId, activePlan, onBackToPlans }: N
   const [assignNotes, setAssignNotes] = useState("");
 
   const handleOpenCreate = () => {
-    const defaultStart = activePlan?.start_date || `${new Date().getFullYear()}-07-01`;
-    const defaultEnd = activePlan?.end_date || calculateAnnualEndDate(defaultStart);
+    const ecDefaults = getCurrentFiscalYearDefaults(activePlan?.calendar_system || "EC");
+    const defaultStart = activePlan?.start_date || ecDefaults.startDate;
+    const defaultEnd = activePlan?.end_date || ecDefaults.endDate || calculateAnnualEndDate(defaultStart);
     setFormData({
       code: "",
       title: "",

@@ -30,6 +30,10 @@ function createAggregateBucket() {
   return {
     actualTotal: 0,
     targetTotal: 0,
+    percentSum: 0,
+    percentCount: 0,
+    weightSum: 0,
+    weightedPercentSum: 0,
     planIds: new Set(),
     nodeKeys: new Set(),
     reportedNodes: 0,
@@ -50,8 +54,20 @@ function applyContribution(bucket, contribution, meta = {}) {
     bucket.nodeKeys.add(nodeKey);
   }
 
+  const pct =
+    contribution.percent !== undefined && contribution.percent !== null
+      ? Number(contribution.percent)
+      : roundPercent((Number(contribution.actual) / Number(contribution.target)) * 100);
+  const weight = Number(contribution.weight || 0);
+
   bucket.actualTotal += contribution.actual;
   bucket.targetTotal += contribution.target;
+  bucket.percentSum += pct;
+  bucket.percentCount += 1;
+  if (weight > 0) {
+    bucket.weightSum += weight;
+    bucket.weightedPercentSum += pct * weight;
+  }
   bucket.assignmentCount += 1;
 
   if (meta.planId) {
@@ -76,9 +92,12 @@ function getAssignedNodeContribution(node, metrics, rollupContext = {}) {
   const contributes = nodeContributesToRollup(node, rollupContext);
 
   if (directTarget > 0) {
+    const actualVal = contributes ? Number(node.period_actual) : 0;
     return {
-      actual: contributes ? Number(node.period_actual) : 0,
+      actual: actualVal,
       target: directTarget,
+      percent: roundPercent((actualVal / directTarget) * 100),
+      weight: Number(node.weight || metrics?.weight || 0),
       reported: contributes,
     };
   }
@@ -88,6 +107,8 @@ function getAssignedNodeContribution(node, metrics, rollupContext = {}) {
     return {
       actual: percent,
       target: 100,
+      percent,
+      weight: Number(node.weight || metrics?.weight || 0),
       reported: Boolean(metrics.has_contributing_data),
     };
   }
@@ -97,8 +118,10 @@ function getAssignedNodeContribution(node, metrics, rollupContext = {}) {
 
 function finalizeAggregateBucket(bucket) {
   const progress =
-    bucket.targetTotal > 0
-      ? roundPercent((bucket.actualTotal / bucket.targetTotal) * 100)
+    bucket.weightSum > 0
+      ? roundPercent(bucket.weightedPercentSum / bucket.weightSum)
+      : bucket.percentCount > 0
+      ? roundPercent(bucket.percentSum / bucket.percentCount)
       : null;
 
   return {

@@ -16,6 +16,54 @@ const {
   Role,
   sequelize,
 } = require("../../models");
+const {
+  convertGregorianToEthiopian,
+  convertEthiopianToGregorian,
+  generateCalendarPeriods: generateEcCalendarPeriods,
+} = require("../../utils/calendarUtils");
+
+function getEcMonthAndYtdWindow(refDateStr) {
+  const ec = convertGregorianToEthiopian(refDateStr);
+  if (!ec) {
+    return {
+      ecMonthName: refDateStr.slice(0, 7),
+      mtdStart: `${refDateStr.slice(0, 7)}-01`,
+      mtdEnd: refDateStr,
+      ytdStart: `${refDateStr.slice(0, 4)}-01-01`,
+      ytdEnd: refDateStr,
+    };
+  }
+  const fiscalStartEcYear = ec.month >= 11 ? ec.year : ec.year - 1;
+  const ytdStart = convertEthiopianToGregorian(fiscalStartEcYear, 11, 1).dateStr;
+  const fiscalEndEcYear = fiscalStartEcYear + 1;
+  const ytdEnd = convertEthiopianToGregorian(fiscalEndEcYear, 10, 30).dateStr;
+  const ecSlices = generateEcCalendarPeriods(ytdStart, ytdEnd, "monthly", "EC");
+  const currentSlice =
+    ecSlices.find((s) => refDateStr >= s.start_date && refDateStr <= s.end_date) ||
+    ecSlices[ecSlices.length - 1];
+  const EC_MONTH_NAMES = {
+    1: "Meskerem",
+    2: "Tikimt",
+    3: "Hidar",
+    4: "Tahsas",
+    5: "Tir",
+    6: "Yekatit",
+    7: "Megabit",
+    8: "Miazia",
+    9: "Ginbot",
+    10: "Sene",
+    11: "Hamle",
+    12: "Nehase",
+    13: "Nehase",
+  };
+  return {
+    ecMonthName: EC_MONTH_NAMES[ec.month] || currentSlice?.label || "EC Month",
+    mtdStart: currentSlice ? currentSlice.start_date : ytdStart,
+    mtdEnd: currentSlice ? (currentSlice.end_date < refDateStr ? currentSlice.end_date : refDateStr) : refDateStr,
+    ytdStart,
+    ytdEnd: refDateStr,
+  };
+}
 
 function buildOperationalWindow(reportDate) {
   const start = new Date(`${reportDate}T08:00:00.000Z`);
@@ -652,10 +700,9 @@ async function getOperationsDashboard(query = {}, scopedProducerId = null) {
     workflowSummary[row.status] = Number(row.cnt || 0);
   }
 
-  // MTD & YTD sums from approved reports
+  // MTD & YTD using EC fiscal calendar (Hamle 1 – Sene 30, Nehase + Pagume merged)
   const refDate = latest?.report_date || new Date().toISOString().slice(0, 10);
-  const refMonth = refDate.slice(0, 7);
-  const refYear = refDate.slice(0, 4);
+  const ecWin = getEcMonthAndYtdWindow(refDate);
 
   // Period-filtered reports for dynamic analytics
   let periodReports = approvedReports;
@@ -667,9 +714,13 @@ async function getOperationsDashboard(query = {}, scopedProducerId = null) {
     const startStr = startDt.toISOString().slice(0, 10);
     periodReports = approvedReports.filter((r) => r.report_date >= startStr && r.report_date <= latest.report_date);
   } else if (periodFilter === "monthly") {
-    periodReports = approvedReports.filter((r) => String(r.report_date).startsWith(refMonth));
+    periodReports = approvedReports.filter(
+      (r) => String(r.report_date) >= ecWin.mtdStart && String(r.report_date) <= ecWin.mtdEnd
+    );
   } else if (periodFilter === "ytd") {
-    periodReports = approvedReports.filter((r) => String(r.report_date).startsWith(refYear));
+    periodReports = approvedReports.filter(
+      (r) => String(r.report_date) >= ecWin.ytdStart && String(r.report_date) <= ecWin.ytdEnd
+    );
   }
 
   // Collect available units & compute dynamic observation-based analytics
@@ -766,10 +817,11 @@ async function getOperationsDashboard(query = {}, scopedProducerId = null) {
       ? "Mixed"
       : "";
 
+  const isMixedUnits = !unitCodeFilter && uniqueUnits.length > 1;
   const sumAllObs = matchedObs.reduce((s, m) => s + m.value, 0);
   const selectedAggType = itemFilter && matchedObs[0]?.aggregation_type ? matchedObs[0].aggregation_type : "sum";
   const aggregatedTotal =
-    matchedObs.length === 0
+    matchedObs.length === 0 || isMixedUnits
       ? null
       : selectedAggType === "closing_snapshot"
       ? Number(matchedObs[0].value.toFixed(2))
@@ -777,15 +829,16 @@ async function getOperationsDashboard(query = {}, scopedProducerId = null) {
       ? Number((sumAllObs / matchedObs.length).toFixed(2))
       : Number(sumAllObs.toFixed(2));
 
-  const latestObsVal = allPeriodReportTotals[0]?.total ?? null;
-  const prevObsVal = allPeriodReportTotals[1]?.total ?? null;
+  const latestObsVal = isMixedUnits ? null : allPeriodReportTotals[0]?.total ?? null;
+  const prevObsVal = isMixedUnits ? null : allPeriodReportTotals[1]?.total ?? null;
   const totalSubmissionsCount =
     workflowSummary.draft + workflowSummary.submitted + workflowSummary.approved + workflowSummary.returned;
   const approvalRatePct =
-    totalSubmissionsCount > 0 ? Number(((workflowSummary.approved / totalSubmissionsCount) * 100).toFixed(1)) : 0;
+    totalSubmissionsCount > 0 ? Number(((workflowSummary.approved / totalSubmissionsCount) * 100).toFixed(1)) : null;
 
   const dynamicSummary = {
     total_output: aggregatedTotal,
+    is_mixed_units: isMixedUnits,
     aggregation_type: selectedAggType,
     unit_symbol: resolvedUnitSymbol,
     change_pct: pctChange(latestObsVal, prevObsVal),
@@ -797,14 +850,20 @@ async function getOperationsDashboard(query = {}, scopedProducerId = null) {
     pending_or_returned: workflowSummary.submitted + workflowSummary.returned + workflowSummary.draft,
     approval_rate_pct: approvalRatePct,
     average_per_report:
-      perReportTotals.length > 0 ? Number((sumAllObs / perReportTotals.length).toFixed(2)) : null,
+      !isMixedUnits && perReportTotals.length > 0 ? Number((sumAllObs / perReportTotals.length).toFixed(2)) : null,
     latest_value: latestObsVal !== null ? Number(latestObsVal.toFixed(2)) : null,
     latest_date: allPeriodReportTotals[0]?.report_date || latest?.report_date || null,
     period: periodFilter,
+    mtd_label: `Month to date (${ecWin.ecMonthName})`,
+    ytd_label: "Year to date (from Hamle 1)",
   };
 
-  const mtdRows = approvedReports.filter((r) => String(r.report_date).startsWith(refMonth));
-  const ytdRows = approvedReports.filter((r) => String(r.report_date).startsWith(refYear));
+  const mtdRows = approvedReports.filter(
+    (r) => String(r.report_date) >= ecWin.mtdStart && String(r.report_date) <= ecWin.mtdEnd
+  );
+  const ytdRows = approvedReports.filter(
+    (r) => String(r.report_date) >= ecWin.ytdStart && String(r.report_date) <= ecWin.ytdEnd
+  );
   const sumField = (rows, field) =>
     Number(rows.reduce((s, r) => s + num(r[field]), 0).toFixed(2));
 

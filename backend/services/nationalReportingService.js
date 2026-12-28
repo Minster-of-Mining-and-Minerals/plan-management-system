@@ -802,8 +802,13 @@ class NationalReportingService {
     const calendarSystem = plan
       ? plan.calendar_system
       : normalizeCalendarSystem(data.calendar_system || "EC");
-    let startDate = plan ? plan.start_date : (data.effective_start_date ? String(data.effective_start_date).trim() : "2026-07-08");
-    let endDate = plan ? plan.end_date : (data.effective_end_date ? String(data.effective_end_date).trim() : "2027-07-07");
+    if (!plan && (!data.effective_start_date || !String(data.effective_start_date).trim())) {
+      const err = new Error("Effective start date is required when creating a KPI without a reporting plan.");
+      err.status = 400;
+      throw err;
+    }
+    let startDate = plan ? plan.start_date : String(data.effective_start_date).trim();
+    let endDate = plan ? plan.end_date : (data.effective_end_date ? String(data.effective_end_date).trim() : calculateAnnualEndDate(startDate, calendarSystem));
 
     const requirement = await NationalReportingRequirement.create({
       plan_id: plan ? plan.plan_id : (data.plan_id || null),
@@ -1832,9 +1837,10 @@ class NationalReportingService {
 
     const totalAssignedRegionsCount = assignedRegionMap.size;
 
-    // Published records for the filter period
+    // Published & clarification records for the filter period (N6: separate clarification_requested)
     const pubWhere = {
       status: { [Op.in]: ["published", "clarification_requested"] },
+      superseded_by_id: null,
     };
     if (filterByYear && !yearMatchingPlanIds) {
       pubWhere.reporting_year = currentYear;
@@ -1849,7 +1855,7 @@ class NationalReportingService {
       pubWhere.requirement_id = requirementIdFilter;
     }
 
-    const publishedRecords = await NationalPublishedRecord.findAll({
+    const allFetchedRecords = await NationalPublishedRecord.findAll({
       where: pubWhere,
       include: [
         { model: NationalReportingRequirement, as: "requirement", where: reqIncludeWhere, required: true },
@@ -1857,7 +1863,87 @@ class NationalReportingService {
       ],
     });
 
+    const publishedRecords = allFetchedRecords.filter((r) => r.status === "published");
+    const clarificationRequestedCount = allFetchedRecords.filter((r) => r.status === "clarification_requested").length;
     const totalPublishedSubmissions = publishedRecords.length;
+
+    // Helper: compute due periods, submitted due periods, and due-period target for an assignment (N1 & N5)
+    const nowMs = Date.now();
+    const computeAssignmentPeriodStats = (assignment, recordsForAssignment) => {
+      const req = assignment.requirement;
+      if (!req) {
+        return { dueCount: 0, submittedCount: 0, missingCount: 0, dueTarget: null };
+      }
+      const startDate = assignment.effective_start_date || req.effective_start_date || req.plan?.start_date;
+      const endDate = assignment.effective_end_date || req.effective_end_date || req.plan?.end_date;
+      const freq = assignment.frequency_override || req.frequency || "quarterly";
+      if (!startDate || !endDate) {
+        return { dueCount: 0, submittedCount: 0, missingCount: 0, dueTarget: null };
+      }
+      const effectiveCalendar = normalizeCalendarSystem(
+        assignment.calendar_system_override || req.calendar_system || req.plan?.calendar_system || "EC"
+      );
+      const periods = generateReportingPeriods(startDate, endDate, freq, effectiveCalendar);
+      const lockOverrides = assignment.lock_overrides || {};
+      const deadlineDays = req.submission_deadline_days != null ? Number(req.submission_deadline_days) : 15;
+
+      const filteredPeriods = periods.filter((p) => {
+        if (!p.start_date || !p.end_date) return false;
+        if (periodLabel && periodLabel !== "all" && p.period_label.trim().toLowerCase() !== periodLabel.trim().toLowerCase()) {
+          return false;
+        }
+        return true;
+      });
+
+      const duePeriods = [];
+      for (const p of filteredPeriods) {
+        const key = p.period_label.trim().toUpperCase();
+        const override = lockOverrides[key] || lockOverrides[p.period_label];
+        const isManuallyUnlocked = Boolean(override && override.is_unlocked);
+        const e = new Date(p.end_date + "T23:59:59").getTime() + deadlineDays * 86400000;
+        if (!isManuallyUnlocked && nowMs > e) {
+          duePeriods.push(p);
+        }
+      }
+
+      const publishedLabels = new Set(
+        (recordsForAssignment || []).map((r) => String(r.reporting_period_label || "").trim().toLowerCase())
+      );
+      const submittedDueCount = duePeriods.filter((p) =>
+        publishedLabels.has(p.period_label.trim().toLowerCase())
+      ).length;
+
+      let dueTarget = null;
+      if (periodLabel && periodLabel !== "all") {
+        dueTarget = resolveAssignmentTarget(assignment, periodLabel);
+      } else if (duePeriods.length > 0) {
+        if (assignment.period_targets && typeof assignment.period_targets === "object") {
+          let sum = 0;
+          let found = false;
+          for (const p of duePeriods) {
+            const pt = assignment.period_targets[p.period_label];
+            if (pt !== undefined && pt !== null && pt !== "") {
+              sum += Number(pt);
+              found = true;
+            }
+          }
+          if (found) dueTarget = sum;
+        }
+        if (dueTarget === null && assignment.annual_target != null && periods.length > 0) {
+          const isContinuous = String(req.unit_category || "").toLowerCase() === "percentage";
+          dueTarget = isContinuous
+            ? Number(assignment.annual_target)
+            : (Number(assignment.annual_target) * duePeriods.length) / periods.length;
+        }
+      }
+
+      return {
+        dueCount: duePeriods.length,
+        submittedCount: submittedDueCount,
+        missingCount: Math.max(0, duePeriods.length - submittedDueCount),
+        dueTarget,
+      };
+    };
 
     // 2. Mapped assignments vs unmapped
     let mappedCount = 0;
@@ -1876,7 +1962,6 @@ class NationalReportingService {
     let openWindowsCount = 0;
     let lockedWindowsCount = 0;
     let overriddenWindowsCount = 0;
-    const nowMs = Date.now();
 
     for (const assignment of activeAssignments) {
       const req = assignment.requirement;
@@ -1918,21 +2003,25 @@ class NationalReportingService {
       }
     }
 
-    // 4. Regional compliance & target/actual tracking
+    // 4. Regional compliance & target/actual tracking (N1: period-based due/submitted, N2: no mixed-unit totals)
     const regionalCompliance = [];
     for (const [regionId, region] of assignedRegionMap.entries()) {
       const regionAssignments = activeAssignments.filter((a) => a.region_id === regionId);
       const regionPublished = publishedRecords.filter((p) => p.region_id === regionId);
 
       const assignedCount = regionAssignments.length;
-      const submittedCount = regionPublished.length;
-      const complianceRate = assignedCount > 0 ? Math.round((submittedCount / assignedCount) * 100) : 0;
+      let regDueCount = 0;
+      let regSubmittedDueCount = 0;
+      let regMissingCount = 0;
 
       let regTarget = 0;
       let regTargetHasValue = false;
       let regConfiguredTargetsCount = 0;
       let regActual = 0;
       let regActualHasValue = false;
+      let regAchSum = 0;
+      let regAchCount = 0;
+      const regUnits = new Set();
 
       const pubByReqId = new Map();
       regionPublished.forEach((p) => {
@@ -1942,30 +2031,51 @@ class NationalReportingService {
 
       regionAssignments.forEach((asgn) => {
         const subs = pubByReqId.get(asgn.requirement_id) || [];
-        const configured = resolveAssignmentTarget(asgn, periodLabel);
+        const pStats = computeAssignmentPeriodStats(asgn, subs);
+        regDueCount += pStats.dueCount;
+        regSubmittedDueCount += pStats.submittedCount;
+        regMissingCount += pStats.missingCount;
+
+        if (asgn.requirement?.expected_unit) {
+          regUnits.add(String(asgn.requirement.expected_unit).trim().toLowerCase());
+        }
+
+        const configured = pStats.dueTarget !== null ? pStats.dueTarget : resolveAssignmentTarget(asgn, periodLabel);
+        let asgnTarget = null;
         if (configured !== null) {
+          asgnTarget = configured;
           regTarget += configured;
           regTargetHasValue = true;
           regConfiguredTargetsCount += 1;
         } else {
           const subTarget = subs.find((s) => s.standardized_target != null)?.standardized_target;
           if (subTarget != null) {
-            regTarget += Number(subTarget);
+            asgnTarget = Number(subTarget);
+            regTarget += asgnTarget;
             regTargetHasValue = true;
           }
         }
+        let asgnActual = 0;
+        let asgnHasActual = false;
         subs.forEach((s) => {
           if (s.standardized_actual !== null && s.standardized_actual !== undefined) {
+            asgnActual += Number(s.standardized_actual);
+            asgnHasActual = true;
             regActual += Number(s.standardized_actual);
             regActualHasValue = true;
           }
         });
+        if (asgnTarget != null && asgnTarget > 0 && asgnHasActual) {
+          regAchSum += (asgnActual / asgnTarget) * 100;
+          regAchCount += 1;
+        }
       });
 
+      const complianceRate =
+        regDueCount > 0 ? Math.min(100, Math.round((regSubmittedDueCount / regDueCount) * 100)) : null;
+      const isMixedRegionUnits = regUnits.size > 1;
       const regAchievementRate =
-        regTargetHasValue && regTarget > 0 && regActualHasValue
-          ? Math.round((regActual / regTarget) * 1000) / 10
-          : null;
+        regAchCount > 0 ? Math.round((regAchSum / regAchCount) * 10) / 10 : null;
 
       regionalCompliance.push({
         regionId,
@@ -1973,18 +2083,24 @@ class NationalReportingService {
         regionCode: region.code,
         assignedRequirementsCount: assignedCount,
         configuredTargetsCount: regConfiguredTargetsCount,
-        publishedSubmissionsCount: submittedCount,
-        missingSubmissionsCount: Math.max(0, assignedCount - submittedCount),
+        dueSubmissionsCount: regDueCount,
+        publishedSubmissionsCount: regSubmittedDueCount,
+        missingSubmissionsCount: regMissingCount,
         complianceRate,
-        totalTarget: regTargetHasValue ? Math.round(regTarget * 100) / 100 : null,
-        totalActual: regActualHasValue ? Math.round(regActual * 100) / 100 : null,
+        totalTarget: !isMixedRegionUnits && regTargetHasValue ? Math.round(regTarget * 100) / 100 : null,
+        totalActual: !isMixedRegionUnits && regActualHasValue ? Math.round(regActual * 100) / 100 : null,
         achievementRate: regAchievementRate,
-        status: complianceRate === 100 ? "complete" : complianceRate > 0 ? "partial" : "pending",
+        status:
+          regDueCount > 0 && regMissingCount === 0
+            ? "complete"
+            : regSubmittedDueCount > 0
+            ? "partial"
+            : "pending",
       });
     }
 
     // Sort regional compliance by highest compliance first, then by configured targets
-    regionalCompliance.sort((a, b) => b.complianceRate - a.complianceRate || b.assignedRequirementsCount - a.assignedRequirementsCount);
+    regionalCompliance.sort((a, b) => (b.complianceRate ?? -1) - (a.complianceRate ?? -1) || b.assignedRequirementsCount - a.assignedRequirementsCount);
 
     // 5. Indicator / Requirement Aggregates (Standardized National Totals)
     const customCategories = await NationalReportingCustomCategory.findAll({
@@ -2103,22 +2219,50 @@ class NationalReportingService {
         }
       });
 
+      let kpiDueCount = 0;
+      let kpiSubmittedDueCount = 0;
+
       const assignedRegionsBreakdown = (info.assignments || []).map((asgn) => {
-        const sub = submissions.find((s) => s.region_id === asgn.region_id);
-        const configuredTarget = resolveAssignmentTarget(asgn, periodLabel);
-        const effectiveTarget = configuredTarget !== null
-          ? configuredTarget
-          : (sub?.standardized_target ?? sub?.planned_target ?? null);
+        const regSubs = submissions.filter((s) => s.region_id === asgn.region_id);
+        const pStats = computeAssignmentPeriodStats({ ...asgn, requirement: req }, regSubs);
+        kpiDueCount += pStats.dueCount;
+        kpiSubmittedDueCount += pStats.submittedCount;
+
+        const configuredTarget =
+          pStats.dueTarget !== null ? pStats.dueTarget : resolveAssignmentTarget(asgn, periodLabel);
+        const firstSub = regSubs[0] || null;
+        const isContinuous = String(req.unit_category || "").toLowerCase() === "percentage";
+        const effectiveTarget =
+          configuredTarget !== null
+            ? configuredTarget
+            : (firstSub?.standardized_target ?? firstSub?.planned_target ?? null);
 
         if (effectiveTarget !== null && effectiveTarget !== undefined) {
           totalTarget += Number(effectiveTarget);
           targetHasValue = true;
         }
 
-        const effectiveActual = sub?.standardized_actual ?? sub?.reported_actual ?? null;
-        let regionAchievement = sub?.achievement_percent ?? null;
-        if (regionAchievement == null && effectiveActual != null && effectiveTarget != null && Number(effectiveTarget) > 0) {
+        // N5: with period filter use that period's record; without one use YTD sum (or latest for continuous)
+        let effectiveActual = null;
+        if (periodLabel && periodLabel !== "all") {
+          effectiveActual = firstSub?.standardized_actual ?? firstSub?.reported_actual ?? null;
+        } else if (regSubs.length > 0) {
+          if (isContinuous) {
+            const sorted = [...regSubs].sort((a, b) => String(b.published_at || "").localeCompare(String(a.published_at || "")));
+            effectiveActual = sorted[0]?.standardized_actual ?? sorted[0]?.reported_actual ?? null;
+          } else {
+            effectiveActual = regSubs.reduce(
+              (s, r) => s + Number(r.standardized_actual ?? r.reported_actual ?? 0),
+              0
+            );
+          }
+        }
+
+        let regionAchievement = null;
+        if (effectiveActual != null && effectiveTarget != null && Number(effectiveTarget) > 0) {
           regionAchievement = Math.round((Number(effectiveActual) / Number(effectiveTarget)) * 1000) / 10;
+        } else if (firstSub?.achievement_percent != null && periodLabel && periodLabel !== "all") {
+          regionAchievement = firstSub.achievement_percent;
         }
 
         return {
@@ -2127,20 +2271,21 @@ class NationalReportingService {
           regionName: asgn.region?.name || "Unknown Region",
           regionCode: asgn.region?.code || "",
           isMandatory: asgn.is_mandatory,
-          status: sub ? sub.status : "pending_submission",
-          submissionMethod: sub?.submission_method || asgn.region?.national_reporting_method || "form_based",
-          reportedActual: sub?.reported_actual ?? null,
+          isYtd: !periodLabel || periodLabel === "all",
+          status: firstSub ? firstSub.status : "pending_submission",
+          submissionMethod: firstSub?.submission_method || asgn.region?.national_reporting_method || "form_based",
+          reportedActual: effectiveActual,
           plannedTarget: effectiveTarget,
           annualTarget: asgn.annual_target ?? null,
-          localUnit: sub?.local_unit || req.expected_unit,
-          standardizedActual: sub?.standardized_actual ?? null,
+          localUnit: firstSub?.local_unit || req.expected_unit,
+          standardizedActual: effectiveActual,
           standardizedTarget: effectiveTarget,
           standardizedUnit: req.expected_unit,
           achievementPercent: regionAchievement,
-          publicationReference: sub?.publication_reference || null,
-          publishedAt: sub?.published_at || null,
-          publishedRecordId: sub?.published_record_id || null,
-          narrative: sub?.narrative || null,
+          publicationReference: firstSub?.publication_reference || null,
+          publishedAt: firstSub?.published_at || null,
+          publishedRecordId: firstSub?.published_record_id || null,
+          narrative: firstSub?.narrative || null,
         };
       });
 
@@ -2177,8 +2322,8 @@ class NationalReportingService {
         }
       }
 
-      const submittedRegionsCount = submissions.length;
-      const isCompleteData = submittedRegionsCount >= info.assignedRegionsCount;
+      const submittedRegionsCount = kpiSubmittedDueCount;
+      const isCompleteData = kpiDueCount > 0 && kpiSubmittedDueCount >= kpiDueCount;
 
       const achievementRate =
         targetHasValue && totalTarget > 0 && actualHasValue
@@ -2198,12 +2343,13 @@ class NationalReportingService {
         expectedUnit: req.expected_unit,
         frequency: req.frequency,
         assignedRegionsCount: info.assignedRegionsCount,
+        duePeriodsCount: kpiDueCount,
         submittedRegionsCount,
         isCompleteData,
         dataCompletenessPercent:
-          info.assignedRegionsCount > 0
-            ? Math.round((submittedRegionsCount / info.assignedRegionsCount) * 100)
-            : 0,
+          kpiDueCount > 0
+            ? Math.min(100, Math.round((kpiSubmittedDueCount / kpiDueCount) * 100))
+            : null,
         nationalTotalTarget: targetHasValue ? Math.round(totalTarget * 100) / 100 : null,
         nationalTotalActual: actualHasValue ? Math.round(totalActual * 100) / 100 : null,
         achievementRate,
@@ -2224,20 +2370,31 @@ class NationalReportingService {
     }
 
     const categoryBreakdown = Array.from(categoryBreakdownMap.values()).map((c) => {
-      const roundedTarget = c.targetHasValue ? Math.round(c.totalTarget * 100) / 100 : null;
-      const roundedActual = c.actualHasValue ? Math.round(c.totalActual * 100) / 100 : null;
-      const achRate =
-        roundedTarget != null && roundedTarget > 0 && roundedActual != null
-          ? Math.round((roundedActual / roundedTarget) * 1000) / 10
+      const isMixedCatUnits = c.unitMap.size > 1;
+      const catReqs = requirementSummaries.filter((r) => r.category === c.category);
+      const catDue = catReqs.reduce((s, r) => s + Number(r.duePeriodsCount || 0), 0);
+      const catSub = catReqs.reduce((s, r) => s + Number(r.submittedRegionsCount || 0), 0);
+      const catAchItems = catReqs.filter((r) => r.achievementRate !== null && r.achievementRate !== undefined);
+      const catAvgAch =
+        catAchItems.length > 0
+          ? Math.round((catAchItems.reduce((s, r) => s + Number(r.achievementRate), 0) / catAchItems.length) * 10) / 10
           : null;
+      const roundedTarget = !isMixedCatUnits && c.targetHasValue ? Math.round(c.totalTarget * 100) / 100 : null;
+      const roundedActual = !isMixedCatUnits && c.actualHasValue ? Math.round(c.totalActual * 100) / 100 : null;
+      const achRate = isMixedCatUnits
+        ? catAvgAch
+        : roundedTarget != null && roundedTarget > 0 && roundedActual != null
+        ? Math.round((roundedActual / roundedTarget) * 1000) / 10
+        : null;
       return {
         category: c.category,
         categoryLabel: c.categoryLabel,
         icon: c.icon,
         mandateLevel: c.mandateLevel,
         assignmentsCount: c.assignmentsCount,
-        publishedCount: c.publishedCount,
-        complianceRate: c.assignmentsCount > 0 ? Math.round((c.publishedCount / c.assignmentsCount) * 100) : 0,
+        duePeriodsCount: catDue,
+        publishedCount: catSub,
+        complianceRate: catDue > 0 ? Math.min(100, Math.round((catSub / catDue) * 100)) : null,
         totalTarget: roundedTarget,
         totalActual: roundedActual,
         achievementRate: achRate,
@@ -2249,10 +2406,14 @@ class NationalReportingService {
       };
     });
 
+    const kpiWithAch = requirementSummaries.filter((r) => r.achievementRate !== null && r.achievementRate !== undefined);
     const overallAchievementRate =
-      globalTargetHasValue && globalAggregateTarget > 0 && globalActualHasValue
-        ? Math.round((globalAggregateActual / globalAggregateTarget) * 1000) / 10
+      kpiWithAch.length > 0
+        ? Math.round((kpiWithAch.reduce((s, r) => s + Number(r.achievementRate), 0) / kpiWithAch.length) * 10) / 10
         : null;
+    const totalDuePeriods = regionalCompliance.reduce((s, r) => s + Number(r.dueSubmissionsCount || 0), 0);
+    const totalSubmittedDuePeriods = regionalCompliance.reduce((s, r) => s + Number(r.publishedSubmissionsCount || 0), 0);
+    const totalMissingDuePeriods = regionalCompliance.reduce((s, r) => s + Number(r.missingSubmissionsCount || 0), 0);
 
     const aggregateTargetsByUnit = Array.from(unitTotalsMap.values())
       .map((u) => {
@@ -2287,13 +2448,15 @@ class NationalReportingService {
         mappedAssignmentsCount: mappedCount,
         confirmedAssignmentsCount: confirmedCount,
         totalPublishedSubmissions,
-        missingSubmissionsCount: Math.max(0, totalAssignmentsCount - totalPublishedSubmissions),
+        clarificationRequestedCount,
+        dueSubmissionsCount: totalDuePeriods,
+        missingSubmissionsCount: totalMissingDuePeriods,
         overallNationalComplianceRate:
-          totalAssignmentsCount > 0
-            ? Math.round((totalPublishedSubmissions / totalAssignmentsCount) * 100)
-            : 0,
-        aggregateTarget: globalTargetHasValue ? Math.round(globalAggregateTarget * 100) / 100 : null,
-        aggregateActual: globalActualHasValue ? Math.round(globalAggregateActual * 100) / 100 : null,
+          totalDuePeriods > 0
+            ? Math.min(100, Math.round((totalSubmittedDuePeriods / totalDuePeriods) * 100))
+            : null,
+        aggregateTarget: unitTotalsMap.size === 1 && globalTargetHasValue ? Math.round(globalAggregateTarget * 100) / 100 : null,
+        aggregateActual: unitTotalsMap.size === 1 && globalActualHasValue ? Math.round(globalAggregateActual * 100) / 100 : null,
         aggregateTargetsByUnit,
         overallAchievementRate,
         openWindowsCount,

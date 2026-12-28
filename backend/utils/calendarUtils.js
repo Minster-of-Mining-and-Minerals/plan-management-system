@@ -813,6 +813,22 @@ function getPeriodBoundaries(startDateStr, endDateStr, frequencyOrMode, periodIn
   return periods.find((p) => p.period_label.toLowerCase() === needle) || null;
 }
 
+function getCurrentFiscalYearDefaults(calendarSystem = "GC") {
+  const cal = normalizeCalendarSystem(calendarSystem);
+  if (cal === "EC") {
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const ec = convertGregorianToEthiopian(todayIso);
+    if (ec) {
+      const fiscalStartEcYear = ec.month >= 11 ? ec.year : ec.year - 1;
+      const startDate = convertEthiopianToGregorian(fiscalStartEcYear, 11, 1).dateStr;
+      const endDate = calculateCalendarAnnualEndDate(startDate, "EC");
+      return { startYear: fiscalStartEcYear, startDate, endDate, calendarSystem: "EC" };
+    }
+  }
+  const y = new Date().getUTCFullYear();
+  return { startYear: y, startDate: `${y}-01-01`, endDate: `${y}-12-31`, calendarSystem: "GC" };
+}
+
 module.exports = {
   Kenat,
   VALID_CALENDAR_SYSTEMS,
@@ -841,4 +857,5 @@ module.exports = {
   enumerateCalendarAnnualSlices,
   generateCalendarPeriods,
   getPeriodBoundaries,
+  getCurrentFiscalYearDefaults,
 };

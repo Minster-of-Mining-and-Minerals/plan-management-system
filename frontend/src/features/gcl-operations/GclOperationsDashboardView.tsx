@@ -426,7 +426,13 @@ export function GclOperationsDashboardView({ producerId }: { producerId?: string
                   {scopeTitle}
                 </div>
                 <div className="text-lg font-extrabold text-slate-900 dark:text-slate-100 mt-0.5 font-mono">
-                  {fmt(dyn?.total_output)} {unitLabel && <span className="text-xs font-bold">{unitLabel}</span>}
+                  {dyn?.is_mixed_units ? (
+                    <span className="text-xs font-medium text-amber-600">Select unit or item</span>
+                  ) : (
+                    <>
+                      {fmt(dyn?.total_output)} {unitLabel && <span className="text-xs font-bold">{unitLabel}</span>}
+                    </>
+                  )}
                 </div>
                 <div className="mt-1">{renderDelta(dyn?.change_pct)}</div>
               </div>
@@ -463,7 +469,7 @@ export function GclOperationsDashboardView({ producerId }: { producerId?: string
                 <div className="text-lg font-extrabold text-slate-900 dark:text-slate-100 mt-0.5 font-mono">
                   {dyn?.approved_submissions ?? 0} / {dyn?.total_submissions ?? 0}{" "}
                   <span className="text-xs font-bold text-emerald-600">
-                    ({dyn?.approval_rate_pct ?? 0}%)
+                    ({dyn?.approval_rate_pct !== null && dyn?.approval_rate_pct !== undefined ? `${dyn.approval_rate_pct}%` : "N/A"})
                   </span>
                 </div>
                 <div className="mt-1 text-[11px] text-slate-500">
@@ -571,8 +577,8 @@ export function GclOperationsDashboardView({ producerId }: { producerId?: string
                 <tr>
                   <th className="py-2 px-3">Item</th>
                   <th className="py-2 px-2">Unit</th>
-                  <th className="py-2 px-3 text-right">MTD</th>
-                  <th className="py-2 px-3 text-right">YTD</th>
+                  <th className="py-2 px-3 text-right">{dashboard?.dynamic_summary?.mtd_label || "MTD"}</th>
+                  <th className="py-2 px-3 text-right">{dashboard?.dynamic_summary?.ytd_label || "YTD"}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">

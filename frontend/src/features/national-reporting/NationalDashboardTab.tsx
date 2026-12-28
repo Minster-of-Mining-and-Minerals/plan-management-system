@@ -976,10 +976,10 @@ export function NationalDashboardTab() {
           <CardContent className="p-4 pt-1 flex items-center justify-between">
             <div>
               <div className="text-2xl font-bold font-mono text-teal-700 dark:text-teal-400">
-                {kpis.overallAchievementRate != null ? `${kpis.overallAchievementRate}%` : "0%"}
+                {kpis.overallAchievementRate != null ? `${kpis.overallAchievementRate}%` : "N/A"}
               </div>
               <span className="text-[10px] text-teal-600/80 dark:text-teal-400/80">
-                Actual achievement vs configured target
+                Average per-KPI achievement vs due target
               </span>
             </div>
             <div className="p-2.5 rounded-lg bg-teal-100 dark:bg-teal-900/60 text-teal-700 dark:text-teal-300">
@@ -1048,7 +1048,7 @@ export function NationalDashboardTab() {
           <CardContent className="p-4 pt-0 flex items-center justify-between">
             <div>
               <div className="text-2xl font-bold text-teal-700 dark:text-teal-400">
-                {kpis.overallNationalComplianceRate}%
+                {kpis.overallNationalComplianceRate != null ? `${kpis.overallNationalComplianceRate}%` : "N/A"}
               </div>
               <span className="text-[10px] text-slate-400">
                 Fulfillment of assigned KPIs
@@ -1180,19 +1180,19 @@ export function NationalDashboardTab() {
                   <div className="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-2 overflow-hidden mb-1.5">
                     <div
                       className={`h-full rounded-full transition-all duration-300 ${
-                        cat.complianceRate >= 80
+                        (cat.complianceRate ?? 0) >= 80
                           ? "bg-emerald-600"
-                          : cat.complianceRate >= 50
+                          : (cat.complianceRate ?? 0) >= 50
                           ? "bg-teal-500"
                           : "bg-amber-500"
                       }`}
-                      style={{ width: `${Math.min(100, cat.complianceRate)}%` }}
+                      style={{ width: `${Math.min(100, cat.complianceRate ?? 0)}%` }}
                     />
                   </div>
                   <div className="space-y-1">
                     <div className="flex items-center justify-between text-[11px] text-slate-500">
                       <span className="font-mono font-bold text-slate-800 dark:text-slate-200">
-                        {cat.complianceRate}% Submitted
+                        {cat.complianceRate != null ? `${cat.complianceRate}% Submitted` : "N/A"}
                       </span>
                       {(!cat.totalsByUnit || cat.totalsByUnit.length === 0) && (
                         <span className="font-mono text-[10px] text-slate-600 dark:text-slate-400">

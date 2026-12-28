@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo, useEffect } from "react";
+import { getCurrentFiscalYearDefaults, getCalendarDateParts } from "@/utils/calendarUtils";
 import { useParams, useRouter } from "next/navigation";
 import { Link } from "@/i18n/navigation";
 import { ColumnDef } from "@tanstack/react-table";
@@ -72,9 +73,10 @@ export function RegionalPlanVersionTable() {
   const [selectedPlan, setSelectedPlan] = useState<RegionalPlanVersion | null>(null);
 
   // Form states
+  const ecDefaults = useMemo(() => getCurrentFiscalYearDefaults("EC"), []);
   const [draftName, setDraftName] = useState("");
-  const [startYear, setStartYear] = useState(new Date().getFullYear());
-  const [startDate, setStartDate] = useState(`${new Date().getFullYear()}-01-01`);
+  const [startYear, setStartYear] = useState(ecDefaults.startYear);
+  const [startDate, setStartDate] = useState(ecDefaults.startDate);
   const [durationYears, setDurationYears] = useState(5);
   const [selectedRuleId, setSelectedRuleId] = useState("");
   const [basedOnVersionId, setBasedOnVersionId] = useState("");
@@ -101,8 +103,8 @@ export function RegionalPlanVersionTable() {
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [editingPlan, setEditingPlan] = useState<RegionalPlanVersion | null>(null);
   const [editDraftName, setEditDraftName] = useState("");
-  const [editStartYear, setEditStartYear] = useState(new Date().getFullYear());
-  const [editStartDate, setEditStartDate] = useState(`${new Date().getFullYear()}-01-01`);
+  const [editStartYear, setEditStartYear] = useState(ecDefaults.startYear);
+  const [editStartDate, setEditStartDate] = useState(ecDefaults.startDate);
   const [editDurationYears, setEditDurationYears] = useState(5);
   const [editRuleId, setEditRuleId] = useState("");
 
@@ -110,6 +112,13 @@ export function RegionalPlanVersionTable() {
     () => rules.filter((r) => !r.owned_by_plan_version_id),
     [rules]
   );
+
+  useEffect(() => {
+    const cal = (config as any)?.calendar_system || "EC";
+    const defs = getCurrentFiscalYearDefaults(cal);
+    setStartYear(defs.startYear);
+    setStartDate(defs.startDate);
+  }, [(config as any)?.calendar_system]);
 
   useEffect(() => {
     if (templateRules.length > 0 && !selectedRuleId) {
@@ -129,7 +138,7 @@ export function RegionalPlanVersionTable() {
     setEditingPlan(plan);
     setEditDraftName(plan.draft_name);
     setEditStartYear(plan.start_year);
-    setEditStartDate(plan.planning_start_date || `${plan.start_year}-01-01`);
+    setEditStartDate(plan.planning_start_date || getCurrentFiscalYearDefaults((plan as any).calendar_system || "EC").startDate);
     setEditDurationYears(plan.planning_duration_years);
     setEditRuleId(plan.regional_plan_rule_id || "");
     setIsEditOpen(true);
@@ -604,7 +613,8 @@ export function RegionalPlanVersionTable() {
                     onChange={(e) => {
                       setStartDate(e.target.value);
                       if (e.target.value) {
-                        const y = new Date(e.target.value).getFullYear();
+                        const cal = ((config as any)?.calendar_system || "EC") as "EC" | "GC";
+                    const y = getCalendarDateParts(e.target.value, cal)?.year || new Date(e.target.value).getFullYear();
                         if (!isNaN(y)) setStartYear(y);
                       }
                     }}
@@ -767,7 +777,8 @@ export function RegionalPlanVersionTable() {
                   onChange={(e) => {
                     setEditStartDate(e.target.value);
                     if (e.target.value) {
-                      const y = new Date(e.target.value).getFullYear();
+                      const cal = ((config as any)?.calendar_system || "EC") as "EC" | "GC";
+                    const y = getCalendarDateParts(e.target.value, cal)?.year || new Date(e.target.value).getFullYear();
                       if (!isNaN(y)) setEditStartYear(y);
                     }
                   }}

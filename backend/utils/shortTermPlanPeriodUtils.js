@@ -374,10 +374,16 @@ function summarizeAssignmentProgress(kpi, assignment, divisions, reports = [], w
     if (latestNumericActual !== null) overallActual = latestNumericActual;
   }
 
-  const overallAchievementPercent =
+  const rawAchievementPercent =
     allocatedTarget && allocatedTarget > 0 && numericReportsCount > 0
-      ? Math.min(100, Math.round((overallActual / allocatedTarget) * 1000) / 10)
+      ? Math.round((overallActual / allocatedTarget) * 1000) / 10
       : null;
+  const overallAchievementPercent =
+    rawAchievementPercent !== null ? Math.min(100, rawAchievementPercent) : null;
+  const overAchievementPercent =
+    rawAchievementPercent !== null && rawAchievementPercent > 100
+      ? Math.round((rawAchievementPercent - 100) * 10) / 10
+      : 0;
 
   return {
     divisions: enrichedDivisions,
@@ -392,6 +398,7 @@ function summarizeAssignmentProgress(kpi, assignment, divisions, reports = [], w
       effective_evaluation_mode: evalMode,
       overall_actual: numericReportsCount > 0 ? overallActual : null,
       overall_achievement_percent: overallAchievementPercent,
+      over_achievement_percent: overAchievementPercent,
       today_gc: todayGc,
       today_ec: todayEc,
     },
@@ -476,10 +483,16 @@ function summarizeAssignmentByPeriodScope(kpi, assignment, divisions, reports = 
 
   const overallActual = fullResult.summary.overall_actual;
   const numericReportsCount = fullResult.summary.numeric_reports_count;
-  const cascadedAchievementPercent =
+  const rawCascadedPercent =
     cascadedTarget && cascadedTarget > 0 && numericReportsCount > 0 && overallActual !== null
-      ? Math.min(100, Math.round((overallActual / cascadedTarget) * 1000) / 10)
+      ? Math.round((overallActual / cascadedTarget) * 1000) / 10
       : null;
+  const cascadedAchievementPercent =
+    rawCascadedPercent !== null ? Math.min(100, rawCascadedPercent) : null;
+  const cascadedOverAchievementPercent =
+    rawCascadedPercent !== null && rawCascadedPercent > 100
+      ? Math.round((rawCascadedPercent - 100) * 10) / 10
+      : 0;
 
   return {
     divisions: fullResult.divisions,
@@ -487,6 +500,7 @@ function summarizeAssignmentByPeriodScope(kpi, assignment, divisions, reports = 
       ...fullResult.summary,
       allocated_target: cascadedTarget,
       overall_achievement_percent: cascadedAchievementPercent,
+      over_achievement_percent: cascadedOverAchievementPercent,
     },
   };
 }

@@ -999,11 +999,11 @@ async function getCenterReportAnalytics(centerId, query = {}, actor = null) {
 
   const companyIds = [...companyMap.values()].map((c) => c.company_id).filter(Boolean);
 
-  // Fetch Company Production Reports for involved companies in the date window
-  // (or if no company purchases exist yet on that date, still check reports on that date)
+  // Fetch approved & pending Gold Company Production Reports in the date window
+  // (exclude draft, superseded, rejected, and non-gold items)
   const prodReportWhere = {
     report_date: dateFrom === dateTo ? dateFrom : { [Op.between]: [dateFrom, dateTo] },
-    status: { [Op.ne]: "draft" },
+    status: { [Op.in]: ["approved", "submitted"] },
   };
   if (companyIds.length > 0) {
     prodReportWhere.company_id = { [Op.in]: companyIds };
@@ -1014,7 +1014,12 @@ async function getCenterReportAnalytics(centerId, query = {}, actor = null) {
     include: [
       { model: Company, as: "company", attributes: ["company_id", "name", "code"] },
       { model: CompanyLicense, as: "license", attributes: ["license_id", "license_number", "license_name"] },
-      { model: ProductionItem, as: "productionItem", attributes: ["production_item_id", "name", "code"] },
+      {
+        model: ProductionItem,
+        as: "productionItem",
+        attributes: ["production_item_id", "name", "code", "base_unit_id"],
+        include: [{ model: GoldMeasurementUnit, as: "baseUnit", attributes: ["unit_id", "name", "code", "symbol"], required: false }],
+      },
       { model: GoldMeasurementUnit, as: "reportedUnit", attributes: ["unit_id", "name", "code", "symbol"] },
       {
         model: CompanyProductionTarget,
@@ -1027,9 +1032,28 @@ async function getCenterReportAnalytics(centerId, query = {}, actor = null) {
     order: [["report_date", "DESC"], ["created_at", "DESC"]],
   });
 
-  // Aggregate production reports per company
+  const isGoldProductionItem = (item) => {
+    const label = `${item?.name || ""} ${item?.code || ""}`.trim();
+    return /gold|\bau\b/i.test(label);
+  };
+
+  const toGramsFactor = (unit) => {
+    const code = String(unit?.code || unit?.symbol || unit?.name || "").trim().toLowerCase();
+    if (code === "kg" || code === "kilogram" || code === "kilograms") return 1000;
+    if (code === "t" || code === "ton" || code === "tons" || code === "tonne" || code === "tonnes") return 1000000;
+    if (code === "oz" || code === "toz" || code === "troy_oz" || code === "troy ounce") return 31.1034768;
+    return 1; // g / gram / canonical
+  };
+
+  // Aggregate approved gold production reports per company (with pending tracked separately)
   const prodAggByCompany = new Map();
+  const seenTargetsByCompany = new Map();
+  const goldProductionReports = [];
+
   for (const r of productionReports) {
+    if (!isGoldProductionItem(r.productionItem)) continue;
+    goldProductionReports.push(r);
+
     const cid = r.company_id;
     if (!prodAggByCompany.has(cid)) {
       prodAggByCompany.set(cid, {
@@ -1037,21 +1061,37 @@ async function getCenterReportAnalytics(centerId, query = {}, actor = null) {
         company_name: r.company?.name || "Company",
         company_code: r.company?.code || "",
         reported_production_qty: 0,
+        pending_gold_quantity: 0,
         target_quantity: 0,
         report_count: 0,
         approved_count: 0,
         latest_status: r.status,
       });
+      seenTargetsByCompany.set(cid, new Set());
     }
     const agg = prodAggByCompany.get(cid);
-    const normQty = parseFloat(r.normalized_quantity) || 0;
-    const targetQty = parseFloat(r.targetPeriod?.target_quantity_base ?? r.targetPeriod?.target_quantity ?? 0) || 0;
-    agg.reported_production_qty = parseFloat((agg.reported_production_qty + normQty).toFixed(4));
-    if (targetQty > 0 && agg.target_quantity === 0) {
-      agg.target_quantity = parseFloat(targetQty.toFixed(4));
+    const unitForQty = r.reportedUnit || r.productionItem?.baseUnit;
+    const rawQty = r.quantity_reported !== null && r.quantity_reported !== undefined
+      ? parseFloat(r.quantity_reported)
+      : parseFloat(r.normalized_quantity);
+    const qtyInGrams = (Number.isFinite(rawQty) ? rawQty : 0) * toGramsFactor(unitForQty);
+
+    if (r.status === "approved") {
+      agg.reported_production_qty = parseFloat((agg.reported_production_qty + qtyInGrams).toFixed(4));
+      agg.approved_count += 1;
+      agg.report_count += 1;
+    } else if (r.status === "submitted") {
+      agg.pending_gold_quantity = parseFloat((agg.pending_gold_quantity + qtyInGrams).toFixed(4));
     }
-    agg.report_count += 1;
-    if (r.status === "approved") agg.approved_count += 1;
+
+    const tId = r.targetPeriod?.target_id;
+    const seenTargets = seenTargetsByCompany.get(cid);
+    if (tId && !seenTargets.has(tId)) {
+      seenTargets.add(tId);
+      const rawTarget = parseFloat(r.targetPeriod?.target_quantity_base ?? r.targetPeriod?.target_quantity ?? 0) || 0;
+      const targetInGrams = rawTarget * toGramsFactor(r.productionItem?.baseUnit || r.reportedUnit);
+      agg.target_quantity = parseFloat((agg.target_quantity + targetInGrams).toFixed(4));
+    }
   }
 
   // Merge company sales & company production reports into Company Variance Summary

@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Loader2, CheckCircle2, AlertCircle } from "lucide-react";
 import { actionFeedback } from "@/components/action-feedback";
+import { getCurrentFiscalYearDefaults } from "@/utils/calendarUtils";
 import {
   useFinalizeRegionalPlanDraftMutation,
   useGetRegionalDraftFinalizationReadinessQuery,
@@ -65,14 +66,15 @@ export function FinalizeRegionalPlanDraftModal({
       ? version.end_year - version.start_year + 1
       : 3);
 
-  const startYear = version.start_year || new Date().getFullYear();
+  const calDefaults = getCurrentFiscalYearDefaults((version as any).calendar_system || "EC");
+  const startYear = version.start_year || calDefaults.startYear;
   const calculatedEndYear = startYear + durationYears - 1;
   const normalizedVersionForPeriod = {
     ...version,
     start_year: startYear,
     end_year: calculatedEndYear,
-    planning_start_date: `${startYear}-01-01`,
-    planning_end_date: `${calculatedEndYear}-12-31`,
+    planning_start_date: (version as any).planning_start_date || calDefaults.startDate,
+    planning_end_date: (version as any).planning_end_date || calDefaults.endDate,
   };
 
   return (

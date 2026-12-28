@@ -22,6 +22,8 @@ const {
   normalizeCalendarSystem,
   computeCalendarPlanningPeriodEnd,
   resolveCanonicalDateInput,
+  getCalendarDateParts,
+  getCurrentFiscalYearDefaults,
 } = require("../utils/calendarUtils");
 
 const {
@@ -1400,17 +1402,19 @@ async function createRegionalPlanDraft(regionId, payload, userId) {
       planningEndDate = period.planning_end_date;
     } else {
       if (canonicalStart) {
-        const dt = new Date(canonicalStart);
-        startYear = dt.getFullYear();
-        startMonth = dt.getMonth() + 1;
+        const parts = getCalendarDateParts(canonicalStart, calendarSystem);
+        startYear = parts?.year || new Date(canonicalStart).getUTCFullYear();
+        startMonth = parts?.month || (new Date(canonicalStart).getUTCMonth() + 1);
       } else {
-        startYear = parseInt(payload.start_year || new Date().getFullYear(), 10);
-        startMonth = parseInt(payload.start_month || 1, 10);
+        const defaults = getCurrentFiscalYearDefaults(calendarSystem);
+        startYear = parseInt(payload.start_year || defaults.startYear, 10);
+        startMonth = parseInt(payload.start_month || (calendarSystem === "EC" ? 11 : 1), 10);
       }
       endYear = startYear + duration - 1;
-      endMonth = parseInt(payload.end_month || 12, 10);
-      planningStartDate = canonicalStart || `${startYear}-01-01`;
-      planningEndDate = payload.planning_end_date || `${endYear}-12-31`;
+      endMonth = parseInt(payload.end_month || (calendarSystem === "EC" ? 10 : 12), 10);
+      const defaults = getCurrentFiscalYearDefaults(calendarSystem);
+      planningStartDate = canonicalStart || defaults.startDate;
+      planningEndDate = payload.planning_end_date || defaults.endDate;
     }
 
     const count = await RegionalPlanVersion.count({
@@ -3847,7 +3851,7 @@ async function getRegionalDraftFinalizationReadiness(versionId, regionId) {
     }
   }
 
-  const startYear = version.start_year || new Date().getFullYear();
+  const startYear = version.start_year || getCurrentFiscalYearDefaults(version.calendar_system || "EC").startYear;
   const duration = parseInt(
     version.planning_duration_years ||
       (version.end_year ? version.end_year - startYear + 1 : 1),
@@ -3894,7 +3898,7 @@ async function finalizeRegionalPlanDraft(versionId, regionId, userId) {
     }
 
     const now = new Date();
-    const startYear = version.start_year || new Date().getFullYear();
+    const startYear = version.start_year || getCurrentFiscalYearDefaults(version.calendar_system || "EC").startYear;
     const duration = parseInt(
       version.planning_duration_years ||
         (version.end_year ? version.end_year - startYear + 1 : 1),

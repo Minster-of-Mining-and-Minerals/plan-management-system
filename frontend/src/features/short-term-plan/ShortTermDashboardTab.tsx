@@ -93,7 +93,7 @@ export function ShortTermDashboardTab({
 
   const [assigneeSearch, setAssigneeSearch] = useState("");
   const [internalKpiSearch, setInternalKpiSearch] = useState("");
-  const [statusCardTab, setStatusCardTab] = useState<"reported" | "approved" | "rejected" | "not_reported">("reported");
+  const [statusCardTab, setStatusCardTab] = useState<"reported" | "approved" | "rejected" | "open" | "not_reported">("reported");
   const {
     sortState: statusSortState,
     toggleSort: toggleStatusSort,
@@ -151,8 +151,11 @@ export function ShortTermDashboardTab({
     const reported = filteredReportStatusItems.filter((i) => i.status === "reported");
     const approved = filteredReportStatusItems.filter((i) => i.status === "approved");
     const rejected = filteredReportStatusItems.filter((i) => i.status === "rejected");
-    const not_reported = filteredReportStatusItems.filter((i) => i.status === "not_reported");
-    return { reported, approved, rejected, not_reported };
+    const open = filteredReportStatusItems.filter((i) => (i.status as string) === "open");
+    const not_reported = filteredReportStatusItems.filter(
+      (i) => (i.status as string) === "missing" || i.status === "not_reported"
+    );
+    return { reported, approved, rejected, open, not_reported };
   }, [filteredReportStatusItems]);
 
   if (isLoading) {
@@ -228,7 +231,9 @@ export function ShortTermDashboardTab({
             <div>
               <p className="text-xs font-medium text-slate-500">Average Achievement</p>
               <p className="text-2xl font-bold text-emerald-600 mt-1">
-                {overview.avg_achievement_percent}%
+                {overview.avg_achievement_percent !== null && overview.avg_achievement_percent !== undefined
+                  ? `${overview.avg_achievement_percent}%`
+                  : "N/A"}
               </p>
               <p className="text-[11px] text-slate-500 mt-1">{formatPeriodScopeLabel(periodScope)}</p>
             </div>
@@ -330,7 +335,9 @@ export function ShortTermDashboardTab({
                     <TableCell className="text-right text-xs">{s.numeric_reports}</TableCell>
                     <TableCell className="text-right text-xs">{s.narrative_only_reports}</TableCell>
                     <TableCell className="text-right text-xs font-semibold text-emerald-700">
-                      {s.avg_achievement_percent}%
+                      {s.avg_achievement_percent !== null && s.avg_achievement_percent !== undefined
+                        ? `${s.avg_achievement_percent}%`
+                        : "N/A"}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -401,11 +408,13 @@ export function ShortTermDashboardTab({
                           <div className="w-20 h-2 bg-slate-100 rounded-full overflow-hidden">
                             <div
                               className="h-full bg-emerald-500"
-                              style={{ width: `${Math.min(100, a.avg_achievement_percent)}%` }}
+                              style={{ width: `${Math.min(100, a.avg_achievement_percent ?? 0)}%` }}
                             />
                           </div>
                           <span className="text-xs font-semibold text-slate-800 w-10 text-right">
-                            {a.avg_achievement_percent}%
+                            {a.avg_achievement_percent !== null && a.avg_achievement_percent !== undefined
+                              ? `${a.avg_achievement_percent}%`
+                              : "N/A"}
                           </span>
                         </div>
                       </TableCell>
@@ -542,6 +551,16 @@ export function ShortTermDashboardTab({
               >
                 <XCircle className="h-3.5 w-3.5" />
                 Rejected ({statusBuckets.rejected.length})
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={statusCardTab === "open" ? "default" : "outline"}
+                className="h-8 text-xs gap-1.5"
+                onClick={() => setStatusCardTab("open")}
+              >
+                <Clock className="h-3.5 w-3.5" />
+                Open Now ({statusBuckets.open.length})
               </Button>
               <Button
                 type="button"

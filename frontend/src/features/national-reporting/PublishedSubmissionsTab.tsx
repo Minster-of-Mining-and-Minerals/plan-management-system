@@ -46,7 +46,7 @@ export function PublishedSubmissionsTab() {
   const searchQuery = searchParams.get("search") || "";
 
   const currentYear = new Date().getFullYear();
-  const [yearFilter, setYearFilter] = useState<string>(String(currentYear));
+  const [yearFilter, setYearFilter] = useState<string>("all");
   const [periodFilter, setPeriodFilter] = useState<string>("all");
   const [regionFilter, setRegionFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");

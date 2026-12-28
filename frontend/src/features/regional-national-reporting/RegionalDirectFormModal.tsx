@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
+import { getCurrentFiscalYearDefaults, getCalendarDateParts } from "@/utils/calendarUtils";
 import {
   useSubmitDirectFormReportMutation,
   useGetPeriodConfigsQuery,
@@ -117,16 +118,17 @@ export function RegionalDirectFormModal({
   // Standardized federal unit (strictly display-only)
   const expectedFederalUnit = req?.expected_unit || "count";
 
-  // Pre-defined federal year derived from assignment start date or existing period
+  // Pre-defined federal year derived from plan/assignment calendar system (EC or GC)
   const assignedYear = useMemo(() => {
     if ((selectedPeriod as any)?.planning_year) return Number((selectedPeriod as any).planning_year);
+    const calSys = ((assignment as any).effective_calendar_system || assignment.calendar_system_override || req?.calendar_system || "EC") as "EC" | "GC";
     if (req?.effective_start_date) {
-      const parsed = new Date(req.effective_start_date).getFullYear();
-      if (!isNaN(parsed) && parsed > 2000) return parsed;
+      const parts = getCalendarDateParts(req.effective_start_date, calSys);
+      if (parts?.year && parts.year > 2000) return parts.year;
     }
     if (latestPub?.reporting_year) return latestPub.reporting_year;
-    return new Date().getFullYear();
-  }, [selectedPeriod, req, latestPub]);
+    return getCurrentFiscalYearDefaults(calSys).startYear;
+  }, [selectedPeriod, req, latestPub, assignment]);
 
   // Determine periods list with detailed window, lock, target, and achievement statuses
   const periodsWithStatus = useMemo(() => {

@@ -74,6 +74,8 @@ async function getRollup(unitId, parentRequirementId) {
         "reporting_period_label",
         "reported_actual",
         "local_unit",
+        "standardized_actual",
+        "standardized_unit",
         "status",
         "published_at",
       ],
@@ -109,15 +111,21 @@ async function getRollup(unitId, parentRequirementId) {
   const periodMap = new Map(); // key year|label
   // Keep only the latest record per unit / KPI / year / period
   const seen = new Set();
+  const totalsByUnitMap = new Map();
   for (const r of records) {
     const key = `${r.region_id}|${r.requirement_id}|${r.reporting_year}|${r.reporting_period_label}`;
     if (seen.has(key)) continue;
     seen.add(key);
     const row = unitRows.get(r.region_id);
-    const actual = num(r.reported_actual);
+    const rawStd = r.standardized_actual !== null && r.standardized_actual !== undefined
+      ? r.standardized_actual
+      : r.reported_actual;
+    const actual = num(rawStd);
     if (!row || actual === null) continue;
     row.total_actual += actual;
     row.reports += 1;
+    const uKey = String(r.standardized_unit || r.local_unit || parent?.expected_unit || "unit");
+    totalsByUnitMap.set(uKey, (totalsByUnitMap.get(uKey) || 0) + actual);
     const pk = `${r.reporting_year}|${r.reporting_period_label}`;
     row.by_period[pk] = (row.by_period[pk] || 0) + actual;
     if (!periodMap.has(pk)) {
@@ -146,15 +154,18 @@ async function getRollup(unitId, parentRequirementId) {
 
   const targets = units.map((u) => u.annual_target).filter((v) => v !== null);
   const expectedUnit = parent?.expected_unit ? String(parent.expected_unit).toLowerCase() : null;
+  const unitMismatch = !!expectedUnit && linked.some((k) => String(k.expected_unit || "").toLowerCase() !== expectedUnit);
+  const totalsByUnit = Array.from(totalsByUnitMap.entries()).map(([unit, actual]) => ({ unit, actual }));
 
   return {
     parent_requirement: parent,
     linked_kpis: linked,
     units: units.filter((u) => assignedUnitIds.has(u.region_id) || u.reports > 0),
     periods,
-    total_target: targets.length ? targets.reduce((a, b) => a + b, 0) : null,
-    total_actual: units.reduce((a, u) => a + u.total_actual, 0),
-    unit_mismatch: !!expectedUnit && linked.some((k) => String(k.expected_unit || "").toLowerCase() !== expectedUnit),
+    total_target: unitMismatch ? null : (targets.length ? targets.reduce((a, b) => a + b, 0) : null),
+    total_actual: unitMismatch ? null : units.reduce((a, u) => a + u.total_actual, 0),
+    totals_by_unit: totalsByUnit,
+    unit_mismatch: unitMismatch,
   };
 }
 

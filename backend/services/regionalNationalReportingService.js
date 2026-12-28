@@ -16,7 +16,7 @@ const {
   computePeriodLockStatus,
   resolveEffectivePhaseConfig,
 } = require("../utils/nationalReportingPeriodUtils");
-const { normalizeCalendarSystem } = require("../utils/calendarUtils");
+const { normalizeCalendarSystem, getCurrentFiscalYearDefaults } = require("../utils/calendarUtils");
 
 const {
   NationalReportingRequirement,
@@ -520,10 +520,12 @@ class RegionalNationalReportingService {
       const startDate =
         item.effective_start_date ||
         req.effective_start_date ||
-        `${new Date().getFullYear()}-07-01`;
+        req.plan?.start_date ||
+        getCurrentFiscalYearDefaults(effectiveCalendar).startDate;
       const endDate =
         item.effective_end_date ||
         req.effective_end_date ||
+        req.plan?.end_date ||
         calculateAnnualEndDate(startDate, effectiveCalendar);
 
       const generatedPeriods = generateReportingPeriods(startDate, endDate, frequency, effectiveCalendar);
@@ -982,7 +984,10 @@ class RegionalNationalReportingService {
 
     // 4. Resolve reporting year and period label
     const planVersion = planNode.planVersion || {};
-    const reportingYear = planVersion.planning_year || new Date().getFullYear();
+    const effectiveCalendar = normalizeCalendarSystem(
+      assignment.calendar_system_override || requirement.calendar_system || "EC"
+    );
+    const reportingYear = planVersion.planning_year || getCurrentFiscalYearDefaults(effectiveCalendar).startYear;
     const periodLabel = planVersion.period_label || `Period ${planVersion.sequence_index || 1}`;
     const reportingPeriodId = planVersion.regional_plan_version_id || mapping.confirmed_period_version_id;
 
@@ -1468,10 +1473,12 @@ class RegionalNationalReportingService {
     const startDate =
       assignment.effective_start_date ||
       requirement.effective_start_date ||
-      `${new Date().getFullYear()}-07-01`;
+      requirement.plan?.start_date ||
+      getCurrentFiscalYearDefaults(effectiveCalendar).startDate;
     const endDate =
       assignment.effective_end_date ||
       requirement.effective_end_date ||
+      requirement.plan?.end_date ||
       calculateAnnualEndDate(startDate, effectiveCalendar);
     const generatedPeriods = generateReportingPeriods(startDate, endDate, frequency, effectiveCalendar);
     const targetPeriod = generatedPeriods.find(

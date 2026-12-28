@@ -690,3 +690,20 @@ export function generateCalendarPeriods(
 
   return periods;
 }
+
+export function getCurrentFiscalYearDefaults(calendarSystem: "EC" | "GC" | string = "GC") {
+  const cal = String(calendarSystem || "GC").toUpperCase() === "EC" ? "EC" : "GC";
+  if (cal === "EC") {
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const [y, m, d] = todayIso.split("-").map(Number);
+    const ec = convertGregorianToEthiopian(y, m, d);
+    if (ec) {
+      const fiscalStartEcYear = ec.month >= 11 ? ec.year : ec.year - 1;
+      const startDate = convertEthiopianToGregorian(fiscalStartEcYear, 11, 1).dateStr;
+      const endDate = calculateCalendarAnnualEndDate(startDate, "EC");
+      return { startYear: fiscalStartEcYear, startDate, endDate, calendarSystem: "EC" as const };
+    }
+  }
+  const y = new Date().getUTCFullYear();
+  return { startYear: y, startDate: `${y}-01-01`, endDate: `${y}-12-31`, calendarSystem: "GC" as const };
+}

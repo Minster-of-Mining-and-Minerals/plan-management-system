@@ -428,7 +428,7 @@ class ShortTermPlanService {
           numeric_reports: numericReports,
           narrative_only_reports: narrativeReports,
           avg_achievement_percent:
-            achievementCount > 0 ? Math.round((achievementSum / achievementCount) * 10) / 10 : 0,
+            achievementCount > 0 ? Math.round((achievementSum / achievementCount) * 10) / 10 : null,
           current_period_achievement_percent:
             currentPeriodAchCount > 0
               ? Math.round((currentPeriodAchSum / currentPeriodAchCount) * 10) / 10
@@ -1533,7 +1533,7 @@ class ShortTermPlanService {
 
           for (const div of scopedDivisions || []) {
             const rep = div.report || null;
-            let statusBucket = "not_reported";
+            let statusBucket = "missing";
             if (rep) {
               if (!rep.review_status || rep.review_status === "approved") {
                 statusBucket = "approved";
@@ -1542,6 +1542,12 @@ class ShortTermPlanService {
               } else {
                 statusBucket = "reported";
               }
+            } else if (div.lock_status === "open") {
+              statusBucket = "open";
+            } else if (div.lock_status === "upcoming") {
+              statusBucket = "not_due";
+            } else {
+              statusBucket = "missing";
             }
             reportStatusItems.push({
               id: `${a.assignment_id}:${div.period_label}`,
@@ -1614,13 +1620,13 @@ class ShortTermPlanService {
 
     const bySector = Array.from(sectorMap.values()).map((s) => ({
       ...s,
-      avg_achievement_percent: s.achievement_count > 0 ? Math.round((s.achievement_sum / s.achievement_count) * 10) / 10 : 0,
+      avg_achievement_percent: s.achievement_count > 0 ? Math.round((s.achievement_sum / s.achievement_count) * 10) / 10 : null,
     }));
 
     const byAssignee = Array.from(assigneeMap.values())
       .map((a) => ({
         ...a,
-        avg_achievement_percent: a.achievement_count > 0 ? Math.round((a.achievement_sum / a.achievement_count) * 10) / 10 : 0,
+        avg_achievement_percent: a.achievement_count > 0 ? Math.round((a.achievement_sum / a.achievement_count) * 10) / 10 : null,
       }))
       .sort((a, b) => b.total_reports - a.total_reports);
 
@@ -1636,7 +1642,7 @@ class ShortTermPlanService {
         rejected_reports: rejectedReports,
         numeric_reports: numericReports,
         narrative_only_reports: narrativeOnlyReports,
-        avg_achievement_percent: achievementCount > 0 ? Math.round((achievementSum / achievementCount) * 10) / 10 : 0,
+        avg_achievement_percent: achievementCount > 0 ? Math.round((achievementSum / achievementCount) * 10) / 10 : null,
         period_scope: periodScope,
         evaluation_mode_breakdown: evalModeBreakdown,
       },
