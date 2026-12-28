@@ -53,6 +53,14 @@ export function CompanyProductionDetailTab({ companyId }: { companyId: string })
       { skip: !companyId }
     );
   const [periodCardFilter, setPeriodCardFilter] = useState<"all" | "reported" | "not_reported">("all");
+  const [selectedOverviewAssignmentId, setSelectedOverviewAssignmentId] = useState<string>("");
+  const effectiveOverviewAssignmentId =
+    selectedOverviewAssignmentId && assignments.some((a) => a.assignment_id === selectedOverviewAssignmentId)
+      ? selectedOverviewAssignmentId
+      : assignments[0]?.assignment_id || "";
+  const selectedOverviewRows = (monthlyOverviewData?.rows || []).filter(
+    (r) => !effectiveOverviewAssignmentId || r.assignment_id === effectiveOverviewAssignmentId
+  );
   const { data: frequencies = [] } = useGetFrequenciesQuery();
   const { data: plans = [] } = useGetCompanyPlansQuery();
   const { data: companyLicenses = [] } = useGetCompanyLicensesQuery(companyId);
@@ -482,34 +490,55 @@ export function CompanyProductionDetailTab({ companyId }: { companyId: string })
                   Period-by-period production submissions, targets, variances, and supporting attachments.
                 </p>
               </div>
-              <div className="flex items-center gap-1.5">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={periodCardFilter === "all" ? "default" : "outline"}
-                  onClick={() => setPeriodCardFilter("all")}
-                  className="h-7 text-xs"
-                >
-                  All ({monthlyOverviewData?.rows?.length || 0})
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={periodCardFilter === "reported" ? "default" : "outline"}
-                  onClick={() => setPeriodCardFilter("reported")}
-                  className="h-7 text-xs"
-                >
-                  Reported ({(monthlyOverviewData?.rows || []).filter((r) => r.submission_status !== "not_reported").length})
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={periodCardFilter === "not_reported" ? "default" : "outline"}
-                  onClick={() => setPeriodCardFilter("not_reported")}
-                  className="h-7 text-xs"
-                >
-                  Not Reported ({(monthlyOverviewData?.rows || []).filter((r) => r.submission_status === "not_reported").length})
-                </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                {assignments.length > 1 && (
+                  <select
+                    value={effectiveOverviewAssignmentId}
+                    onChange={(e) => {
+                      setSelectedOverviewAssignmentId(e.target.value);
+                      setPeriodCardFilter("all");
+                    }}
+                    className="h-7 rounded-md border border-input bg-background px-2.5 text-xs font-medium max-w-[280px]"
+                    title="Select assigned production item"
+                  >
+                    {assignments.map((a) => (
+                      <option key={a.assignment_id} value={a.assignment_id}>
+                        {a.productionItem?.name || a.production_item_id}
+                        {a.license?.license_number ? ` — ${a.license.license_number}` : ""}
+                        {a.reportingFrequency?.name ? ` (${a.reportingFrequency.name})` : ""}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={periodCardFilter === "all" ? "default" : "outline"}
+                    onClick={() => setPeriodCardFilter("all")}
+                    className="h-7 text-xs"
+                  >
+                    All ({selectedOverviewRows.length})
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={periodCardFilter === "reported" ? "default" : "outline"}
+                    onClick={() => setPeriodCardFilter("reported")}
+                    className="h-7 text-xs"
+                  >
+                    Reported ({selectedOverviewRows.filter((r) => r.submission_status !== "not_reported").length})
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={periodCardFilter === "not_reported" ? "default" : "outline"}
+                    onClick={() => setPeriodCardFilter("not_reported")}
+                    className="h-7 text-xs"
+                  >
+                    Not Reported ({selectedOverviewRows.filter((r) => r.submission_status === "not_reported").length})
+                  </Button>
+                </div>
               </div>
             </div>
 
@@ -517,13 +546,13 @@ export function CompanyProductionDetailTab({ companyId }: { companyId: string })
               <div className="p-6 text-center text-xs text-muted-foreground border rounded-xl bg-card">
                 Loading period reports...
               </div>
-            ) : !(monthlyOverviewData?.rows?.length) ? (
+            ) : !selectedOverviewRows.length ? (
               <div className="p-6 text-center text-xs text-muted-foreground border rounded-xl bg-card">
-                No period schedule available yet for this company.
+                No period schedule available yet for this production item.
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                {(monthlyOverviewData?.rows || [])
+                {selectedOverviewRows
                   .filter((r) => {
                     if (periodCardFilter === "reported") return r.submission_status !== "not_reported";
                     if (periodCardFilter === "not_reported") return r.submission_status === "not_reported";
