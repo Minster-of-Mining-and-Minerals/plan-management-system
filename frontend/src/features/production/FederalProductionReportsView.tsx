@@ -103,6 +103,7 @@ export function FederalProductionReportsView() {
   const [page, setPage] = useState<number>(1);
   const [limit, setLimit] = useState<number>(10);
   const [matrixPage, setMatrixPage] = useState<number>(1);
+  const [matrixLimit, setMatrixLimit] = useState<number>(10);
 
   // Selected Matrix Cell for Detail Panel
   const [selectedCellInfo, setSelectedCellInfo] = useState<{
@@ -195,8 +196,9 @@ export function FederalProductionReportsView() {
   ]);
 
   const matrixParams = useMemo(() => {
-    const p: Record<string, any> = { page: matrixPage, limit: 50 };
+    const p: Record<string, any> = { page: matrixPage, limit: matrixLimit };
     if (selectedPlanId !== "all") p.plan_id = selectedPlanId;
+    if (selectedCompanyId !== "all") p.company_id = selectedCompanyId;
     if (selectedLicenseTypeId !== "all") p.license_type_id = selectedLicenseTypeId;
     if (selectedReportingMode !== "all") p.reporting_mode = selectedReportingMode;
     if (selectedRegion !== "all") p.region = selectedRegion;
@@ -209,7 +211,9 @@ export function FederalProductionReportsView() {
     return p;
   }, [
     matrixPage,
+    matrixLimit,
     selectedPlanId,
+    selectedCompanyId,
     selectedLicenseTypeId,
     selectedReportingMode,
     selectedRegion,
@@ -284,8 +288,133 @@ export function FederalProductionReportsView() {
     }
   };
 
+  const matrixColumns: ColumnDef<ReportsMatrixRow>[] = useMemo(() => {
+    const cols: ColumnDef<ReportsMatrixRow>[] = [
+      {
+        accessorKey: "company_name",
+        header: "Company · Product · License",
+        cell: ({ row }) => {
+          const r = row.original;
+          const isProcessing = r.license_type.toLowerCase().includes("processing");
+          return (
+            <div className="min-w-[230px]">
+              <div className="font-semibold text-foreground truncate max-w-[230px]">
+                {r.company_name}
+              </div>
+              <div className="text-[11px] text-muted-foreground flex flex-wrap items-center gap-1 mt-0.5">
+                <span>{r.item_name}</span>
+                <span>·</span>
+                <span className="font-mono">{r.license_number}</span>
+                {r.reporting_mode === "document_only" && (
+                  <Badge
+                    variant="outline"
+                    className="bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/30 text-[9px] py-0 px-1.5"
+                  >
+                    EXPLORATION · documents
+                  </Badge>
+                )}
+                {isProcessing && (
+                  <Badge
+                    variant="outline"
+                    className="bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/30 text-[9px] py-0 px-1.5"
+                  >
+                    PROCESSING
+                  </Badge>
+                )}
+              </div>
+            </div>
+          );
+        },
+      },
+      {
+        accessorKey: "user_count",
+        header: "Users",
+        cell: ({ row }) => {
+          const r = row.original;
+          return r.user_count > 0 ? (
+            <span className="text-emerald-700 dark:text-emerald-400 font-medium whitespace-nowrap">
+              {r.user_count} {r.user_count === 1 ? "user" : "users"}
+            </span>
+          ) : (
+            <span className="text-red-600 dark:text-red-400 font-semibold whitespace-nowrap">
+              No user
+            </span>
+          );
+        },
+      },
+    ];
+
+    const mRows = matrixData?.rows || [];
+    for (const p of matrixData?.periods || []) {
+      const prodRows = mRows.filter((r) => r.reporting_mode !== "document_only");
+      const reportedInMonth = prodRows.filter((r) => {
+        const c = r.cells.find((x) => x.period_start === p.start_date);
+        return c?.status === "approved" || c?.status === "waiting_review";
+      }).length;
+      const pct = prodRows.length > 0 ? Math.round((reportedInMonth / prodRows.length) * 100) : 0;
+
+      cols.push({
+        id: `matrix_period_${p.start_date}`,
+        enableSorting: false,
+        header: () => (
+          <div className="text-center whitespace-nowrap">
+            <div>{p.label}</div>
+            <div className="text-[9px] font-mono text-muted-foreground/80">{pct}%</div>
+          </div>
+        ),
+        cell: ({ row }) => {
+          const r = row.original;
+          const cell = r.cells.find((c) => c.period_start === p.start_date);
+          if (!cell) return <div className="text-center text-muted-foreground">—</div>;
+          const meta = MATRIX_STATUS_META[cell.status] || MATRIX_STATUS_META.not_due;
+          const isSelected =
+            selectedCellInfo?.row.assignment_id === r.assignment_id &&
+            selectedCellInfo?.row.license_id === r.license_id &&
+            selectedCellInfo?.cell.period_start === cell.period_start;
+          return (
+            <div className="text-center">
+              <button
+                type="button"
+                onClick={() => setSelectedCellInfo({ row: r, cell })}
+                aria-label={`${r.company_name}, ${cell.short_label}: ${meta.label}`}
+                title={`${cell.short_label}: ${meta.label}`}
+                className={`inline-flex items-center justify-center w-7 h-7 rounded border text-[11px] font-bold transition-transform hover:scale-105 ${meta.cellClass} ${
+                  isSelected ? "ring-2 ring-primary ring-offset-1" : ""
+                }`}
+              >
+                {meta.short}
+              </button>
+            </div>
+          );
+        },
+      });
+    }
+
+    cols.push({
+      accessorKey: "pace_percent",
+      header: () => <div className="text-right whitespace-nowrap">Pace</div>,
+      cell: ({ row }) => {
+        const r = row.original;
+        return (
+          <div className="text-right font-mono whitespace-nowrap">
+            {r.reporting_mode === "document_only" ? (
+              <span className="text-muted-foreground">No target</span>
+            ) : r.pace_percent !== null && r.pace_percent !== undefined ? (
+              <span className="font-semibold">{r.pace_percent}%</span>
+            ) : (
+              "—"
+            )}
+          </div>
+        );
+      },
+    });
+
+    return cols;
+  }, [matrixData?.periods, matrixData?.rows, selectedCellInfo]);
+
   const clearMatrixFilters = () => {
     setSelectedPlanId("all");
+    setSelectedCompanyId("all");
     setSelectedLicenseTypeId("all");
     setSelectedReportingMode("all");
     setSelectedRegion("all");
@@ -306,6 +435,7 @@ export function FederalProductionReportsView() {
       const token = (session as any)?.accessToken || localStorage.getItem("authToken") || "";
       const params: Record<string, string> = {};
       if (selectedPlanId !== "all") params.plan_id = selectedPlanId;
+      if (selectedCompanyId !== "all") params.company_id = selectedCompanyId;
       if (selectedLicenseTypeId !== "all") params.license_type_id = selectedLicenseTypeId;
       if (matrixExportMode !== "all") params.reporting_mode = matrixExportMode;
       if (selectedRegion !== "all") params.region = selectedRegion;
@@ -795,6 +925,73 @@ export function FederalProductionReportsView() {
               </div>
 
               <div>
+                <label className="text-[11px] font-medium text-muted-foreground block mb-1">Company</label>
+                <select
+                  aria-label="Filter matrix by company"
+                  value={selectedCompanyId}
+                  onChange={(e) => {
+                    setSelectedCompanyId(e.target.value);
+                    setMatrixPage(1);
+                  }}
+                  className="w-full h-9 rounded-md border border-input bg-background px-2.5 text-xs"
+                >
+                  <option value="all">All Companies ({companies.length})</option>
+                  {companies.map((c: any) => (
+                    <option key={c.company_id} value={c.company_id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="text-[11px] font-medium text-muted-foreground block mb-1">Reporting Period</label>
+                <select
+                  aria-label="Filter matrix by reporting period"
+                  value={selectedPeriodStart}
+                  onChange={(e) => {
+                    setSelectedPeriodStart(e.target.value);
+                    setMatrixPage(1);
+                  }}
+                  className="w-full h-9 rounded-md border border-input bg-background px-2.5 text-xs"
+                >
+                  <option value="">All / Default EC Month</option>
+                  {(matrixData?.periods || []).map((p) => (
+                    <option key={p.start_date} value={p.start_date}>
+                      {p.label}
+                      {p.state === "open" ? " (open)" : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="text-[11px] font-medium text-muted-foreground block mb-1">Status</label>
+                <select
+                  aria-label="Filter matrix by status"
+                  value={selectedStatus}
+                  onChange={(e) => {
+                    setSelectedStatus(e.target.value);
+                    setMatrixPage(1);
+                  }}
+                  className="w-full h-9 rounded-md border border-input bg-background px-2.5 text-xs"
+                >
+                  <option value="all">All Statuses</option>
+                  <option value="reported">Reported (Approved + Waiting)</option>
+                  <option value="approved">Approved</option>
+                  <option value="waiting_review">Waiting review</option>
+                  <option value="not_reported">Not reported</option>
+                  <option value="reopened">Reopened</option>
+                  <option value="open">Open</option>
+                  <option value="rejected">Rejected</option>
+                  <option value="exploration_sent">Document sent</option>
+                  <option value="exploration_missing">Document missing</option>
+                  <option value="no_target">No target</option>
+                  <option value="not_due">Not due</option>
+                </select>
+              </div>
+
+              <div>
                 <label className="text-[11px] font-medium text-muted-foreground block mb-1">License Type</label>
                 <select
                   value={selectedLicenseTypeId}
@@ -934,14 +1131,8 @@ export function FederalProductionReportsView() {
 
           {/* Matrix + Right Detail Panel */}
           <div className="flex flex-col lg:flex-row gap-4 items-start">
-            <div className="flex-1 min-w-0 w-full rounded-xl border bg-card shadow-sm overflow-x-auto">
-              {isLoadingMatrix || isFetchingMatrix ? (
-                <div className="p-8 space-y-3">
-                  {Array.from({ length: 6 }).map((_, idx) => (
-                    <div key={idx} className="h-10 rounded bg-muted animate-pulse" />
-                  ))}
-                </div>
-              ) : !(matrixData?.rows?.length) ? (
+            <div className="flex-1 min-w-0 w-full rounded-xl border bg-card shadow-sm overflow-hidden p-2">
+              {!(isLoadingMatrix || isFetchingMatrix) && !(matrixData?.rows?.length) ? (
                 <div className="p-10 text-center space-y-3">
                   <p className="text-sm text-muted-foreground">No companies match these filters</p>
                   <Button type="button" variant="outline" size="sm" onClick={clearMatrixFilters}>
@@ -949,133 +1140,20 @@ export function FederalProductionReportsView() {
                   </Button>
                 </div>
               ) : (
-                <>
-                  <table className="w-full text-xs text-left border-collapse">
-                    <thead className="bg-muted/60 text-muted-foreground uppercase text-[10px] border-b">
-                      <tr>
-                        <th scope="col" className="px-4 py-2.5 sticky left-0 bg-muted/95 z-10 min-w-[240px] border-r">
-                          Company · Product · License
-                        </th>
-                        <th scope="col" className="px-3 py-2.5 whitespace-nowrap">Users</th>
-                        {(matrixData.periods || []).map((p) => {
-                          const prodRows = matrixData.rows.filter((r) => r.reporting_mode !== "document_only");
-                          const reportedInMonth = prodRows.filter((r) => {
-                            const c = r.cells.find((x) => x.period_start === p.start_date);
-                            return c?.status === "approved" || c?.status === "waiting_review";
-                          }).length;
-                          const pct = prodRows.length > 0 ? Math.round((reportedInMonth / prodRows.length) * 100) : 0;
-                          return (
-                            <th key={p.start_date} scope="col" className="px-1.5 py-2 text-center whitespace-nowrap">
-                              <div>{p.label}</div>
-                              <div className="text-[9px] font-mono text-muted-foreground/80">{pct}%</div>
-                            </th>
-                          );
-                        })}
-                        <th scope="col" className="px-3 py-2.5 text-right whitespace-nowrap">Pace</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y">
-                      {matrixData.rows.map((row, rIdx) => {
-                        const isProcessing = row.license_type.toLowerCase().includes("processing");
-                        return (
-                          <tr key={`${row.assignment_id || row.license_id || rIdx}`} className="hover:bg-muted/20">
-                            <th scope="row" className="px-4 py-2.5 font-normal text-left sticky left-0 bg-card z-10 border-r">
-                              <div className="font-semibold text-foreground truncate max-w-[230px]">
-                                {row.company_name}
-                              </div>
-                              <div className="text-[11px] text-muted-foreground flex flex-wrap items-center gap-1 mt-0.5">
-                                <span>{row.item_name}</span>
-                                <span>·</span>
-                                <span className="font-mono">{row.license_number}</span>
-                                {row.reporting_mode === "document_only" && (
-                                  <Badge variant="outline" className="bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/30 text-[9px] py-0 px-1.5">
-                                    EXPLORATION · documents
-                                  </Badge>
-                                )}
-                                {isProcessing && (
-                                  <Badge variant="outline" className="bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/30 text-[9px] py-0 px-1.5">
-                                    PROCESSING
-                                  </Badge>
-                                )}
-                              </div>
-                            </th>
-                            <td className="px-3 py-2.5 whitespace-nowrap">
-                              {row.user_count > 0 ? (
-                                <span className="text-emerald-700 dark:text-emerald-400 font-medium">
-                                  {row.user_count} {row.user_count === 1 ? "user" : "users"}
-                                </span>
-                              ) : (
-                                <span className="text-red-600 dark:text-red-400 font-semibold">No user</span>
-                              )}
-                            </td>
-                            {row.cells.map((cell) => {
-                              const meta = MATRIX_STATUS_META[cell.status] || MATRIX_STATUS_META.not_due;
-                              const isSelected =
-                                selectedCellInfo?.row.assignment_id === row.assignment_id &&
-                                selectedCellInfo?.row.license_id === row.license_id &&
-                                selectedCellInfo?.cell.period_start === cell.period_start;
-                              return (
-                                <td key={cell.period_start} className="px-1 py-2 text-center">
-                                  <button
-                                    type="button"
-                                    onClick={() => setSelectedCellInfo({ row, cell })}
-                                    aria-label={`${row.company_name}, ${cell.short_label}: ${meta.label}`}
-                                    title={`${cell.short_label}: ${meta.label}`}
-                                    className={`inline-flex items-center justify-center w-7 h-7 rounded border text-[11px] font-bold transition-transform hover:scale-105 ${meta.cellClass} ${
-                                      isSelected ? "ring-2 ring-primary ring-offset-1" : ""
-                                    }`}
-                                  >
-                                    {meta.short}
-                                  </button>
-                                </td>
-                              );
-                            })}
-                            <td className="px-3 py-2.5 text-right font-mono whitespace-nowrap">
-                              {row.reporting_mode === "document_only" ? (
-                                <span className="text-muted-foreground">No target</span>
-                              ) : row.pace_percent !== null && row.pace_percent !== undefined ? (
-                                <span className="font-semibold">{row.pace_percent}%</span>
-                              ) : (
-                                "—"
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-
-                  {matrixData.total > matrixData.limit && (
-                    <div className="flex items-center justify-between px-4 py-3 border-t text-xs">
-                      <span className="text-muted-foreground">
-                        Showing {(matrixData.page - 1) * matrixData.limit + 1}–
-                        {Math.min(matrixData.page * matrixData.limit, matrixData.total)} of {matrixData.total}
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="h-7 px-2.5 text-xs"
-                          disabled={matrixData.page <= 1}
-                          onClick={() => setMatrixPage((p) => Math.max(1, p - 1))}
-                        >
-                          Previous
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="h-7 px-2.5 text-xs"
-                          disabled={matrixData.page * matrixData.limit >= matrixData.total}
-                          onClick={() => setMatrixPage((p) => p + 1)}
-                        >
-                          Next
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-                </>
+                <DataTable
+                  columns={matrixColumns}
+                  data={matrixData?.rows || []}
+                  isLoading={isLoadingMatrix || isFetchingMatrix}
+                  onRetry={refetchMatrix}
+                  paginationMode="server"
+                  totalRowCount={matrixData?.total ?? 0}
+                  pageIndex={matrixPage - 1}
+                  pageSize={matrixLimit}
+                  onPaginationChange={(nextPageIndex, nextPageSize) => {
+                    setMatrixPage(nextPageIndex + 1);
+                    setMatrixLimit(nextPageSize);
+                  }}
+                />
               )}
             </div>
 

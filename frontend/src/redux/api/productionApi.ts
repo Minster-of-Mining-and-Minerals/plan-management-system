@@ -928,6 +928,7 @@ export const productionApi = baseApi.injectEndpoints({
       ReportsMatrixResponse,
       {
         plan_id?: string;
+        company_id?: string;
         license_type_id?: string;
         reporting_mode?: string;
         region?: string;
