@@ -184,10 +184,6 @@ export function FederalProductionDashboardView() {
     return `/admin/production/reports?${params.toString()}`;
   };
 
-  if (isLoading && !dashboard) {
-    return <Loading01 />;
-  }
-
   const accounts = overview?.accounts || {
     companies_total: 0,
     with_users: 0,
@@ -329,6 +325,10 @@ export function FederalProductionDashboardView() {
 
     return baseCols;
   }, [periods, gridPeriodFilter, buildReportsUrl, router]);
+
+  if (isLoading && !dashboard) {
+    return <Loading01 />;
+  }
 
   return (
     <div className="space-y-6">
