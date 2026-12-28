@@ -170,9 +170,9 @@ export function ShortTermPlanView() {
       ? "all"
       : canViewAll
       ? "all"
-      : canViewOwn
-      ? "mine"
-      : "approvals";
+      : canApproveReports
+      ? "approvals"
+      : "mine";
 
   const [sectorFilter, setSectorFilter] = useState<string>(
     () => cachedShortTermPlanFilters?.sectorFilter || "all"

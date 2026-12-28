@@ -101,13 +101,20 @@ function resolveActorViewCapabilities(currentUser, requestedScope = null) {
     hasManage ||
     perms.has("short_term_plan:view_own") ||
     perms.has("short_term_plan:view");
+  const hasViewDashboard = hasManage || perms.has("short_term_plan:view_dashboard");
   const hasApprove = perms.has("short_term_plan:approve");
   const hasValidate = perms.has("short_term_plan:validate");
   const hasReviewAccess = hasApprove || hasValidate;
   const canReportPerm = hasManage || perms.has("short_term_plan:report");
 
   const normalizedReq = String(requestedScope || "").trim().toLowerCase();
-  let effectiveViewScope = hasViewAll ? "all" : hasViewOwn ? "mine" : hasReviewAccess ? "approvals" : "mine";
+  let effectiveViewScope = hasViewAll
+    ? "all"
+    : hasReviewAccess
+    ? "approvals"
+    : hasViewOwn
+    ? "mine"
+    : "mine";
   if (normalizedReq === "mine" && hasViewOwn) {
     effectiveViewScope = "mine";
   } else if (normalizedReq === "all" && hasViewAll) {
@@ -120,6 +127,7 @@ function resolveActorViewCapabilities(currentUser, requestedScope = null) {
     isSuperAdmin: isSuper,
     hasViewAll,
     hasViewOwn,
+    hasViewDashboard,
     hasApprove,
     hasValidate,
     canReportPerm,
@@ -300,16 +308,19 @@ class ShortTermPlanService {
           !requestedSectorSet || requestedSectorSet.has(item.government_structure_id);
 
         let kpis = item.kpis || [];
-        if (viewCaps.effectiveViewScope === "approvals") {
+        const isDashboardList = Boolean(filters.for_dashboard) && viewCaps.hasViewDashboard;
+        if (!isDashboardList && viewCaps.effectiveViewScope === "approvals") {
           kpis = kpis
             .map((k) => ({
               ...k,
-              assignments: (k.assignments || []).filter((a) =>
-                assignmentMatchesApprovalScope(a, approvalSubtreeIds, currentUser, scope.isSuperAdmin, viewCaps)
+              assignments: (k.assignments || []).filter(
+                (a) =>
+                  assignmentMatchesApprovalScope(a, approvalSubtreeIds, currentUser, scope.isSuperAdmin, viewCaps) ||
+                  (viewCaps.hasViewOwn && assignmentMatchesUserOwn(a, currentUser))
               ),
             }))
             .filter((k) => k.assignments.length > 0);
-        } else if (viewCaps.effectiveViewScope === "mine") {
+        } else if (!isDashboardList && viewCaps.effectiveViewScope === "mine") {
           kpis = kpis
             .map((k) => ({
               ...k,
@@ -1412,7 +1423,7 @@ class ShortTermPlanService {
       const kpisWithVisibleAssignments = [];
       for (const kpi of pJson.kpis || []) {
         const visibleAssignments =
-          viewCaps.effectiveViewScope === "mine"
+          viewCaps.effectiveViewScope === "mine" && !viewCaps.hasViewDashboard && !viewCaps.hasViewAll
             ? (kpi.assignments || []).filter((a) => assignmentMatchesUserOwn(a, currentUser))
             : isOwnerPlan
             ? kpi.assignments || []
@@ -1426,7 +1437,7 @@ class ShortTermPlanService {
       }
 
       const planIncluded =
-        viewCaps.effectiveViewScope === "mine"
+        viewCaps.effectiveViewScope === "mine" && !viewCaps.hasViewDashboard && !viewCaps.hasViewAll
           ? planHasVisibleAssignment
           : effectiveSectorSet === null || isOwnerPlan || planHasVisibleAssignment;
       if (!planIncluded) continue;

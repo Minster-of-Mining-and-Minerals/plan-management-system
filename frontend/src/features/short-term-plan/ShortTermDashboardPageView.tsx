@@ -34,9 +34,10 @@ export function ShortTermDashboardPageView() {
     govListParams.params,
     { skip: govListParams.skip || !canReadGov }
   );
-  const { data: plans = [] } = useGetShortTermPlansQuery(
-    sectorFilter !== "all" ? { government_structure_id: sectorFilter } : undefined
-  );
+  const { data: plans = [] } = useGetShortTermPlansQuery({
+    ...(sectorFilter !== "all" ? { government_structure_id: sectorFilter } : {}),
+    for_dashboard: "1",
+  });
   const { data: analytics } = useGetShortTermAnalyticsQuery({
     planId: planFilter !== "all" ? planFilter : undefined,
     government_structure_id: sectorFilter !== "all" ? sectorFilter : undefined,

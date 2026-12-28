@@ -16,7 +16,7 @@ export const shortTermPlanApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
     getShortTermPlans: builder.query<
       ShortTermPlan[],
-      { government_structure_id?: string; status?: string; view_scope?: "all" | "mine" | "approvals" } | void
+      { government_structure_id?: string; status?: string; view_scope?: "all" | "mine" | "approvals"; for_dashboard?: string | boolean } | void
     >({
       query: (params) => ({
         url: "/short-term-plans",
