@@ -197,8 +197,22 @@ function resolveAssignmentReportingAccess(assignment, currentUser) {
     return { can_report: true, access_reason: null };
   }
 
+  const assignedUserIds = getAssignmentUserIds(assignment);
   if (Array.isArray(currentUser.permissions)) {
     const perms = new Set(currentUser.permissions.map((p) => String(p).toLowerCase()));
+    const isApproverOrValidator =
+      perms.has("short_term_plan:approve") || perms.has("short_term_plan:validate");
+    if (
+      isApproverOrValidator &&
+      !perms.has("short_term_plan:manage") &&
+      !(assignedUserIds.length > 0 && assignedUserIds.includes(currentUser.user_id))
+    ) {
+      return {
+        can_report: false,
+        access_reason:
+          "Locked for reporting: approvers and validators review pending submissions rather than reporting.",
+      };
+    }
     if (!perms.has("short_term_plan:report") && !perms.has("short_term_plan:manage")) {
       return {
         can_report: false,
@@ -207,7 +221,6 @@ function resolveAssignmentReportingAccess(assignment, currentUser) {
     }
   }
 
-  const assignedUserIds = getAssignmentUserIds(assignment);
   if (assignedUserIds.length > 0) {
     if (assignedUserIds.includes(currentUser.user_id)) {
       return { can_report: true, access_reason: null };

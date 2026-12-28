@@ -135,7 +135,7 @@ export function ShortTermKpiDetailView({ kpiId }: ShortTermKpiDetailViewProps) {
   const isSuperAdmin = (sessionUser?.roles || []).some((r) => /super\s*admin/i.test(r));
   const userInternalStructureId = sessionUser?.internal_structure_id || null;
   const canAssign = check({ anyPermissions: ["SHORT_TERM_PLAN:ASSIGN", "SHORT_TERM_PLAN:MANAGE"] });
-  const canReportPerm = check({ anyPermissions: ["SHORT_TERM_PLAN:REPORT", "SHORT_TERM_PLAN:CREATE", "SHORT_TERM_PLAN:MANAGE"] });
+  const canReportPerm = check({ anyPermissions: ["SHORT_TERM_PLAN:REPORT", "SHORT_TERM_PLAN:MANAGE"] });
   const hasApprovePerm = isSuperAdmin || check({ anyPermissions: ["SHORT_TERM_PLAN:APPROVE", "SHORT_TERM_PLAN:MANAGE"] });
   const hasValidatePerm = isSuperAdmin || check({ anyPermissions: ["SHORT_TERM_PLAN:VALIDATE", "SHORT_TERM_PLAN:MANAGE"] });
   const canReadGov = check({ anyPermissions: ["GOVERNMENT_STRUCTURES:READ"] });
@@ -1113,7 +1113,15 @@ export function ShortTermKpiDetailView({ kpiId }: ShortTermKpiDetailViewProps) {
                   <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                     {selectedMonth.divisions.map((div, idx) => {
                       const isOpen = div.lock_status === "open";
-                      const canUserSubmit = isOpen && Boolean(activeAssignment.can_report) && canReportPerm;
+                      const isApproverOrValidator =
+                        (hasApprovePerm || hasValidatePerm) &&
+                        !isSuperAdmin &&
+                        !check({ anyPermissions: ["SHORT_TERM_PLAN:MANAGE"] });
+                      const canUserSubmit =
+                        isOpen &&
+                        Boolean(activeAssignment.can_report) &&
+                        canReportPerm &&
+                        !isApproverOrValidator;
                       const divApp = getColorAppearance(
                         div.report?.achievement_percent,
                         Boolean(div.report && div.report.reported_actual !== null),
@@ -1313,7 +1321,17 @@ export function ShortTermKpiDetailView({ kpiId }: ShortTermKpiDetailViewProps) {
                               const canValidateThis =
                                 Boolean(rep.can_validate) ||
                                 (rep.review_status === "pending_validation" && hasValidatePerm);
-                              if (!canApproveThis && !canValidateThis) return null;
+                              if (!canApproveThis && !canValidateThis) {
+                                if (isApproverOrValidator && !canUserSubmit) {
+                                  return (
+                                    <div className="text-[11px] text-slate-500 flex items-center gap-1.5 pt-1">
+                                      <Lock className="h-3.5 w-3.5 shrink-0" />
+                                      <span>Locked for Reporting (Approver View)</span>
+                                    </div>
+                                  );
+                                }
+                                return null;
+                              }
                               return (
                                 <div className="grid grid-cols-2 gap-2 pt-1">
                                   <Button

@@ -76,12 +76,7 @@ export const ROUTE_PERMISSION_RULES: RoutePermissionRule[] = [
   {
     pattern: "/short-term-plan/dashboard",
     anyPermissions: [
-      "SHORT_TERM_PLAN:VIEW_ALL",
-      "SHORT_TERM_PLAN:VIEW_OWN",
-      "SHORT_TERM_PLAN:CREATE",
-      "SHORT_TERM_PLAN:EDIT",
-      "SHORT_TERM_PLAN:ASSIGN",
-      "SHORT_TERM_PLAN:REPORT",
+      "SHORT_TERM_PLAN:VIEW_DASHBOARD",
       "SHORT_TERM_PLAN:MANAGE",
     ],
   },
