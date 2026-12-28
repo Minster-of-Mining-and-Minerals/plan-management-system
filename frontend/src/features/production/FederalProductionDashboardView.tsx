@@ -1,791 +1,707 @@
 "use client";
 
 import { useState, useMemo } from "react";
+import { useRouter } from "next/navigation";
 import {
   LayoutDashboard,
   Building2,
-  TrendingUp,
-  Scale,
+  Users,
+  UserX,
+  CheckCircle2,
   Clock,
   AlertCircle,
-  CheckCircle2,
-  Filter,
+  Unlock,
+  FileText,
+  Scale,
   RefreshCw,
-  Search,
-  ExternalLink,
-  ChevronRight,
-  Sparkles,
-  Target,
-  Award,
-  Factory,
-  ShieldCheck,
   BarChart3,
-  SlidersHorizontal,
-  X,
+  ArrowUpRight,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
-import { DataTable } from "@/features/template/component/tableList/DataTable";
-import { ColumnDef } from "@tanstack/react-table";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import Loading01 from "@/features/template/component/Loading/Loading01";
 
 import {
   useGetFederalProductionDashboardQuery,
   useGetProductionItemsQuery,
   useGetCompanyPlansQuery,
+  type PeriodCellStatus,
 } from "@/redux/api/productionApi";
-import { useGetCompaniesQuery } from "@/redux/api/companyApi";
+import { useGetLicenseTypesQuery } from "@/redux/api/licenseApi";
+
+export const MATRIX_STATUS_META: Record<
+  PeriodCellStatus,
+  { label: string; short: string; badgeClass: string; cellClass: string }
+> = {
+  approved: {
+    label: "Approved",
+    short: "✓",
+    badgeClass:
+      "bg-teal-600/15 text-teal-800 dark:text-teal-300 border-teal-500/40",
+    cellClass:
+      "bg-teal-600 text-white dark:bg-teal-500 dark:text-slate-950 border-teal-700 dark:border-teal-400",
+  },
+  waiting_review: {
+    label: "Waiting review",
+    short: "⏳",
+    badgeClass:
+      "bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/40",
+    cellClass:
+      "bg-amber-500 text-slate-950 dark:bg-amber-400 dark:text-slate-950 border-amber-600",
+  },
+  not_reported: {
+    label: "Not reported",
+    short: "!",
+    badgeClass:
+      "bg-red-600/15 text-red-800 dark:text-red-300 border-red-500/40",
+    cellClass:
+      "bg-red-600 text-white dark:bg-red-500 dark:text-white border-red-700",
+  },
+  rejected: {
+    label: "Rejected",
+    short: "✕",
+    badgeClass:
+      "bg-rose-600/15 text-rose-800 dark:text-rose-300 border-rose-500/40",
+    cellClass:
+      "bg-rose-700 text-white dark:bg-rose-600 dark:text-white border-rose-800",
+  },
+  reopened: {
+    label: "Reopened",
+    short: "↻",
+    badgeClass:
+      "bg-blue-600/15 text-blue-800 dark:text-blue-300 border-blue-500/40",
+    cellClass:
+      "bg-blue-600 text-white dark:bg-blue-500 dark:text-white border-blue-700",
+  },
+  open: {
+    label: "Open",
+    short: "○",
+    badgeClass:
+      "bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-600",
+    cellClass:
+      "bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-600",
+  },
+  exploration_sent: {
+    label: "Document sent",
+    short: "📄",
+    badgeClass:
+      "bg-purple-600/15 text-purple-800 dark:text-purple-300 border-purple-500/40",
+    cellClass:
+      "bg-purple-600 text-white dark:bg-purple-500 dark:text-white border-purple-700",
+  },
+  exploration_missing: {
+    label: "Document missing",
+    short: "×",
+    badgeClass:
+      "bg-red-200/70 text-red-900 dark:bg-red-900/50 dark:text-red-200 border-red-300 dark:border-red-700",
+    cellClass:
+      "bg-red-200 text-red-900 dark:bg-red-900/60 dark:text-red-100 border-red-300 dark:border-red-700",
+  },
+  not_due: {
+    label: "Not due",
+    short: "·",
+    badgeClass:
+      "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-300 dark:border-slate-700",
+    cellClass:
+      "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700",
+  },
+  no_target: {
+    label: "No target",
+    short: "—",
+    badgeClass:
+      "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-300 dark:border-slate-700",
+    cellClass:
+      "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700",
+  },
+};
 
 export function FederalProductionDashboardView() {
+  const router = useRouter();
   const [selectedPlanId, setSelectedPlanId] = useState<string>("all");
-  const [selectedCompanyId, setSelectedCompanyId] = useState<string>("all");
+  const [selectedLicenseTypeId, setSelectedLicenseTypeId] = useState<string>("all");
+  const [selectedRegion, setSelectedRegion] = useState<string>("all");
   const [selectedItemId, setSelectedItemId] = useState<string>("all");
-  const [statusFilter, setStatusFilter] = useState<string>("all");
-  const [startDate, setStartDate] = useState<string>("");
-  const [endDate, setEndDate] = useState<string>("");
-  const [search, setSearch] = useState("");
+  const [selectedPeriodStart, setSelectedPeriodStart] = useState<string>("");
 
   const { data: plans = [] } = useGetCompanyPlansQuery();
+  const { data: licenseTypes = [] } = useGetLicenseTypesQuery();
+  const { data: items = [] } = useGetProductionItemsQuery();
+
   const effectivePlanId =
     selectedPlanId === "all" && plans.length > 0 ? plans[0].plan_id : selectedPlanId;
 
   const queryParams = useMemo(() => {
-    const p: any = {};
+    const p: Record<string, string> = {};
     if (effectivePlanId && effectivePlanId !== "all") p.plan_id = effectivePlanId;
-    if (selectedCompanyId !== "all") p.company_id = selectedCompanyId;
+    if (selectedLicenseTypeId !== "all") p.license_type_id = selectedLicenseTypeId;
+    if (selectedRegion !== "all") p.region = selectedRegion;
     if (selectedItemId !== "all") p.production_item_id = selectedItemId;
-    if (startDate) p.start_date = startDate;
-    if (endDate) p.end_date = endDate;
+    if (selectedPeriodStart) p.period_start = selectedPeriodStart;
     return p;
-  }, [effectivePlanId, selectedCompanyId, selectedItemId, startDate, endDate]);
+  }, [effectivePlanId, selectedLicenseTypeId, selectedRegion, selectedItemId, selectedPeriodStart]);
 
-  const { data: dashboard, isLoading, refetch } = useGetFederalProductionDashboardQuery(queryParams);
-  const { data: companies = [] } = useGetCompaniesQuery();
-  const { data: items = [] } = useGetProductionItemsQuery();
+  const {
+    data: dashboard,
+    isLoading,
+    isFetching,
+    refetch,
+  } = useGetFederalProductionDashboardQuery(queryParams);
 
-  const filteredAssignments = useMemo(() => {
-    if (!dashboard?.assignments) return [];
-    return dashboard.assignments.filter((a) => {
-      const cName = a.company?.name || "";
-      const cCode = a.company?.code || "";
-      const iName = a.production_item?.name || "";
-      const perf = a.performance;
-      const actual = Number(perf?.actual_quantity || 0);
-      const target = Number(perf?.target_quantity || 0);
-      const ach = perf?.achievement_percentage ?? (target > 0 ? (actual / target) * 100 : 0);
+  const overview = dashboard?.reporting_overview;
+  const periods = overview?.periods || [];
+  const activePeriodStart = selectedPeriodStart || overview?.selected_period_start || "";
+  const activePeriod = periods.find((p) => p.start_date === activePeriodStart);
 
-      // Search filter
-      if (search.trim()) {
-        const q = search.toLowerCase();
-        if (
-          !cName.toLowerCase().includes(q) &&
-          !cCode.toLowerCase().includes(q) &&
-          !iName.toLowerCase().includes(q)
-        ) {
-          return false;
-        }
-      }
+  const regionOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const a of dashboard?.assignments || []) {
+      const reg = (a as any).license?.region;
+      if (reg && reg !== "—") set.add(reg);
+    }
+    return Array.from(set).sort();
+  }, [dashboard?.assignments]);
 
-      // Status filter
-      if (statusFilter === "active" && actual <= 0) return false;
-      if (statusFilter === "completed" && ach < 100) return false;
-      if (statusFilter === "on_track" && (ach < 70 || ach >= 100)) return false;
-      if (statusFilter === "moderate" && (ach < 40 || ach >= 70)) return false;
-      if (statusFilter === "at_risk" && (ach >= 40 || target <= 0)) return false;
+  const buildReportsUrl = (extra: Record<string, string | undefined>) => {
+    const params = new URLSearchParams();
+    params.set("tab", "matrix");
+    const planIdToUse = overview?.plan?.plan_id || (effectivePlanId !== "all" ? effectivePlanId : "");
+    if (planIdToUse) params.set("plan", planIdToUse);
+    if (selectedRegion !== "all") params.set("region", selectedRegion);
+    if (selectedLicenseTypeId !== "all") params.set("license_type_id", selectedLicenseTypeId);
+    for (const [k, v] of Object.entries(extra)) {
+      if (v) params.set(k, v);
+    }
+    return `/admin/production/reports?${params.toString()}`;
+  };
 
-      return true;
-    });
-  }, [dashboard, search, statusFilter]);
-
-  if (isLoading) {
+  if (isLoading && !dashboard) {
     return <Loading01 />;
   }
 
-  const kpis = dashboard?.kpis || {
-    active_assignments: 0,
-    reporting_companies: 0,
-    active_production_items: 0,
-    companies_with_reports: 0,
-    companies_with_targets: 0,
-    total_target_quantity: 0,
-    total_actual_quantity: 0,
-    net_variance: 0,
-    overall_achievement_percentage: 0,
-    total_expected_reports: 0,
-    total_submitted_reports: 0,
-    overall_compliance_rate: 100,
-    completed_count: 0,
-    on_track_count: 0,
-    moderate_count: 0,
-    at_risk_count: 0,
+  const accounts = overview?.accounts || {
+    companies_total: 0,
+    with_users: 0,
+    without_users: 0,
   };
-
-  const totalsByUnit: Array<{
-    unit_id?: string | null;
-    unit: string;
-    unit_symbol: string;
-    target: number;
-    actual: number;
-    pending?: number;
-    achievement_percentage?: number | null;
-  }> = Array.isArray((kpis as any).totals_by_unit) ? (kpis as any).totals_by_unit : [];
-
-  const totalTarget = Number(kpis.total_target_quantity || 0);
-  const totalActual = Number(kpis.total_actual_quantity || 0);
-  const achievementPct = Number(kpis.overall_achievement_percentage || 0);
-  const complianceRate =
-    kpis.overall_compliance_rate !== null && kpis.overall_compliance_rate !== undefined
-      ? Number(kpis.overall_compliance_rate)
-      : null;
-
-  const recentReportColumns: ColumnDef<any>[] = [
-    {
-      accessorKey: "report_date",
-      header: "Date",
-      cell: ({ row }) => (
-        <span className="font-mono font-medium text-xs">{row.original.report_date}</span>
-      ),
-    },
-    {
-      id: "company",
-      header: "Company",
-      accessorFn: (row) => row.company?.name || "",
-      cell: ({ row }) => (
-        <span className="font-medium text-foreground text-xs">{row.original.company?.name}</span>
-      ),
-    },
-    {
-      id: "item",
-      header: "Item",
-      accessorFn: (row) => row.productionItem?.name || "",
-      cell: ({ row }) => (
-        <span className="text-xs">{row.original.productionItem?.name}</span>
-      ),
-    },
-    {
-      id: "quantity_reported",
-      header: "Reported Quantity",
-      accessorFn: (row) => Number(row.quantity_reported ?? 0),
-      cell: ({ row }) => (
-        <span className="font-mono font-bold text-xs">
-          {Number(row.original.quantity_reported).toLocaleString()}{" "}
-          {row.original.reportedUnit?.symbol}
-        </span>
-      ),
-    },
-    {
-      id: "normalized_quantity",
-      header: "Normalized Base",
-      accessorFn: (row) => Number(row.normalized_quantity ?? 0),
-      cell: ({ row }) => (
-        <span className="font-mono text-muted-foreground text-xs">
-          {Number(row.original.normalized_quantity).toLocaleString()} base
-        </span>
-      ),
-    },
-    {
-      accessorKey: "status",
-      header: "Status",
-      cell: ({ row }) => {
-        const s = row.original.status;
-        return (
-          <Badge
-            variant={
-              s === "approved"
-                ? "default"
-                : s === "rejected"
-                ? "destructive"
-                : "secondary"
-            }
-            className="capitalize text-[10px]"
-          >
-            {s}
-          </Badge>
-        );
-      },
-    },
-  ];
+  const month = overview?.month || {
+    production_assignments: 0,
+    reported: 0,
+    approved: 0,
+    waiting_review: 0,
+    rejected: 0,
+    not_reported: 0,
+    reopened: 0,
+    open: 0,
+    no_target: 0,
+    exploration_licenses: 0,
+    exploration_sent: 0,
+    exploration_missing: 0,
+  };
+  const byMonth = overview?.by_month || [];
+  const totalsByUnit = overview?.totals_by_unit || [];
+  const statusGrid = overview?.status_grid || [];
 
   return (
     <div className="space-y-6">
-      {/* Hero Header */}
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-teal-900 via-emerald-900 to-slate-900 p-6 text-white shadow-xl">
-        <div className="relative z-10 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="rounded-md bg-white/20 p-2 backdrop-blur-sm">
-                <LayoutDashboard className="h-6 w-6 text-white" />
-              </span>
-              <h1 className="text-2xl font-bold tracking-tight">
-                Federal Company Production Dashboard
-              </h1>
-            </div>
-            <p className="mt-1 text-sm text-teal-100">
-              National oversight of mineral and commodity production reporting, target compliance, and achievement statistics.
+      {/* Header + Plan & Filter Controls */}
+      <div className="rounded-xl border bg-card p-5 shadow-sm space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div className="space-y-1">
+            <h1 className="text-xl font-bold text-foreground flex items-center gap-2">
+              <LayoutDashboard className="h-5 w-5 text-primary" />
+              Company Production Dashboard
+            </h1>
+            <p className="text-xs text-muted-foreground">
+              {overview?.plan
+                ? `${overview.plan.title} (${overview.plan.calendar_system}: ${overview.plan.start_date} → ${overview.plan.end_date})`
+                : "Ethiopian calendar monthly monitoring across licensed mining, processing, and exploration companies."}
             </p>
           </div>
 
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => refetch()}
-            className="border-white/30 text-white bg-white/10 hover:bg-white/20 backdrop-blur-sm flex items-center gap-2"
-          >
-            <RefreshCw className="h-4 w-4" />
-            Refresh Analytics
-          </Button>
-        </div>
-      </div>
-
-      {/* Target Achievement & Portfolio KPI Suite (6 Cards) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
-        {/* 1. Approved Target */}
-        <div className="rounded-xl border bg-card p-4 shadow-sm space-y-1">
-          <div className="flex items-center justify-between text-muted-foreground">
-            <span className="text-[10.5px] font-semibold uppercase tracking-wider">Approved Target</span>
-            <span className="p-1.5 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400">
-              <Target className="h-3.5 w-3.5" />
-            </span>
-          </div>
-          {totalsByUnit.length <= 1 ? (
-            <div className="text-2xl font-bold tracking-tight text-foreground font-mono truncate">
-              {(totalsByUnit[0]?.target ?? totalTarget).toLocaleString()}{" "}
-              <span className="text-xs font-semibold text-muted-foreground">{totalsByUnit[0]?.unit_symbol || ""}</span>
-            </div>
-          ) : (
-            <div className="space-y-0.5 max-h-16 overflow-y-auto pr-1">
-              {totalsByUnit.map((u, idx) => (
-                <div key={u.unit_id || u.unit_symbol || idx} className="flex items-center justify-between text-xs font-mono">
-                  <span className="text-muted-foreground">{u.unit_symbol || u.unit}</span>
-                  <span className="font-bold text-foreground">{u.target.toLocaleString()}</span>
-                </div>
-              ))}
-            </div>
-          )}
-          <p className="text-[10px] text-muted-foreground truncate">
-            {totalsByUnit.length > 1 ? `Across ${totalsByUnit.length} units (unmixed)` : "National commitment"}
-          </p>
-        </div>
-
-        {/* 2. Total Extracted Output (Grouped by Unit) */}
-        <div className="rounded-xl border bg-card p-4 shadow-sm space-y-1">
-          <div className="flex items-center justify-between text-muted-foreground">
-            <span className="text-[10.5px] font-semibold uppercase tracking-wider">Verified Extracted</span>
-            <span className="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-              <TrendingUp className="h-3.5 w-3.5" />
-            </span>
-          </div>
-          {totalsByUnit.length <= 1 ? (
-            <div className="text-2xl font-bold tracking-tight text-emerald-600 dark:text-emerald-400 font-mono truncate">
-              {(totalsByUnit[0]?.actual ?? totalActual).toLocaleString()}{" "}
-              <span className="text-xs font-semibold">{totalsByUnit[0]?.unit_symbol || ""}</span>
-            </div>
-          ) : (
-            <div className="space-y-0.5 max-h-16 overflow-y-auto pr-1">
-              {totalsByUnit.map((u, idx) => (
-                <div key={u.unit_id || u.unit_symbol || idx} className="flex items-center justify-between text-xs font-mono">
-                  <span className="text-muted-foreground">{u.unit_symbol || u.unit}</span>
-                  <span className="font-bold text-emerald-600 dark:text-emerald-400">{u.actual.toLocaleString()}</span>
-                </div>
-              ))}
-            </div>
-          )}
-          <p className="text-[10px] text-emerald-600/80 dark:text-emerald-400/80 truncate">
-            Approved yield reported
-          </p>
-        </div>
-
-        {/* 3. Overall Achievement Rate */}
-        <div
-          className={`rounded-xl border p-4 shadow-sm space-y-1 ${
-            achievementPct >= 100
-              ? "border-emerald-300 bg-emerald-500/5"
-              : achievementPct >= 70
-              ? "border-teal-300 bg-teal-500/5"
-              : achievementPct >= 40
-              ? "border-amber-300 bg-amber-500/5"
-              : "border-rose-300 bg-rose-500/5"
-          }`}
-        >
-          <div className="flex items-center justify-between text-muted-foreground">
-            <span className="text-[10.5px] font-semibold uppercase tracking-wider">Avg Achievement</span>
-            <span
-              className={`p-1.5 rounded-lg ${
-                achievementPct >= 100
-                  ? "bg-emerald-500/15 text-emerald-600"
-                  : achievementPct >= 70
-                  ? "bg-teal-500/15 text-teal-600"
-                  : achievementPct >= 40
-                  ? "bg-amber-500/15 text-amber-600"
-                  : "bg-rose-500/15 text-rose-600"
-              }`}
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Annual Reporting Plan"
+              value={effectivePlanId}
+              onChange={(e) => {
+                setSelectedPlanId(e.target.value);
+                setSelectedPeriodStart("");
+              }}
+              className="h-9 rounded-md border border-input bg-background px-3 text-xs font-medium"
             >
-              <Award className="h-3.5 w-3.5" />
-            </span>
+              {plans.map((p: any) => (
+                <option key={p.plan_id} value={p.plan_id}>
+                  {p.title}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="License Type"
+              value={selectedLicenseTypeId}
+              onChange={(e) => setSelectedLicenseTypeId(e.target.value)}
+              className="h-9 rounded-md border border-input bg-background px-3 text-xs"
+            >
+              <option value="all">All License Types</option>
+              {licenseTypes.map((lt: any) => (
+                <option key={lt.license_type_id} value={lt.license_type_id}>
+                  {lt.name}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Region"
+              value={selectedRegion}
+              onChange={(e) => setSelectedRegion(e.target.value)}
+              className="h-9 rounded-md border border-input bg-background px-3 text-xs"
+            >
+              <option value="all">All Regions</option>
+              {regionOptions.map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Production Item"
+              value={selectedItemId}
+              onChange={(e) => setSelectedItemId(e.target.value)}
+              className="h-9 rounded-md border border-input bg-background px-3 text-xs"
+            >
+              <option value="all">All Products</option>
+              {items.map((it: any) => (
+                <option key={it.production_item_id} value={it.production_item_id}>
+                  {it.name}
+                </option>
+              ))}
+            </select>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => refetch()}
+              disabled={isFetching}
+              className="h-9 gap-1.5 text-xs"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? "animate-spin" : ""}`} />
+              Refresh
+            </Button>
           </div>
-          <div
-            className={`text-2xl font-bold tracking-tight font-mono ${
-              achievementPct >= 100
-                ? "text-emerald-700 dark:text-emerald-300"
-                : achievementPct >= 70
-                ? "text-teal-700 dark:text-teal-300"
-                : achievementPct >= 40
-                ? "text-amber-700 dark:text-amber-300"
-                : "text-rose-600 dark:text-rose-400"
-            }`}
-          >
-            {achievementPct.toFixed(1)}%
-          </div>
-          <p className="text-[10px] text-muted-foreground truncate">
-            Mean across targeted assignments
-          </p>
         </div>
 
-        {/* 4. Reporting Compliance */}
-        <div className="rounded-xl border bg-card p-4 shadow-sm space-y-1">
-          <div className="flex items-center justify-between text-muted-foreground">
-            <span className="text-[10.5px] font-semibold uppercase tracking-wider">Compliance Rate</span>
-            <span className="p-1.5 rounded-lg bg-purple-500/10 text-purple-600 dark:text-purple-400">
-              <ShieldCheck className="h-3.5 w-3.5" />
-            </span>
-          </div>
-          <div className="text-2xl font-bold tracking-tight text-foreground font-mono">
-            {complianceRate !== null ? `${complianceRate}%` : "N/A"}
-          </div>
-          <p className="text-[10px] text-muted-foreground truncate">
-            {kpis.total_submitted_reports || 0}/{kpis.total_expected_reports || 0} due reports
-          </p>
-        </div>
-
-        {/* 5. Reporting Companies */}
-        <div className="rounded-xl border bg-card p-4 shadow-sm space-y-1">
-          <div className="flex items-center justify-between text-muted-foreground">
-            <span className="text-[10.5px] font-semibold uppercase tracking-wider">Mining Companies</span>
-            <span className="p-1.5 rounded-lg bg-teal-500/10 text-teal-600 dark:text-teal-400">
-              <Building2 className="h-3.5 w-3.5" />
-            </span>
-          </div>
-          <div className="text-2xl font-bold tracking-tight text-foreground font-mono">
-            {kpis.reporting_companies}
-          </div>
-          <p className="text-[10px] text-teal-600 font-semibold truncate">
-            {kpis.companies_with_reports || 0} actively reporting output
-          </p>
-        </div>
-
-        {/* 6. Active Concessions */}
-        <div className="rounded-xl border bg-card p-4 shadow-sm space-y-1">
-          <div className="flex items-center justify-between text-muted-foreground">
-            <span className="text-[10.5px] font-semibold uppercase tracking-wider">Concessions</span>
-            <span className="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
-              <Scale className="h-3.5 w-3.5" />
-            </span>
-          </div>
-          <div className="text-2xl font-bold tracking-tight text-foreground font-mono">
-            {kpis.active_assignments}
-          </div>
-          <p className="text-[10px] text-muted-foreground truncate">
-            Across {kpis.active_production_items} commodities
-          </p>
-        </div>
-      </div>
-
-      {/* National Concession Target Completion Progress Bar */}
-      <div
-        className={`rounded-2xl border p-5 shadow-sm space-y-3 transition-colors ${
-          achievementPct >= 100
-            ? "border-emerald-300/70 bg-gradient-to-r from-emerald-500/10 via-card to-card"
-            : achievementPct >= 70
-            ? "border-teal-300/70 bg-gradient-to-r from-teal-500/10 via-card to-card"
-            : achievementPct >= 40
-            ? "border-amber-300/70 bg-gradient-to-r from-amber-500/10 via-card to-card"
-            : "border-rose-300/70 bg-gradient-to-r from-rose-500/10 via-card to-card"
-        }`}
-      >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-2">
-            <span className="font-bold text-foreground text-sm">
-              National Production Target Aggregation
-            </span>
-            <span className="text-muted-foreground">•</span>
-            <span className="text-muted-foreground font-mono">
-              {totalsByUnit.length > 0
-                ? totalsByUnit
-                    .map((u) => `${u.actual.toLocaleString()} / ${u.target.toLocaleString()} ${u.unit_symbol || u.unit}`)
-                    .join("  •  ")
-                : `${totalActual.toLocaleString()} of ${totalTarget.toLocaleString()} Units`}
-            </span>
-          </div>
-
-          <Badge
-            variant="outline"
-            className={`font-semibold text-xs ${
-              achievementPct >= 100
-                ? "border-emerald-500 text-emerald-700 bg-emerald-50 dark:bg-emerald-950"
-                : achievementPct >= 70
-                ? "border-teal-500 text-teal-700 bg-teal-50 dark:bg-teal-950"
-                : achievementPct >= 40
-                ? "border-amber-500 text-amber-700 bg-amber-50 dark:bg-amber-950"
-                : "border-rose-500 text-rose-700 bg-rose-50 dark:bg-rose-950"
-            }`}
-          >
-            {achievementPct >= 100
-              ? `Target Surpassed (${achievementPct.toFixed(1)}%)`
-              : achievementPct >= 70
-              ? `On Schedule (${achievementPct.toFixed(1)}%)`
-              : achievementPct >= 40
-              ? `Moderate Progress (${achievementPct.toFixed(1)}%)`
-              : `At Risk / Early Phase (${achievementPct.toFixed(1)}%)`}
-          </Badge>
-        </div>
-
-        {/* Dynamic Red-to-Green Progress Bar */}
-        <div className="w-full h-4 bg-slate-200/80 dark:bg-slate-800 rounded-full overflow-hidden p-0.5 border border-slate-300/60 dark:border-slate-700 shadow-inner">
-          <div
-            className={`h-full transition-all duration-700 rounded-full ${
-              achievementPct >= 100
-                ? "bg-gradient-to-r from-emerald-500 via-green-500 to-emerald-600 shadow-sm"
-                : achievementPct >= 70
-                ? "bg-gradient-to-r from-lime-500 to-emerald-500 shadow-sm"
-                : achievementPct >= 40
-                ? "bg-gradient-to-r from-orange-500 via-amber-500 to-yellow-500 shadow-sm"
-                : "bg-gradient-to-r from-red-600 via-rose-500 to-orange-500 shadow-sm"
-            }`}
-            style={{
-              width: `${Math.min(100, Math.max(2, achievementPct))}%`,
-            }}
-          />
-        </div>
-
-        {/* Portfolio Status Distribution Footnote */}
-        <div
-          className="flex flex-wrap items-center justify-between text-[11px] text-muted-foreground pt-1"
-          title="Pace health vs due-period targets: Completed (>=100%), On Track (>=90%), Moderate (>=70%), At Risk (<70%)"
-        >
-          <div className="flex items-center gap-3">
-            <span className="flex items-center gap-1">
-              <span className="h-2 w-2 rounded-full bg-emerald-500" />
-              Completed: <strong>{kpis.completed_count || 0}</strong>
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="h-2 w-2 rounded-full bg-teal-500" />
-              On Track: <strong>{kpis.on_track_count || 0}</strong>
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="h-2 w-2 rounded-full bg-amber-500" />
-              In Progress: <strong>{kpis.moderate_count || 0}</strong>
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="h-2 w-2 rounded-full bg-rose-500" />
-              At Risk: <strong>{kpis.at_risk_count || 0}</strong>
-            </span>
-          </div>
-
-          <span className="font-mono text-[10px]">
-            {kpis.companies_with_reports || 0} of {kpis.reporting_companies} companies reporting active actuals
+        {/* EC Month Chips */}
+        <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t">
+          <span className="text-[11px] font-semibold text-muted-foreground mr-1">
+            EC Month:
           </span>
+          {periods.map((p) => {
+            const isSelected = p.start_date === activePeriodStart;
+            const isDisabled = p.state === "not_due";
+            return (
+              <button
+                key={p.start_date}
+                type="button"
+                disabled={isDisabled}
+                onClick={() => setSelectedPeriodStart(p.start_date)}
+                className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
+                  isSelected
+                    ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                    : isDisabled
+                    ? "bg-muted/50 text-muted-foreground/50 border-border cursor-not-allowed"
+                    : "bg-background text-foreground border-border hover:bg-muted"
+                }`}
+              >
+                {p.label}
+                {p.state === "open" ? " (open)" : ""}
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      {/* Filters Bar */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3 rounded-xl border bg-card p-4 shadow-sm">
-        <select
-          value={effectivePlanId}
-          onChange={(e) => setSelectedPlanId(e.target.value)}
-          className="h-9 rounded-md border border-input bg-background px-3 text-xs font-medium"
-          title="Filter by Annual Reporting Plan"
+      {/* Account Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <button
+          type="button"
+          onClick={() => router.push(buildReportsUrl({}))}
+          className="text-left rounded-xl border bg-card p-4 hover:border-primary/60 hover:shadow-md transition-all group"
         >
-          {plans.map((pl) => (
-            <option key={pl.plan_id} value={pl.plan_id}>
-              {pl.title}
-            </option>
-          ))}
-        </select>
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
+              <Building2 className="h-4 w-4 text-primary" />
+              All companies
+            </span>
+            <ArrowUpRight className="h-4 w-4 text-muted-foreground group-hover:text-primary" />
+          </div>
+          <div className="mt-2 text-2xl font-bold font-mono">{accounts.companies_total}</div>
+          <div className="text-[11px] text-muted-foreground mt-1">
+            View full reporting matrix
+          </div>
+        </button>
 
-        <div className="lg:col-span-1 relative">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-          <Input
-            placeholder="Search company name or mineral item..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="pl-9 h-9 text-xs"
-          />
-        </div>
+        <button
+          type="button"
+          onClick={() => router.push(buildReportsUrl({ users: "with" }))}
+          className="text-left rounded-xl border bg-card p-4 hover:border-emerald-500/60 hover:shadow-md transition-all group"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
+              <Users className="h-4 w-4 text-emerald-600" />
+              With user accounts
+            </span>
+            <ArrowUpRight className="h-4 w-4 text-muted-foreground group-hover:text-emerald-600" />
+          </div>
+          <div className="mt-2 text-2xl font-bold font-mono text-emerald-700 dark:text-emerald-400">
+            {accounts.with_users}
+          </div>
+          <div className="text-[11px] text-muted-foreground mt-1">
+            Companies with active portal users
+          </div>
+        </button>
 
-        <div>
-          <select
-            value={selectedCompanyId}
-            onChange={(e) => setSelectedCompanyId(e.target.value)}
-            className="w-full rounded-md border bg-background px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-teal-500 h-9"
-          >
-            <option value="all">All Companies ({companies.length})</option>
-            {companies.map((c) => (
-              <option key={c.company_id} value={c.company_id}>
-                {c.name} ({c.code})
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div>
-          <select
-            value={selectedItemId}
-            onChange={(e) => setSelectedItemId(e.target.value)}
-            className="w-full rounded-md border bg-background px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-teal-500 h-9"
-          >
-            <option value="all">All Production Items ({items.length})</option>
-            {items.map((i) => (
-              <option key={i.production_item_id} value={i.production_item_id}>
-                {i.name}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {/* Health / Reporting Status Filter */}
-        <div>
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="w-full rounded-md border bg-background px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-teal-500 h-9"
-          >
-            <option value="all">All Execution Health</option>
-            <option value="active">Active Reports Only</option>
-            <option value="completed">Completed (&ge;100%)</option>
-            <option value="on_track">On Track (70% - 99%)</option>
-            <option value="moderate">In Progress (40% - 69%)</option>
-            <option value="at_risk">At Risk (&lt;40%)</option>
-          </select>
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          <Input
-            type="date"
-            placeholder="Start Date"
-            value={startDate}
-            onChange={(e) => setStartDate(e.target.value)}
-            className="h-9 text-xs"
-          />
-          <Input
-            type="date"
-            placeholder="End Date"
-            value={endDate}
-            onChange={(e) => setEndDate(e.target.value)}
-            className="h-9 text-xs"
-          />
-        </div>
+        <button
+          type="button"
+          onClick={() => router.push(buildReportsUrl({ users: "without" }))}
+          className="text-left rounded-xl border bg-card p-4 hover:border-red-500/60 hover:shadow-md transition-all group"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
+              <UserX className="h-4 w-4 text-red-600" />
+              Without user accounts
+            </span>
+            <ArrowUpRight className="h-4 w-4 text-muted-foreground group-hover:text-red-600" />
+          </div>
+          <div className="mt-2 text-2xl font-bold font-mono text-red-600 dark:text-red-400">
+            {accounts.without_users}
+          </div>
+          <div className="text-[11px] text-muted-foreground mt-1">
+            Require company user onboarding
+          </div>
+        </button>
       </div>
 
-      {/* Company Performance Breakdown Cards */}
-      <div className="space-y-4">
+      {/* Monthly Reporting Cards for Selected Month */}
+      <div className="space-y-2">
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-bold text-foreground">Company Production Progress & Target Compliance</h2>
+          <h2 className="text-sm font-semibold text-foreground">
+            Monthly Reporting — {activePeriod?.label || "Selected Month"}
+            {activePeriod?.state === "open" ? " (open)" : ""}
+          </h2>
           <span className="text-xs text-muted-foreground">
-            Showing {filteredAssignments.length} assigned production flows
+            {month.production_assignments} production assignments · {month.exploration_licenses} exploration licenses
           </span>
         </div>
 
-        {filteredAssignments.length === 0 ? (
-          <div className="rounded-xl border border-dashed p-12 text-center bg-card/40">
-            <Scale className="mx-auto h-12 w-12 text-muted-foreground/30 mb-2" />
-            <h3 className="font-semibold text-base">No production assignments match criteria</h3>
-            <p className="text-xs text-muted-foreground mt-1">
-              Try resetting your search query or filters.
-            </p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {filteredAssignments.map((a) => {
-              const perf = a.performance;
-              const hasTarget = perf.has_target && perf.target_quantity !== null;
-              const achievement = perf.achievement_percentage || 0;
-              const unitSymbol = perf.display_unit?.symbol || "units";
-              const hasReportedData = (perf.actual_quantity || 0) > 0;
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          <button
+            type="button"
+            onClick={() =>
+              router.push(buildReportsUrl({ period: activePeriodStart, status: "reported" }))
+            }
+            className="text-left rounded-xl border bg-card p-4 hover:border-teal-500/60 hover:shadow-md transition-all group"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
+                <CheckCircle2 className="h-4 w-4 text-teal-600" />
+                Reported
+              </span>
+              <ArrowUpRight className="h-3.5 w-3.5 text-muted-foreground group-hover:text-teal-600" />
+            </div>
+            <div className="mt-2 text-2xl font-bold font-mono text-teal-700 dark:text-teal-400">
+              {month.reported}
+            </div>
+            <div className="text-[11px] text-muted-foreground mt-1">
+              {month.approved} approved + {month.waiting_review} waiting review
+            </div>
+          </button>
 
+          <button
+            type="button"
+            onClick={() =>
+              router.push(buildReportsUrl({ period: activePeriodStart, status: "waiting_review" }))
+            }
+            className="text-left rounded-xl border bg-card p-4 hover:border-amber-500/60 hover:shadow-md transition-all group"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
+                <Clock className="h-4 w-4 text-amber-600" />
+                Waiting my review
+              </span>
+              <ArrowUpRight className="h-3.5 w-3.5 text-muted-foreground group-hover:text-amber-600" />
+            </div>
+            <div className="mt-2 text-2xl font-bold font-mono text-amber-700 dark:text-amber-400">
+              {month.waiting_review}
+            </div>
+            <div className="text-[11px] text-muted-foreground mt-1">
+              Submitted, awaiting approval
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              router.push(buildReportsUrl({ period: activePeriodStart, status: "not_reported" }))
+            }
+            className="text-left rounded-xl border bg-card p-4 hover:border-red-500/60 hover:shadow-md transition-all group"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
+                <AlertCircle className="h-4 w-4 text-red-600" />
+                Not reported
+              </span>
+              <ArrowUpRight className="h-3.5 w-3.5 text-muted-foreground group-hover:text-red-600" />
+            </div>
+            <div className="mt-2 text-2xl font-bold font-mono text-red-600 dark:text-red-400">
+              {month.not_reported}
+            </div>
+            <div className="text-[11px] text-muted-foreground mt-1">
+              Closed window with no submission
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              router.push(buildReportsUrl({ period: activePeriodStart, status: "reopened" }))
+            }
+            className="text-left rounded-xl border bg-card p-4 hover:border-blue-500/60 hover:shadow-md transition-all group"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
+                <Unlock className="h-4 w-4 text-blue-600" />
+                Reopened
+              </span>
+              <ArrowUpRight className="h-3.5 w-3.5 text-muted-foreground group-hover:text-blue-600" />
+            </div>
+            <div className="mt-2 text-2xl font-bold font-mono text-blue-600 dark:text-blue-400">
+              {month.reopened}
+            </div>
+            <div className="text-[11px] text-muted-foreground mt-1">
+              Back-reporting window unlocked
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              router.push(buildReportsUrl({ type: "document_only", period: activePeriodStart }))
+            }
+            className="text-left rounded-xl border bg-card p-4 hover:border-purple-500/60 hover:shadow-md transition-all group"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
+                <FileText className="h-4 w-4 text-purple-600" />
+                Exploration documents
+              </span>
+              <ArrowUpRight className="h-3.5 w-3.5 text-muted-foreground group-hover:text-purple-600" />
+            </div>
+            <div className="mt-2 text-2xl font-bold font-mono text-purple-700 dark:text-purple-400">
+              {month.exploration_sent} / {month.exploration_licenses}
+            </div>
+            <div className="text-[11px] text-muted-foreground mt-1">
+              {month.exploration_missing} missing document(s)
+            </div>
+          </button>
+        </div>
+      </div>
+
+      {/* Bar Chart: Companies reported per month */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-sm font-semibold flex items-center gap-2">
+            <BarChart3 className="h-4 w-4 text-primary" />
+            Companies reported per month
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-6 sm:grid-cols-12 gap-2 items-end h-44 pt-4">
+            {byMonth.map((m) => {
+              const pct = m.due > 0 ? Math.round((m.reported / m.due) * 100) : 0;
+              const isSelected = m.period_start === activePeriodStart;
+              const isFuture = m.due === 0;
               return (
-                <div
-                  key={a.assignment_id}
-                  className={`rounded-xl border p-5 shadow-sm hover:shadow-md transition-all flex flex-col justify-between ${
-                    hasReportedData
-                      ? "border-teal-500/50 bg-gradient-to-br from-teal-500/5 via-card to-card ring-1 ring-teal-500/20"
-                      : "bg-card"
+                <button
+                  key={m.period_start}
+                  type="button"
+                  disabled={isFuture}
+                  onClick={() => setSelectedPeriodStart(m.period_start)}
+                  aria-label={`${m.label}: ${pct}% (${m.reported} of ${m.due})`}
+                  className={`flex flex-col items-center justify-end h-full gap-1.5 group ${
+                    isFuture ? "opacity-40 cursor-not-allowed" : "cursor-pointer"
                   }`}
                 >
-                  <div>
-                    {/* Top Company & Item Row */}
-                    <div className="flex items-start justify-between gap-3 mb-3">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <h3 className="font-bold text-base text-foreground flex items-center gap-2">
-                            <Building2 className="h-4 w-4 text-teal-600" />
-                            {a.company?.name}
-                          </h3>
-                          {hasReportedData && (
-                            <Badge className="bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border-emerald-300 text-[10px] font-semibold">
-                              Reported Output
-                            </Badge>
-                          )}
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2 mt-1">
-                          <Badge variant="outline" className="text-xs bg-muted/40 font-mono">
-                            {a.company?.code}
-                          </Badge>
-                          {(a as any).license?.license_number && (
-                            <Badge variant="secondary" className="text-[10px] font-mono">
-                              {(a as any).license.license_number}
-                            </Badge>
-                          )}
-                          <span className="text-xs font-semibold text-teal-700 dark:text-teal-300">
-                            {a.production_item?.name}
-                          </span>
-                          {(perf as any).pending_quantity > 0 && (
-                            <Badge variant="outline" className="text-[10px] border-amber-400 text-amber-700 dark:text-amber-300">
-                              +{Number((perf as any).pending_quantity).toLocaleString()} {unitSymbol} pending review
-                            </Badge>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="text-right">
-                        <Badge variant="secondary" className="capitalize text-[11px]">
-                          {a.reporting_frequency?.name || "Daily"} Reporting
-                        </Badge>
-                        <span className="block text-[10px] text-muted-foreground mt-1 capitalize">
-                          {a.target_allocation_depth.replace("_", " ")} targets
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Progress Bar & Figures */}
-                    <div className="mt-4 p-4 rounded-xl bg-muted/30 border space-y-3">
-                      <div className="flex justify-between items-end">
-                        <div>
-                          <span className="text-xs text-muted-foreground block">
-                            Cumulative Actual ({perf.period.period_label}):
-                          </span>
-                          <span className="text-2xl font-black text-foreground">
-                            {perf.actual_quantity.toLocaleString()}{" "}
-                            <span className="text-xs font-normal text-muted-foreground">{unitSymbol}</span>
-                          </span>
-                        </div>
-
-                        <div className="text-right">
-                          <span className="text-xs text-muted-foreground block">Target:</span>
-                          <span className="text-lg font-bold text-foreground">
-                            {hasTarget ? `${perf.target_quantity?.toLocaleString()} ${unitSymbol}` : "Unset"}
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Achievement Progress Bar */}
-                      {hasTarget && (
-                        <div className="space-y-1.5">
-                          <div className="h-3 w-full rounded-full bg-muted overflow-hidden">
-                            <div
-                              className={`h-full rounded-full transition-all duration-500 ${
-                                perf.is_overachieved
-                                  ? "bg-gradient-to-r from-emerald-500 to-green-400"
-                                  : achievement >= 75
-                                  ? "bg-emerald-500"
-                                  : achievement >= 40
-                                  ? "bg-amber-500"
-                                  : "bg-teal-500"
-                              }`}
-                              style={{ width: `${Math.min(100, achievement)}%` }}
-                            />
-                          </div>
-
-                          <div className="flex justify-between text-xs font-semibold">
-                            <span className={perf.is_overachieved ? "text-emerald-600 font-bold" : "text-foreground"}>
-                              {achievement}% Achieved {perf.is_overachieved && "★ Overachieved"}
-                            </span>
-                            <span className="text-muted-foreground">
-                              {perf.remaining_quantity !== null && perf.remaining_quantity > 0
-                                ? `${perf.remaining_quantity.toLocaleString()} ${unitSymbol} remaining`
-                                : "Target Met"}
-                            </span>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Projected Estimate Badge (clearly labeled as estimate) */}
-                    {perf.projected_estimate && (
-                      <div className="mt-3 p-2.5 rounded-lg border border-indigo-200 dark:border-indigo-900 bg-indigo-50/60 dark:bg-indigo-950/30 text-xs">
-                        <div className="flex items-center gap-1.5 font-bold text-indigo-900 dark:text-indigo-200">
-                          <Sparkles className="h-3.5 w-3.5 text-indigo-500" />
-                          <span>Calculated Expectation: Expected Pace to Date</span>
-                        </div>
-                        <div className="mt-1 flex justify-between text-indigo-700 dark:text-indigo-300">
-                          <span>
-                            Pace: {perf.projected_estimate.expected_pace_to_date.toLocaleString()} {unitSymbol} ({perf.projected_estimate.elapsed_days}/{perf.projected_estimate.total_period_days} days)
-                          </span>
-                          <span className="font-semibold">
-                            Pace Performance: {perf.projected_estimate.pace_achievement_percentage || 0}%
-                          </span>
-                        </div>
-                      </div>
-                    )}
+                  <span className="text-[10px] font-mono font-semibold text-muted-foreground">
+                    {isFuture ? "—" : `${pct}%`}
+                  </span>
+                  <div className="w-full max-w-[32px] h-28 rounded-t-md bg-muted flex items-end overflow-hidden border border-border">
+                    <div
+                      className={`w-full transition-all rounded-t-sm ${
+                        isSelected
+                          ? "bg-primary"
+                          : "bg-teal-600/80 dark:bg-teal-500/80 group-hover:bg-primary/80"
+                      }`}
+                      style={{ height: `${Math.max(pct, isFuture ? 0 : 4)}%` }}
+                    />
                   </div>
-
-                  {/* Reporting Compliance Footer */}
-                  <div className="mt-4 pt-3 border-t flex items-center justify-between text-xs">
-                    <div className="flex items-center gap-3">
-                      <div>
-                        <span className="text-muted-foreground block text-[10px]">Reports Submitted:</span>
-                        <span className="font-bold text-foreground">
-                          {perf.reporting_compliance?.submitted_reports || perf.report_count}
-                        </span>
-                      </div>
-                      {perf.reporting_compliance && perf.reporting_compliance.expected_reports > 0 && (
-                        <div>
-                          <span className="text-muted-foreground block text-[10px]">Expected / Missing:</span>
-                          <span className="font-bold text-foreground">
-                            {perf.reporting_compliance.expected_reports} /{" "}
-                            <span className={perf.reporting_compliance.missing_reports > 0 ? "text-destructive font-bold" : ""}>
-                              {perf.reporting_compliance.missing_reports} missing
-                            </span>
-                          </span>
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="text-right">
-                      <span className="text-[10px] text-muted-foreground block">Compliance Rate:</span>
-                      <Badge
-                        variant={
-                          (perf.reporting_compliance?.compliance_rate ?? 0) >= 90
-                            ? "default"
-                            : "outline"
-                        }
-                      >
-                        {perf.reporting_compliance?.compliance_rate !== null &&
-                        perf.reporting_compliance?.compliance_rate !== undefined
-                          ? `${perf.reporting_compliance.compliance_rate}%`
-                          : "N/A"}
-                      </Badge>
-                    </div>
-                  </div>
-                </div>
+                  <span
+                    className={`text-[10px] truncate max-w-full ${
+                      isSelected ? "font-bold text-primary" : "text-muted-foreground"
+                    }`}
+                  >
+                    {m.label}
+                  </span>
+                </button>
               );
             })}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* National Production by Unit */}
+      <div className="space-y-2">
+        <h2 className="text-sm font-semibold text-foreground flex items-center gap-2">
+          <Scale className="h-4 w-4 text-primary" />
+          National production by unit (approved to date)
+        </h2>
+        {totalsByUnit.length === 0 ? (
+          <Card>
+            <CardContent className="py-6 text-center text-xs text-muted-foreground">
+              No unit production data available for the selected filters.
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {totalsByUnit.map((u) => (
+              <button
+                key={u.unit}
+                type="button"
+                onClick={() => router.push(buildReportsUrl({ unit: u.unit }))}
+                className="text-left rounded-xl border bg-card p-4 hover:border-primary/60 hover:shadow-md transition-all group"
+              >
+                <div className="flex items-center justify-between">
+                  <Badge variant="outline" className="font-mono text-xs">
+                    {u.unit}
+                  </Badge>
+                  <ArrowUpRight className="h-3.5 w-3.5 text-muted-foreground group-hover:text-primary" />
+                </div>
+                <div className="mt-2 text-xl font-bold font-mono text-foreground">
+                  {u.approved_to_date.toLocaleString()}{" "}
+                  <span className="text-xs font-normal text-muted-foreground">{u.unit}</span>
+                </div>
+                <div className="text-[11px] text-muted-foreground mt-1 flex items-center justify-between">
+                  <span>Target to date: {u.target_to_date.toLocaleString()}</span>
+                  <span className="font-mono font-semibold text-foreground">
+                    {u.pace_percent !== null ? `${u.pace_percent}%` : "N/A"}
+                  </span>
+                </div>
+              </button>
+            ))}
           </div>
         )}
       </div>
 
-      {/* Recent Production Reports Feed */}
-      {dashboard?.recent_reports && dashboard.recent_reports.length > 0 && (
-        <div className="rounded-xl border bg-card p-5 shadow-sm space-y-4">
-          <h3 className="font-bold text-base flex items-center gap-2">
-            <Clock className="h-4 w-4 text-teal-600" />
-            Recent Production Report Submissions
-          </h3>
-
-          <DataTable columns={recentReportColumns} data={dashboard.recent_reports} />
-        </div>
-      )}
+      {/* Monthly Reporting Status Grid */}
+      <Card>
+        <CardHeader className="pb-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div>
+            <CardTitle className="text-sm font-semibold">
+              Monthly reporting status grid
+            </CardTitle>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Click any row or open the Reporting Matrix for full filtering and actions.
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="text-xs"
+            onClick={() => router.push(buildReportsUrl({}))}
+          >
+            Open Full Matrix
+          </Button>
+        </CardHeader>
+        <CardContent className="p-0 overflow-x-auto">
+          {statusGrid.length === 0 ? (
+            <div className="p-8 text-center text-xs text-muted-foreground">
+              No companies or assignments match the selected filters.
+            </div>
+          ) : (
+            <table className="w-full text-xs text-left border-collapse">
+              <thead className="bg-muted/60 text-muted-foreground uppercase text-[10px] border-y">
+                <tr>
+                  <th scope="col" className="px-4 py-2.5 sticky left-0 bg-muted/95 z-10 min-w-[240px]">
+                    Company · Product · License
+                  </th>
+                  {periods.map((p) => (
+                    <th key={p.start_date} scope="col" className="px-2 py-2.5 text-center whitespace-nowrap">
+                      {p.label}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {statusGrid.slice(0, 50).map((row, idx) => (
+                  <tr
+                    key={`${row.assignment_id || row.license_id || idx}`}
+                    className="hover:bg-muted/30"
+                  >
+                    <th
+                      scope="row"
+                      className="px-4 py-2.5 font-normal text-left sticky left-0 bg-card z-10 border-r"
+                    >
+                      <div className="font-semibold text-foreground truncate max-w-[230px]">
+                        {row.company_name}
+                      </div>
+                      <div className="text-[11px] text-muted-foreground flex flex-wrap items-center gap-1.5 mt-0.5">
+                        <span>{row.item_name}</span>
+                        <span>·</span>
+                        <span className="font-mono">{row.license_number}</span>
+                        {row.reporting_mode === "document_only" && (
+                          <Badge
+                            variant="outline"
+                            className="bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/30 text-[10px] py-0 px-1.5"
+                          >
+                            Exploration · document only
+                          </Badge>
+                        )}
+                      </div>
+                    </th>
+                    {row.cells.map((cell) => {
+                      const periodObj = periods.find((p) => p.start_date === cell.period_start);
+                      const meta = MATRIX_STATUS_META[cell.status] || MATRIX_STATUS_META.not_due;
+                      return (
+                        <td key={cell.period_start} className="px-1.5 py-2 text-center">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              router.push(
+                                buildReportsUrl({
+                                  period: cell.period_start,
+                                  q: row.license_number !== "—" ? row.license_number : row.company_name,
+                                })
+                              )
+                            }
+                            aria-label={`${row.company_name}, ${periodObj?.label || cell.period_start}: ${meta.label}`}
+                            title={`${periodObj?.label || cell.period_start}: ${meta.label}`}
+                            className={`inline-flex items-center justify-center w-7 h-7 rounded border text-[11px] font-bold transition-transform hover:scale-105 ${meta.cellClass}`}
+                          >
+                            {meta.short}
+                          </button>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

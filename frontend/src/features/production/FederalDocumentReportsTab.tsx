@@ -50,6 +50,7 @@ export function FederalDocumentReportsTab() {
   const [startDate, setStartDate] = useState<string>("");
   const [endDate, setEndDate] = useState<string>("");
   const [search, setSearch] = useState("");
+  const [includeUsersInExport, setIncludeUsersInExport] = useState(true);
   const [isExporting, setIsExporting] = useState(false);
   const [previewAttachment, setPreviewAttachment] =
     useState<PreviewableAttachment | null>(null);
@@ -126,7 +127,10 @@ export function FederalDocumentReportsTab() {
       setIsExporting(true);
       const session = await getSession();
       const token = (session as any)?.accessToken || localStorage.getItem("authToken") || "";
-      const exportQuery: Record<string, string> = { ...(queryParams || {}) };
+      const exportQuery: Record<string, string> = {
+        ...(queryParams || {}),
+        include_users: includeUsersInExport ? "true" : "false",
+      };
       if (search.trim()) exportQuery.search = search.trim();
       const qs = new URLSearchParams(exportQuery).toString();
       const baseUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
@@ -326,7 +330,16 @@ export function FederalDocumentReportsTab() {
             <Filter className="h-3.5 w-3.5" />
             <span>Filter Document Submissions</span>
           </div>
-          <div className="flex flex-wrap items-center justify-end gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-3">
+            <label className="inline-flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={includeUsersInExport}
+                onChange={(e) => setIncludeUsersInExport(e.target.checked)}
+                className="h-3.5 w-3.5 rounded border-input accent-primary"
+              />
+              <span>Include reporter details in Excel export (Full Name, Email, Phone Number)</span>
+            </label>
             <Button
               type="button"
               variant="ghost"

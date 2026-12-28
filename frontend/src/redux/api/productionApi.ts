@@ -899,11 +899,14 @@ export const productionApi = baseApi.injectEndpoints({
     }),
 
     getFederalProductionDashboard: builder.query<
-      FederalProductionDashboard,
+      FederalProductionDashboard & { reporting_overview?: ReportingOverview },
       {
         plan_id?: string;
         company_id?: string;
         production_item_id?: string;
+        license_type_id?: string;
+        region?: string;
+        period_start?: string;
         start_date?: string;
         end_date?: string;
         period_label?: string;
@@ -914,9 +917,41 @@ export const productionApi = baseApi.injectEndpoints({
         method: "GET",
         params: params || {},
       }),
-      transformResponse: (response: { success: boolean; data: FederalProductionDashboard }) =>
-        response.data,
+      transformResponse: (response: {
+        success: boolean;
+        data: FederalProductionDashboard & { reporting_overview?: ReportingOverview };
+      }) => response.data,
       providesTags: [{ type: "ProductionDashboard", id: "FEDERAL" }],
+    }),
+
+    getReportsMatrix: builder.query<
+      ReportsMatrixResponse,
+      {
+        plan_id?: string;
+        license_type_id?: string;
+        reporting_mode?: string;
+        region?: string;
+        users?: string;
+        period_start?: string;
+        status?: string;
+        has_missed?: string | boolean;
+        unit?: string;
+        q?: string;
+        page?: number;
+        limit?: number;
+      } | void
+    >({
+      query: (params) => ({
+        url: "/production/company/reports/matrix",
+        method: "GET",
+        params: params || {},
+      }),
+      transformResponse: (response: { success: boolean; data: ReportsMatrixResponse }) =>
+        response.data,
+      providesTags: [
+        { type: "CompanyProductionReports", id: "LIST" },
+        { type: "ProductionDashboard", id: "FEDERAL" },
+      ],
     }),
 
     getCompanyProductionDashboard: builder.query<
@@ -1024,6 +1059,140 @@ export const productionApi = baseApi.injectEndpoints({
   }),
 });
 
+export type PeriodCellStatus =
+  | "exploration_sent"
+  | "exploration_missing"
+  | "no_target"
+  | "approved"
+  | "waiting_review"
+  | "rejected"
+  | "reopened"
+  | "open"
+  | "not_reported"
+  | "not_due";
+
+export interface ReportingOverviewPeriod {
+  label: string;
+  full_label: string;
+  start_date: string;
+  end_date: string;
+  state: "closed" | "open" | "not_due";
+}
+
+export interface ReportingOverview {
+  plan: {
+    plan_id: string;
+    title: string;
+    calendar_system: string;
+    start_date: string;
+    end_date: string;
+  } | null;
+  periods: ReportingOverviewPeriod[];
+  selected_period_start: string | null;
+  accounts: {
+    companies_total: number;
+    with_users: number;
+    without_users: number;
+  };
+  month: {
+    production_assignments: number;
+    reported: number;
+    approved: number;
+    waiting_review: number;
+    rejected: number;
+    not_reported: number;
+    reopened: number;
+    open: number;
+    no_target: number;
+    exploration_licenses: number;
+    exploration_sent: number;
+    exploration_missing: number;
+  };
+  by_month: Array<{
+    period_start: string;
+    label: string;
+    due: number;
+    reported: number;
+    approved: number;
+  }>;
+  totals_by_unit: Array<{
+    unit: string;
+    target_to_date: number;
+    approved_to_date: number;
+    pace_percent: number | null;
+    assignments: number;
+  }>;
+  status_grid: Array<{
+    assignment_id: string | null;
+    company_id: string;
+    company_name: string;
+    license_id: string | null;
+    license_number: string;
+    license_type: string;
+    reporting_mode: "production" | "document_only";
+    item_name: string;
+    unit: string;
+    has_user: boolean;
+    cells: Array<{ period_start: string; status: PeriodCellStatus }>;
+  }>;
+}
+
+export interface ReportsMatrixCell {
+  period_start: string;
+  period_end: string;
+  period_label: string;
+  short_label: string;
+  status: PeriodCellStatus;
+  report_id: string | null;
+  document_report_id: string | null;
+  document_title: string | null;
+  document_date: string | null;
+  target: number | null;
+  approved_quantity: number | null;
+  reported_quantity: number | null;
+  window_state: "closed" | "open" | "reopened" | "not_due";
+  days_left: number | null;
+  open_until: string | null;
+}
+
+export interface ReportsMatrixRow {
+  assignment_id: string | null;
+  company_id: string;
+  company_name: string;
+  license_id: string | null;
+  license_number: string;
+  license_type_id: string | null;
+  license_type: string;
+  reporting_mode: "production" | "document_only";
+  region: string;
+  item_name: string;
+  unit: string;
+  user_count: number;
+  has_user: boolean;
+  annual_target: number | null;
+  target_to_date: number | null;
+  approved_to_date: number | null;
+  pace_percent: number | null;
+  cells: ReportsMatrixCell[];
+}
+
+export interface ReportsMatrixResponse {
+  plan: ReportingOverview["plan"];
+  periods: ReportingOverviewPeriod[];
+  selected_period_start: string | null;
+  summary: {
+    rows: number;
+    with_users: number;
+    without_users: number;
+    has_missed: number;
+    by_status: Record<string, number>;
+  };
+  rows: ReportsMatrixRow[];
+  page: number;
+  limit: number;
+  total: number;
+}
+
 export interface PeriodOpening {
   opening_id: string;
   assignment_id: string;
@@ -1085,11 +1254,13 @@ export const {
   useManageReportingResponsibilitiesMutation,
   useGetReportsQuery,
   useGetReportByIdQuery,
+  useLazyGetReportByIdQuery,
   useSubmitReportMutation,
   useUpdateReportMutation,
   useUnlockReportMutation,
   useReviewReportMutation,
   useGetMonthlyReportOverviewQuery,
+  useGetReportsMatrixQuery,
   useSetCompanyZeroTargetPermissionMutation,
   useGetProductionPerformanceQuery,
   useGetFederalProductionDashboardQuery,

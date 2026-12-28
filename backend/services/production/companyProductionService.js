@@ -2362,11 +2362,14 @@ async function getFederalDashboard(query = {}) {
     at_risk_count: atRiskCount,
   };
 
+  const reportingOverview = await buildReportingDashboardOverview(query);
+
   return {
     kpis,
     summary: kpis,
     assignments: assignmentSummaries,
     recent_reports: recentReports,
+    reporting_overview: reportingOverview,
   };
 }
 
@@ -2507,7 +2510,7 @@ async function getCompanyDashboard(companyId, query = {}) {
 
   return {
     company_id: companyId,
-    active_assignments_count: uniqueItemMap.size,
+    active_assignments_count: itemPerformances.length,
     kpis,
     summary: kpis,
     performances: itemPerformances,
@@ -4767,14 +4770,39 @@ async function getMonthlyReportOverview(query = {}) {
     ],
   });
 
+  // Bulk-fetch active user counts per company_id (1 query)
+  const userCountsRaw = await User.findAll({
+    attributes: [
+      "company_id",
+      [sequelize.fn("COUNT", sequelize.col("user_id")), "user_count"],
+    ],
+    where: {
+      company_id: { [Op.ne]: null },
+      is_active: true,
+    },
+    group: ["company_id"],
+    raw: true,
+  });
+  const userCountByCompanyId = new Map();
+  for (const row of userCountsRaw) {
+    if (row.company_id) {
+      userCountByCompanyId.set(row.company_id, Number(row.user_count || 0));
+    }
+  }
+
   const scope = String(query.scope || "monthly").toLowerCase(); // 'monthly' | 'annual'
   const approvedPlanOnly = String(query.approved_plan_only || "").toLowerCase() === "true";
+  const filterUsers = query.users ? String(query.users).trim().toLowerCase() : "";
   const filterMonth = query.month ? String(query.month).trim().toLowerCase() : "";
   const filterYear = query.year ? String(query.year).trim() : "";
   const filterStatus = query.status ? String(query.status).trim().toLowerCase() : "";
 
   const rows = [];
   for (const a of assignments) {
+    const userCount = userCountByCompanyId.get(a.company_id) || 0;
+    if (filterUsers === "with" && userCount <= 0) continue;
+    if (filterUsers === "without" && userCount > 0) continue;
+    const reportingMode = a.license?.licenseType?.reporting_mode || "production";
     const itemMeta = a.productionItem || a.mineral || null;
     const unitSymbol = a.defaultReportingUnit?.symbol || itemMeta?.baseUnit?.symbol || "unit";
     const cal = normalizeCalendarSystem(
@@ -4826,8 +4854,10 @@ async function getMonthlyReportOverview(query = {}) {
         company_id: a.company_id,
         company_name: a.company?.name || "Company",
         company_code: a.company?.code || "",
+        user_count: userCount,
         license_number: a.license?.license_number || "—",
         license_type_name: a.license?.licenseType?.name || "—",
+        reporting_mode: reportingMode,
         item_name: itemMeta?.name || "Production Item",
         item_code: itemMeta?.code || "",
         unit_symbol: unitSymbol,
@@ -4905,8 +4935,10 @@ async function getMonthlyReportOverview(query = {}) {
         company_id: a.company_id,
         company_name: a.company?.name || "Company",
         company_code: a.company?.code || "",
+        user_count: userCount,
         license_number: a.license?.license_number || "—",
         license_type_name: a.license?.licenseType?.name || "—",
+        reporting_mode: reportingMode,
         item_name: itemMeta?.name || "Production Item",
         item_code: itemMeta?.code || "",
         unit_symbol: primaryReport?.reportedUnit?.symbol || unitSymbol,
@@ -4984,6 +5016,8 @@ async function exportProductionReportsWorkbook(query = {}) {
       baseRow["Email"] = reporters.map((u) => u.email || "—").join("; ");
       baseRow["Phone Number"] = reporters.map((u) => u.phone_number || "—").join("; ");
     }
+
+    baseRow["User Accounts"] = r.user_count ?? 0;
 
     return baseRow;
   });
@@ -5064,6 +5098,952 @@ async function exportReportListWorkbook(query = {}, companyScope = null) {
   return { buffer, filename };
 }
 
+/**
+ * Part 1: Shared status for one assignment/license × one period.
+ * Checks in exact precedence order:
+ * 1. exploration_sent
+ * 2. exploration_missing
+ * 3. no_target
+ * 4. approved
+ * 5. waiting_review
+ * 6. rejected
+ * 7. reopened
+ * 8. open
+ * 9. not_reported
+ * 10. not_due
+ */
+function getPeriodCellStatus(row, period, context = {}) {
+  const todayStr = context.todayStr || getBusinessToday();
+  const reportingMode = row.reporting_mode || "production";
+
+  if (reportingMode === "document_only") {
+    const docReports = context.docReports || [];
+    const matchedDoc = docReports.find((dr) => {
+      if (dr.report_date && dr.report_date >= period.start_date && dr.report_date <= period.end_date) {
+        return true;
+      }
+      if (dr.reporting_period_label && period.full_label) {
+        const lbl = String(dr.reporting_period_label).toLowerCase();
+        if (lbl.includes(String(period.label || "").toLowerCase())) return true;
+      }
+      return false;
+    });
+    if (matchedDoc) {
+      return {
+        status: "exploration_sent",
+        document_report_id: matchedDoc.report_id,
+        document_title: matchedDoc.title || null,
+        document_date: matchedDoc.report_date || null,
+        window_state: period.end_date < todayStr ? "closed" : "open",
+        days_left: null,
+        open_until: null,
+      };
+    }
+    if (period.end_date < todayStr) {
+      return {
+        status: "exploration_missing",
+        document_report_id: null,
+        document_title: null,
+        document_date: null,
+        window_state: "closed",
+        days_left: 0,
+        open_until: null,
+      };
+    }
+    if (period.start_date > todayStr) {
+      return {
+        status: "not_due",
+        document_report_id: null,
+        document_title: null,
+        document_date: null,
+        window_state: "not_due",
+        days_left: null,
+        open_until: null,
+      };
+    }
+    return {
+      status: "open",
+      document_report_id: null,
+      document_title: null,
+      document_date: null,
+      window_state: "open",
+      days_left: Math.max(0, Math.round((new Date(period.end_date) - new Date(todayStr)) / 86400000)),
+      open_until: period.end_date,
+    };
+  }
+
+  // Production license checks
+  if (!row.has_approved_target) {
+    return {
+      status: "no_target",
+      report_id: null,
+      window_state: period.start_date > todayStr ? "not_due" : period.end_date < todayStr ? "closed" : "open",
+      days_left: null,
+      open_until: null,
+    };
+  }
+
+  const periodReports = (context.reports || [])
+    .filter((r) => {
+      if (r.reporting_period_key && (r.reporting_period_key === period.start_date || r.reporting_period_key === period.full_label)) {
+        return true;
+      }
+      if (r.period_label && period.full_label && r.period_label === period.full_label) {
+        return true;
+      }
+      return r.report_date >= period.start_date && r.report_date <= period.end_date;
+    })
+    .sort((a, b) => new Date(b.created_at || b.report_date) - new Date(a.created_at || a.report_date));
+
+  const latestReport = periodReports[0] || null;
+  if (latestReport) {
+    const st = String(latestReport.status || "").toLowerCase();
+    if (st === "approved") {
+      return {
+        status: "approved",
+        report_id: latestReport.report_id,
+        reported_quantity: Number(latestReport.quantity_reported ?? 0),
+        approved_quantity: Number(latestReport.quantity_reported ?? 0),
+        window_state: period.end_date < todayStr ? "closed" : "open",
+        days_left: null,
+        open_until: null,
+      };
+    }
+    if (st === "submitted") {
+      return {
+        status: "waiting_review",
+        report_id: latestReport.report_id,
+        reported_quantity: Number(latestReport.quantity_reported ?? 0),
+        approved_quantity: null,
+        window_state: period.end_date < todayStr ? "closed" : "open",
+        days_left: null,
+        open_until: null,
+      };
+    }
+    if (st === "rejected") {
+      return {
+        status: "rejected",
+        report_id: latestReport.report_id,
+        reported_quantity: Number(latestReport.quantity_reported ?? 0),
+        approved_quantity: null,
+        window_state: period.end_date < todayStr ? "closed" : "open",
+        days_left: null,
+        open_until: null,
+      };
+    }
+  }
+
+  // Check back-reporting / reopened via ProductionPeriodOpening or lock_overrides
+  const openings = context.openings || [];
+  const matchingOpening = openings.find(
+    (op) =>
+      op.period_start_date <= period.end_date &&
+      op.period_end_date >= period.start_date &&
+      !op.revoked_at &&
+      (!op.open_until || op.open_until >= todayStr)
+  );
+  const lockOverrides = row.lock_overrides || {};
+  const overrideEntry = lockOverrides[period.start_date] || lockOverrides[period.full_label];
+  const isOverrideUnlocked =
+    overrideEntry &&
+    overrideEntry.is_unlocked &&
+    (!overrideEntry.unlocked_until || overrideEntry.unlocked_until >= todayStr);
+
+  if (matchingOpening || isOverrideUnlocked) {
+    const openUntil = matchingOpening?.open_until || overrideEntry?.unlocked_until || null;
+    const daysLeft = openUntil
+      ? Math.max(0, Math.round((new Date(openUntil) - new Date(todayStr)) / 86400000))
+      : null;
+    return {
+      status: "reopened",
+      report_id: null,
+      reported_quantity: null,
+      approved_quantity: null,
+      window_state: "reopened",
+      days_left: daysLeft,
+      open_until: openUntil,
+    };
+  }
+
+  if (period.start_date > todayStr) {
+    return {
+      status: "not_due",
+      report_id: null,
+      reported_quantity: null,
+      approved_quantity: null,
+      window_state: "not_due",
+      days_left: null,
+      open_until: null,
+    };
+  }
+
+  const phaseConfig = context.phaseConfig || { allowGracePeriod: true, closeDaysAfter: 5 };
+  const closeDate = phaseConfig.allowGracePeriod
+    ? addDaysIso(period.end_date, phaseConfig.closeDaysAfter || 0)
+    : period.end_date;
+
+  if (todayStr <= closeDate) {
+    const daysLeft = Math.max(0, Math.round((new Date(closeDate) - new Date(todayStr)) / 86400000));
+    return {
+      status: "open",
+      report_id: null,
+      reported_quantity: null,
+      approved_quantity: null,
+      window_state: "open",
+      days_left: daysLeft,
+      open_until: closeDate,
+    };
+  }
+
+  return {
+    status: "not_reported",
+    report_id: null,
+    reported_quantity: null,
+    approved_quantity: null,
+    window_state: "closed",
+    days_left: 0,
+    open_until: null,
+  };
+}
+
+function extractShortEcMonthLabel(periodLabel, index) {
+  if (!periodLabel) return `M${index + 1}`;
+  const m = /\(([^0-9–-]+?)\s+\d/.exec(String(periodLabel));
+  if (m && m[1]) return m[1].trim();
+  const parts = String(periodLabel).split(/\s+/);
+  return parts[0] || `M${index + 1}`;
+}
+
+/**
+ * Shared bulk dataset builder for Production Dashboard (Board A),
+ * Reporting Matrix (Board C), and Matrix Excel Export.
+ */
+async function buildReportingMatrixDataset(query = {}) {
+  const { generateCalendarPeriods, normalizeCalendarSystem } = require("../../utils/calendarUtils");
+  const { ProductionPeriodOpening } = require("../../models");
+  const todayStr = getBusinessToday();
+
+  // 1. Resolve reporting plan
+  let plan = null;
+  if (query.plan_id && query.plan_id !== "all") {
+    plan = await CompanyReportingPlan.findByPk(query.plan_id);
+  }
+  if (!plan) {
+    const allPlans = await CompanyReportingPlan.findAll({
+      order: [["start_date", "DESC"]],
+    });
+    plan =
+      allPlans.find((p) => p.start_date <= todayStr && todayStr <= p.end_date) ||
+      allPlans.find((p) => p.is_active) ||
+      allPlans[0] ||
+      null;
+  }
+
+  const cal = normalizeCalendarSystem(plan?.calendar_system || "EC", "EC");
+  const planStart = plan ? String(plan.start_date).slice(0, 10) : `${new Date().getFullYear()}-07-08`;
+  const planEnd = plan ? String(plan.end_date).slice(0, 10) : `${new Date().getFullYear() + 1}-07-07`;
+
+  const rawPeriods = generateCalendarPeriods(planStart, planEnd, "monthly", cal);
+  const periods = rawPeriods.map((p, idx) => {
+    const start = String(p.start_date).slice(0, 10);
+    const end = String(p.end_date).slice(0, 10);
+    const state = start > todayStr ? "not_due" : end < todayStr ? "closed" : "open";
+    const fullLabel = p.period_label || p.label || `${start} – ${end}`;
+    return {
+      label: extractShortEcMonthLabel(fullLabel, idx),
+      full_label: fullLabel,
+      start_date: start,
+      end_date: end,
+      state,
+    };
+  });
+
+  // 2. Bulk load active user counts per company
+  const userCountsRaw = await User.findAll({
+    attributes: [
+      "company_id",
+      [sequelize.fn("COUNT", sequelize.col("user_id")), "user_count"],
+    ],
+    where: {
+      company_id: { [Op.ne]: null },
+      is_active: true,
+    },
+    group: ["company_id"],
+    raw: true,
+  });
+  const userCountByCompanyId = new Map();
+  for (const row of userCountsRaw) {
+    if (row.company_id) {
+      userCountByCompanyId.set(row.company_id, Number(row.user_count || 0));
+    }
+  }
+
+  // 3. Bulk load active assignments
+  const whereAssignment = { is_active: true };
+  if (plan && query.plan_id !== "all") whereAssignment.plan_id = plan.plan_id;
+  if (query.company_id && query.company_id !== "all") whereAssignment.company_id = query.company_id;
+  if (query.production_item_id && query.production_item_id !== "all") {
+    whereAssignment[Op.or] = [
+      { production_item_id: query.production_item_id },
+      { mineral_id: query.production_item_id },
+    ];
+  }
+
+  const licenseWhere = {};
+  if (query.license_type_id && query.license_type_id !== "all") {
+    licenseWhere.license_type_id = query.license_type_id;
+  }
+  if (query.region && query.region !== "all") {
+    licenseWhere.region = query.region;
+  }
+  const hasLicenseFilter = Object.keys(licenseWhere).length > 0;
+
+  const assignments = await CompanyProductionAssignment.findAll({
+    where: whereAssignment,
+    include: [
+      { model: Company, as: "company", attributes: ["company_id", "name", "code"] },
+      {
+        model: CompanyLicense,
+        as: "license",
+        attributes: ["license_id", "license_number", "license_name", "license_type_id", "region", "status"],
+        required: hasLicenseFilter,
+        ...(hasLicenseFilter ? { where: licenseWhere } : {}),
+        include: [
+          {
+            model: LicenseType,
+            as: "licenseType",
+            attributes: ["license_type_id", "name", "code", "reporting_mode"],
+          },
+        ],
+      },
+      { model: ProductionItem, as: "productionItem", include: [{ model: GoldMeasurementUnit, as: "baseUnit" }] },
+      { model: Mineral, as: "mineral", include: [{ model: GoldMeasurementUnit, as: "baseUnit" }], required: false },
+      { model: ProductionReportingFrequency, as: "reportingFrequency" },
+      { model: GoldMeasurementUnit, as: "defaultReportingUnit" },
+    ],
+  });
+
+  const assignmentIds = assignments.map((a) => a.assignment_id);
+
+  // 4. Bulk load targets, reports, and period openings for those assignments
+  const [targetsRaw, reportsRaw, openingsRaw] = assignmentIds.length
+    ? await Promise.all([
+        CompanyProductionTarget.findAll({
+          where: {
+            assignment_id: assignmentIds,
+            status: ["approved", "published"],
+          },
+          include: [{ model: GoldMeasurementUnit, as: "unit" }],
+          order: [["version_number", "DESC"]],
+        }),
+        CompanyProductionReport.findAll({
+          where: {
+            assignment_id: assignmentIds,
+            status: { [Op.ne]: "superseded" },
+          },
+          include: [{ model: GoldMeasurementUnit, as: "reportedUnit" }],
+        }),
+        ProductionPeriodOpening
+          ? ProductionPeriodOpening.findAll({
+              where: {
+                assignment_id: assignmentIds,
+                revoked_at: null,
+                [Op.or]: [{ open_until: null }, { open_until: { [Op.gte]: todayStr } }],
+              },
+              raw: true,
+            })
+          : [],
+      ])
+    : [[], [], []];
+
+  const targetsByAssignment = new Map();
+  for (const t of targetsRaw) {
+    if (!targetsByAssignment.has(t.assignment_id)) targetsByAssignment.set(t.assignment_id, []);
+    targetsByAssignment.get(t.assignment_id).push(t);
+  }
+  const reportsByAssignment = new Map();
+  for (const r of reportsRaw) {
+    if (!reportsByAssignment.has(r.assignment_id)) reportsByAssignment.set(r.assignment_id, []);
+    reportsByAssignment.get(r.assignment_id).push(r);
+  }
+  const openingsByAssignment = new Map();
+  for (const op of openingsRaw) {
+    if (!openingsByAssignment.has(op.assignment_id)) openingsByAssignment.set(op.assignment_id, []);
+    openingsByAssignment.get(op.assignment_id).push(op);
+  }
+
+  // 5. Bulk load exploration (document_only) licenses & their document reports
+  const docLicenseWhere = { ...licenseWhere };
+  if (query.company_id && query.company_id !== "all") {
+    docLicenseWhere.company_id = query.company_id;
+  }
+  const explorationLicenses = await CompanyLicense.findAll({
+    where: docLicenseWhere,
+    include: [
+      { model: Company, as: "company", attributes: ["company_id", "name", "code"], required: true },
+      {
+        model: LicenseType,
+        as: "licenseType",
+        attributes: ["license_type_id", "name", "code", "reporting_mode"],
+        where: { reporting_mode: "document_only" },
+        required: true,
+      },
+    ],
+  });
+
+  const explorationLicenseIds = explorationLicenses.map((l) => l.license_id);
+  const allDocLicenseIds = Array.from(
+    new Set([
+      ...explorationLicenseIds,
+      ...assignments
+        .filter((a) => a.license?.licenseType?.reporting_mode === "document_only")
+        .map((a) => a.license_id)
+        .filter(Boolean),
+    ])
+  );
+
+  const docReportsRaw = allDocLicenseIds.length
+    ? await LicenseDocumentReport.findAll({
+        where: {
+          license_id: allDocLicenseIds,
+          report_date: { [Op.gte]: planStart, [Op.lte]: planEnd },
+        },
+        order: [["report_date", "DESC"], ["created_at", "DESC"]],
+      })
+    : [];
+
+  const docReportsByLicense = new Map();
+  for (const dr of docReportsRaw) {
+    if (!docReportsByLicense.has(dr.license_id)) docReportsByLicense.set(dr.license_id, []);
+    docReportsByLicense.get(dr.license_id).push(dr);
+  }
+
+  // 6. Build unified matrix rows
+  const rows = [];
+  const coveredExplorationLicenseIds = new Set();
+
+  for (const a of assignments) {
+    const reportingMode = a.license?.licenseType?.reporting_mode || "production";
+    if (reportingMode === "document_only" && a.license_id) {
+      coveredExplorationLicenseIds.add(a.license_id);
+    }
+    const itemMeta = a.productionItem || a.mineral || null;
+    const unitObj = a.defaultReportingUnit || itemMeta?.baseUnit || null;
+    const unitSymbol = unitObj?.symbol || unitObj?.code || "unit";
+    const userCount = userCountByCompanyId.get(a.company_id) || 0;
+
+    const assignTargets = targetsByAssignment.get(a.assignment_id) || [];
+    const latestVersion = assignTargets[0]?.version_number || null;
+    const versionTargets = latestVersion
+      ? assignTargets.filter((t) => t.version_number === latestVersion)
+      : [];
+    const rootTarget = versionTargets.find((t) => t.target_period_type === "year") || null;
+    const hasApprovedTarget = versionTargets.length > 0;
+    const annualTarget = rootTarget ? Number(rootTarget.target_quantity) : null;
+
+    const assignReports = reportsByAssignment.get(a.assignment_id) || [];
+    const assignOpenings = openingsByAssignment.get(a.assignment_id) || [];
+    const phaseConfig = resolveEffectiveCompanyPhaseConfig(a.reportingFrequency, a);
+    const docReports = a.license_id ? docReportsByLicense.get(a.license_id) || [] : [];
+
+    let approvedToDate = 0;
+    let targetToDate = 0;
+
+    const cells = periods.map((p) => {
+      const monthTargetRow = versionTargets.find(
+        (t) =>
+          t.target_period_type === "month" &&
+          t.period_start_date <= p.end_date &&
+          t.period_end_date >= p.start_date
+      );
+      const periodTarget = monthTargetRow
+        ? Number(monthTargetRow.target_quantity)
+        : rootTarget && periods.length > 0
+        ? roundDecimal(Number(rootTarget.target_quantity) / periods.length, 4)
+        : null;
+
+      const cellResult = getPeriodCellStatus(
+        {
+          reporting_mode: reportingMode,
+          has_approved_target: hasApprovedTarget,
+          lock_overrides: a.lock_overrides,
+        },
+        p,
+        {
+          todayStr,
+          reports: assignReports,
+          openings: assignOpenings,
+          phaseConfig,
+          docReports,
+        }
+      );
+
+      if (reportingMode !== "document_only") {
+        if (cellResult.status === "approved" && cellResult.approved_quantity !== null && cellResult.approved_quantity !== undefined) {
+          approvedToDate = roundDecimal(approvedToDate + Number(cellResult.approved_quantity), 4);
+        }
+        if (p.state === "closed" && periodTarget !== null) {
+          targetToDate = roundDecimal(targetToDate + periodTarget, 4);
+        }
+      }
+
+      return {
+        period_start: p.start_date,
+        period_end: p.end_date,
+        period_label: p.full_label,
+        short_label: p.label,
+        status: cellResult.status,
+        report_id: cellResult.report_id || null,
+        document_report_id: cellResult.document_report_id || null,
+        document_title: cellResult.document_title || null,
+        document_date: cellResult.document_date || null,
+        target: reportingMode === "document_only" ? null : periodTarget,
+        approved_quantity: cellResult.approved_quantity ?? null,
+        reported_quantity: cellResult.reported_quantity ?? null,
+        window_state: cellResult.window_state,
+        days_left: cellResult.days_left,
+        open_until: cellResult.open_until,
+      };
+    });
+
+    const pacePercent =
+      reportingMode === "document_only"
+        ? null
+        : targetToDate > 0
+        ? roundDecimal((approvedToDate / targetToDate) * 100, 1)
+        : annualTarget && annualTarget > 0
+        ? roundDecimal((approvedToDate / annualTarget) * 100, 1)
+        : null;
+
+    rows.push({
+      assignment_id: a.assignment_id,
+      company_id: a.company_id,
+      company_name: a.company?.name || "Company",
+      license_id: a.license_id || null,
+      license_number: a.license?.license_number || "—",
+      license_type_id: a.license?.license_type_id || null,
+      license_type: a.license?.licenseType?.name || "Production",
+      reporting_mode: reportingMode,
+      region: a.license?.region || "—",
+      item_name: itemMeta?.name || (reportingMode === "document_only" ? "Exploration Document Reporting" : "Production Item"),
+      unit: reportingMode === "document_only" ? "—" : unitSymbol,
+      user_count: userCount,
+      has_user: userCount > 0,
+      annual_target: reportingMode === "document_only" ? null : annualTarget,
+      target_to_date: reportingMode === "document_only" ? null : targetToDate,
+      approved_to_date: reportingMode === "document_only" ? null : approvedToDate,
+      pace_percent: pacePercent,
+      cells,
+    });
+  }
+
+  // Add remaining exploration licenses that don't have an assignment
+  for (const lic of explorationLicenses) {
+    if (coveredExplorationLicenseIds.has(lic.license_id)) continue;
+    const userCount = userCountByCompanyId.get(lic.company_id) || 0;
+    const docReports = docReportsByLicense.get(lic.license_id) || [];
+
+    const cells = periods.map((p) => {
+      const cellResult = getPeriodCellStatus(
+        { reporting_mode: "document_only", has_approved_target: false },
+        p,
+        { todayStr, docReports }
+      );
+      return {
+        period_start: p.start_date,
+        period_end: p.end_date,
+        period_label: p.full_label,
+        short_label: p.label,
+        status: cellResult.status,
+        report_id: null,
+        document_report_id: cellResult.document_report_id || null,
+        document_title: cellResult.document_title || null,
+        document_date: cellResult.document_date || null,
+        target: null,
+        approved_quantity: null,
+        reported_quantity: null,
+        window_state: cellResult.window_state,
+        days_left: cellResult.days_left,
+        open_until: cellResult.open_until,
+      };
+    });
+
+    rows.push({
+      assignment_id: null,
+      company_id: lic.company_id,
+      company_name: lic.company?.name || "Company",
+      license_id: lic.license_id,
+      license_number: lic.license_number || "—",
+      license_type_id: lic.license_type_id || null,
+      license_type: lic.licenseType?.name || "Exploration",
+      reporting_mode: "document_only",
+      region: lic.region || "—",
+      item_name: "Exploration Document Reporting",
+      unit: "—",
+      user_count: userCount,
+      has_user: userCount > 0,
+      annual_target: null,
+      target_to_date: null,
+      approved_to_date: null,
+      pace_percent: null,
+      cells,
+    });
+  }
+
+  // Sort by company name, then license, then product
+  rows.sort((a, b) => {
+    const cCmp = (a.company_name || "").localeCompare(b.company_name || "");
+    if (cCmp !== 0) return cCmp;
+    const lCmp = (a.license_number || "").localeCompare(b.license_number || "");
+    if (lCmp !== 0) return lCmp;
+    return (a.item_name || "").localeCompare(b.item_name || "");
+  });
+
+  // Determine selected_period_start (default = last closed month, or first open month)
+  const closedPeriods = periods.filter((p) => p.state === "closed");
+  const openPeriod = periods.find((p) => p.state === "open");
+  const defaultPeriodStart =
+    closedPeriods.length > 0
+      ? closedPeriods[closedPeriods.length - 1].start_date
+      : openPeriod?.start_date || periods[0]?.start_date || null;
+
+  const selectedPeriodStart =
+    query.period_start && periods.some((p) => p.start_date === query.period_start)
+      ? query.period_start
+      : defaultPeriodStart;
+
+  return {
+    plan: plan
+      ? {
+          plan_id: plan.plan_id,
+          title: plan.title,
+          calendar_system: plan.calendar_system || "EC",
+          start_date: planStart,
+          end_date: planEnd,
+        }
+      : null,
+    periods,
+    selected_period_start: selectedPeriodStart,
+    allRows: rows,
+  };
+}
+
+/**
+ * Part 2: Build reporting_overview object for Production Dashboard (Board A).
+ */
+async function buildReportingDashboardOverview(query = {}) {
+  const { plan, periods, selected_period_start, allRows } = await buildReportingMatrixDataset(query);
+
+  // Distinct companies account summary
+  const companyMap = new Map();
+  for (const r of allRows) {
+    if (!companyMap.has(r.company_id)) {
+      companyMap.set(r.company_id, r.has_user);
+    }
+  }
+  let withUsers = 0;
+  let withoutUsers = 0;
+  for (const hasU of companyMap.values()) {
+    if (hasU) withUsers += 1;
+    else withoutUsers += 1;
+  }
+
+  // Month counts for selected_period_start
+  const monthCounts = {
+    production_assignments: 0,
+    reported: 0,
+    approved: 0,
+    waiting_review: 0,
+    rejected: 0,
+    not_reported: 0,
+    reopened: 0,
+    open: 0,
+    no_target: 0,
+    exploration_licenses: 0,
+    exploration_sent: 0,
+    exploration_missing: 0,
+  };
+
+  for (const r of allRows) {
+    const cell = r.cells.find((c) => c.period_start === selected_period_start);
+    const st = cell?.status || "not_due";
+    if (r.reporting_mode === "document_only") {
+      monthCounts.exploration_licenses += 1;
+      if (st === "exploration_sent") monthCounts.exploration_sent += 1;
+      else if (st === "exploration_missing") monthCounts.exploration_missing += 1;
+    } else {
+      monthCounts.production_assignments += 1;
+      if (st === "approved") {
+        monthCounts.approved += 1;
+        monthCounts.reported += 1;
+      } else if (st === "waiting_review") {
+        monthCounts.waiting_review += 1;
+        monthCounts.reported += 1;
+      } else if (st === "rejected") {
+        monthCounts.rejected += 1;
+      } else if (st === "not_reported") {
+        monthCounts.not_reported += 1;
+      } else if (st === "reopened") {
+        monthCounts.reopened += 1;
+      } else if (st === "open") {
+        monthCounts.open += 1;
+      } else if (st === "no_target") {
+        monthCounts.no_target += 1;
+      }
+    }
+  }
+
+  // Bar chart: by_month
+  const productionRows = allRows.filter((r) => r.reporting_mode !== "document_only");
+  const byMonth = periods.map((p) => {
+    let due = 0;
+    let reported = 0;
+    let approved = 0;
+    for (const r of productionRows) {
+      const cell = r.cells.find((c) => c.period_start === p.start_date);
+      const st = cell?.status || "not_due";
+      if (st !== "not_due") {
+        due += 1;
+      }
+      if (st === "approved") {
+        approved += 1;
+        reported += 1;
+      } else if (st === "waiting_review") {
+        reported += 1;
+      }
+    }
+    return {
+      period_start: p.start_date,
+      label: p.label,
+      due,
+      reported,
+      approved,
+    };
+  });
+
+  // Totals by unit (never mix units)
+  const unitMap = new Map();
+  for (const r of productionRows) {
+    const unitKey = r.unit || "unit";
+    if (!unitMap.has(unitKey)) {
+      unitMap.set(unitKey, {
+        unit: unitKey,
+        target_to_date: 0,
+        approved_to_date: 0,
+        pace_percent: null,
+        assignments: 0,
+      });
+    }
+    const entry = unitMap.get(unitKey);
+    entry.assignments += 1;
+    entry.target_to_date = roundDecimal(entry.target_to_date + Number(r.target_to_date || 0), 4);
+    entry.approved_to_date = roundDecimal(entry.approved_to_date + Number(r.approved_to_date || 0), 4);
+  }
+  const totalsByUnit = Array.from(unitMap.values()).map((u) => ({
+    ...u,
+    pace_percent:
+      u.target_to_date > 0 ? roundDecimal((u.approved_to_date / u.target_to_date) * 100, 1) : null,
+  }));
+
+  const statusGrid = allRows.map((r) => ({
+    assignment_id: r.assignment_id,
+    company_id: r.company_id,
+    company_name: r.company_name,
+    license_id: r.license_id,
+    license_number: r.license_number,
+    license_type: r.license_type,
+    reporting_mode: r.reporting_mode,
+    item_name: r.item_name,
+    unit: r.unit,
+    has_user: r.has_user,
+    cells: r.cells.map((c) => ({ period_start: c.period_start, status: c.status })),
+  }));
+
+  return {
+    plan,
+    periods,
+    selected_period_start,
+    accounts: {
+      companies_total: companyMap.size,
+      with_users: withUsers,
+      without_users: withoutUsers,
+    },
+    month: monthCounts,
+    by_month: byMonth,
+    totals_by_unit: totalsByUnit,
+    status_grid: statusGrid,
+  };
+}
+
+function applyMatrixFilters(rows, query = {}, selectedPeriodStart = null) {
+  const reportingMode = query.reporting_mode ? String(query.reporting_mode).trim() : "";
+  const usersFilter = query.users ? String(query.users).trim().toLowerCase() : "";
+  const statusFilter = query.status ? String(query.status).trim().toLowerCase() : "";
+  const periodStart = query.period_start || selectedPeriodStart;
+  const hasMissed = String(query.has_missed || "").toLowerCase() === "true";
+  const unitFilter = query.unit ? String(query.unit).trim() : "";
+  const q = query.q ? String(query.q).trim().toLowerCase() : "";
+
+  return rows.filter((r) => {
+    if (reportingMode && reportingMode !== "all" && r.reporting_mode !== reportingMode) return false;
+    if (usersFilter === "with" && !r.has_user) return false;
+    if (usersFilter === "without" && r.has_user) return false;
+    if (unitFilter && unitFilter !== "all" && r.unit !== unitFilter) return false;
+    if (hasMissed) {
+      const missed = r.cells.some(
+        (c) => c.status === "not_reported" || c.status === "exploration_missing"
+      );
+      if (!missed) return false;
+    }
+    if (statusFilter && statusFilter !== "all" && periodStart) {
+      const cell = r.cells.find((c) => c.period_start === periodStart);
+      const st = cell?.status || "";
+      if (statusFilter === "reported") {
+        if (st !== "approved" && st !== "waiting_review") return false;
+      } else if (st !== statusFilter) {
+        return false;
+      }
+    }
+    if (q) {
+      const hay = `${r.company_name} ${r.item_name} ${r.license_number}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+/**
+ * Part 3: GET /api/production/company/reports/matrix
+ */
+async function getReportsMatrix(query = {}) {
+  const { plan, periods, selected_period_start, allRows } = await buildReportingMatrixDataset(query);
+
+  // Summary counts computed across base rows (before quick-chip status/users/has_missed filters)
+  const baseRows = applyMatrixFilters(
+    allRows,
+    {
+      reporting_mode: query.reporting_mode,
+      unit: query.unit,
+      q: query.q,
+    },
+    selected_period_start
+  );
+
+  const byStatus = {};
+  let withUsersCount = 0;
+  let withoutUsersCount = 0;
+  let hasMissedCount = 0;
+
+  for (const r of baseRows) {
+    if (r.has_user) withUsersCount += 1;
+    else withoutUsersCount += 1;
+    if (r.cells.some((c) => c.status === "not_reported" || c.status === "exploration_missing")) {
+      hasMissedCount += 1;
+    }
+    const cell = r.cells.find((c) => c.period_start === selected_period_start);
+    if (cell) {
+      byStatus[cell.status] = (byStatus[cell.status] || 0) + 1;
+    }
+  }
+
+  const filtered = applyMatrixFilters(allRows, query, selected_period_start);
+
+  const page = Math.max(1, parseInt(query.page, 10) || 1);
+  const limit = Math.min(200, Math.max(1, parseInt(query.limit, 10) || 50));
+  const total = filtered.length;
+  const startIdx = (page - 1) * limit;
+  const pagedRows = filtered.slice(startIdx, startIdx + limit);
+
+  return {
+    plan,
+    periods,
+    selected_period_start,
+    summary: {
+      rows: baseRows.length,
+      with_users: withUsersCount,
+      without_users: withoutUsersCount,
+      has_missed: hasMissedCount,
+      by_status: byStatus,
+    },
+    rows: pagedRows,
+    page,
+    limit,
+    total,
+  };
+}
+
+/**
+ * Part 3: GET /api/production/company/reports/matrix/export
+ */
+async function exportReportsMatrixWorkbook(query = {}) {
+  const XLSX = require("xlsx");
+  const { periods, selected_period_start, allRows } = await buildReportingMatrixDataset(query);
+  const filtered = applyMatrixFilters(allRows, query, selected_period_start);
+
+  const STATUS_TEXT_MAP = {
+    approved: "Approved",
+    waiting_review: "Waiting review",
+    rejected: "Rejected",
+    reopened: "Reopened",
+    open: "Open",
+    not_reported: "Not reported",
+    not_due: "Not due",
+    no_target: "No target",
+    exploration_sent: "Document sent",
+    exploration_missing: "Document missing",
+  };
+
+  const sheetData = filtered.map((r) => {
+    const isExp = r.reporting_mode === "document_only";
+    const rowObj = {
+      Company: r.company_name,
+      "License Number": r.license_number,
+      "License Type": isExp ? "Exploration · document only" : r.license_type,
+      Region: r.region,
+      "User Accounts": r.user_count,
+      Product: r.item_name,
+      Unit: isExp ? "Not needed" : r.unit,
+      "Annual Target": isExp ? "Not needed" : r.annual_target ?? "—",
+      "Approved to Date": isExp ? "Not needed" : r.approved_to_date ?? 0,
+      "Pace (%)": isExp ? "Not needed" : r.pace_percent !== null && r.pace_percent !== undefined ? `${r.pace_percent}%` : "—",
+    };
+
+    for (const p of periods) {
+      const cell = r.cells.find((c) => c.period_start === p.start_date);
+      const st = cell?.status || "not_due";
+      rowObj[`${p.label} Status`] = STATUS_TEXT_MAP[st] || st;
+      if (isExp) {
+        rowObj[`${p.label} Qty / Document`] =
+          st === "exploration_sent" && cell?.document_title
+            ? `${cell.document_date || ""} — ${cell.document_title}`
+            : st === "not_due"
+            ? "Not due"
+            : "Not needed";
+      } else {
+        rowObj[`${p.label} Qty`] =
+          cell?.approved_quantity !== null && cell?.approved_quantity !== undefined
+            ? cell.approved_quantity
+            : cell?.reported_quantity !== null && cell?.reported_quantity !== undefined
+            ? cell.reported_quantity
+            : "";
+      }
+    }
+
+    return rowObj;
+  });
+
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.json_to_sheet(
+    sheetData.length > 0
+      ? sheetData
+      : [{ Message: "No reporting matrix rows match the selected filters." }]
+  );
+  XLSX.utils.book_append_sheet(wb, ws, "Reporting Matrix");
+  const buffer = XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
+  const filename = `production-reporting-matrix-${new Date().toISOString().slice(0, 10)}.xlsx`;
+  return { buffer, filename };
+}
+
 module.exports = {
   exportReportListWorkbook,
   listCompanyPlans,
@@ -5104,6 +6084,9 @@ module.exports = {
   calculateProductionPerformance,
   getFederalDashboard,
   getCompanyDashboard,
+  getPeriodCellStatus,
+  getReportsMatrix,
+  exportReportsMatrixWorkbook,
   submitTargetAmendment,
   getAmendmentComparison,
   reviewTargetAmendment,

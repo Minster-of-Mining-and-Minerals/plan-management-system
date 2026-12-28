@@ -1086,6 +1086,34 @@ async function exportReportsHandler(req, res, next) {
   }
 }
 
+async function getReportsMatrixHandler(req, res, next) {
+  try {
+    const query = { ...req.query };
+    if (req.user && req.user.company_id) {
+      query.company_id = req.user.company_id;
+    }
+    const data = await companyProductionService.getReportsMatrix(query);
+    return res.status(200).json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function exportReportsMatrixHandler(req, res, next) {
+  try {
+    const query = { ...req.query };
+    if (req.user && req.user.company_id) {
+      query.company_id = req.user.company_id;
+    }
+    const { buffer, filename } = await companyProductionService.exportReportsMatrixWorkbook(query);
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    return res.status(200).send(buffer);
+  } catch (err) {
+    next(err);
+  }
+}
+
 async function exportReportListHandler(req, res, next) {
   try {
     const companyScope = req.user && req.user.company_id ? req.user.company_id : null;
@@ -1161,6 +1189,8 @@ module.exports = {
   listReportsHandler,
   getMonthlyOverviewHandler,
   exportReportsHandler,
+  getReportsMatrixHandler,
+  exportReportsMatrixHandler,
   exportReportListHandler,
   setCompanyZeroTargetPermissionHandler,
   getPerformanceHandler,

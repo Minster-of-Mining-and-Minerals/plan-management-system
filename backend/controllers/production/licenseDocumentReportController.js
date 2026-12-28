@@ -6,9 +6,11 @@ const {
   CompanyLicense,
   LicenseType,
   CompanyProductionAssignment,
+  CompanyReportingPlan,
   ProductionItem,
   Company,
   User,
+  sequelize,
 } = require("../../models");
 const { AUDIT_MODULES, safeRecordAudit } = require("../../services/auditLogService");
 
@@ -149,34 +151,137 @@ async function exportAllDocumentReports(req, res) {
         )
       : reports;
 
+    const includeUsers = String(req.query.include_users ?? "true").toLowerCase() !== "false";
+
+    // Bulk active user counts per company
+    const userCountsRaw = await User.findAll({
+      attributes: [
+        "company_id",
+        [sequelize.fn("COUNT", sequelize.col("user_id")), "user_count"],
+      ],
+      where: { company_id: { [Op.ne]: null }, is_active: true },
+      group: ["company_id"],
+      raw: true,
+    });
+    const userCountByCompanyId = new Map();
+    for (const uRow of userCountsRaw) {
+      if (uRow.company_id) userCountByCompanyId.set(uRow.company_id, Number(uRow.user_count || 0));
+    }
+
     const fmtDate = (d) => (d ? new Date(d).toISOString().slice(0, 10) : "");
-    const sheetData = rows.map((r) => ({
-      Company: r.company?.name || "",
-      "Company Code": r.company?.code || "",
-      "License Number": r.license?.license_number || "",
-      "License Type": r.license?.licenseType?.name || "",
-      Region: r.license?.region || "",
-      "Item / Mineral": r.assignment?.productionItem?.name || "—",
-      "Reporting Period": r.reporting_period_label || "",
-      "Report Title": r.title || "",
-      "Report Date": r.report_date || "",
-      "Submitted On": fmtDate(r.created_at),
-      "Submitted By": r.submitter?.full_name || "—",
-      "Submitter Email": r.submitter?.email || "—",
-      "Submitter Phone": r.submitter?.phone_number || "—",
-      Status: r.status || "",
-      "Reviewed By": r.reviewer?.full_name || "",
-      "Reviewed On": fmtDate(r.reviewed_at),
-      "Review Comment": r.review_comment || "",
-      Notes: r.notes || "",
-      "Has Attachment": Array.isArray(r.attachments) && r.attachments.length > 0 ? "Yes" : "No",
-    }));
+    const sheetData = rows.map((r) => {
+      const obj = {
+        Company: r.company?.name || "",
+        "License Number": r.license?.license_number || "",
+        "License Type": r.license?.licenseType?.name || "",
+        Region: r.license?.region || "",
+        "User Accounts": userCountByCompanyId.get(r.company_id) || 0,
+        Period: r.reporting_period_label || r.report_date || "",
+        "Document Title": r.title || "",
+        "Report Date": r.report_date || "",
+        Status: r.status || "",
+        "Reviewed By": r.reviewer?.full_name || "",
+        "Reviewed On": fmtDate(r.reviewed_at),
+        Notes: r.notes || "",
+        Attachments: Array.isArray(r.attachments) ? r.attachments.length : 0,
+      };
+      if (includeUsers) {
+        obj["Submitted By"] = r.submitter?.full_name || "Removed / Unknown User";
+        obj["Submitter Email"] = r.submitter?.email || "—";
+        obj["Submitter Phone"] = r.submitter?.phone_number || "—";
+      }
+      return obj;
+    });
+
+    // Second sheet: Missing documents for exploration (document_only) licenses
+    const { generateCalendarPeriods, normalizeCalendarSystem } = require("../../utils/calendarUtils");
+    const todayStr = new Date().toISOString().slice(0, 10);
+    let plan = null;
+    if (req.query.plan_id && req.query.plan_id !== "all") {
+      plan = await CompanyReportingPlan.findByPk(req.query.plan_id);
+    }
+    if (!plan) {
+      const plans = await CompanyReportingPlan.findAll({ order: [["start_date", "DESC"]] });
+      plan = plans.find((p) => p.start_date <= todayStr && todayStr <= p.end_date) || plans[0] || null;
+    }
+    const rangeStart = req.query.start_date || (plan ? String(plan.start_date).slice(0, 10) : `${new Date().getFullYear()}-07-08`);
+    const rangeEnd = req.query.end_date || (plan ? String(plan.end_date).slice(0, 10) : `${new Date().getFullYear() + 1}-07-07`);
+    const cal = normalizeCalendarSystem(plan?.calendar_system || "EC", "EC");
+    const closedPeriods = generateCalendarPeriods(rangeStart, rangeEnd, "monthly", cal).filter(
+      (p) => String(p.end_date).slice(0, 10) < todayStr
+    );
+
+    const expLicWhere = {};
+    if (req.user?.company_id) expLicWhere.company_id = req.user.company_id;
+    else if (req.query.company_id) expLicWhere.company_id = req.query.company_id;
+    if (req.query.license_type_id) expLicWhere.license_type_id = req.query.license_type_id;
+
+    const explorationLicenses = await CompanyLicense.findAll({
+      where: expLicWhere,
+      include: [
+        { model: Company, as: "company", attributes: ["company_id", "name"], required: true },
+        {
+          model: LicenseType,
+          as: "licenseType",
+          attributes: ["license_type_id", "name", "reporting_mode"],
+          where: { reporting_mode: "document_only" },
+          required: true,
+        },
+      ],
+    });
+
+    const expLicIds = explorationLicenses.map((l) => l.license_id);
+    const allExpDocs = expLicIds.length
+      ? await LicenseDocumentReport.findAll({
+          where: {
+            license_id: expLicIds,
+            report_date: { [Op.gte]: rangeStart, [Op.lte]: rangeEnd },
+          },
+          attributes: ["license_id", "report_date", "reporting_period_label"],
+          raw: true,
+        })
+      : [];
+
+    const missingRows = [];
+    for (const lic of explorationLicenses) {
+      const licDocs = allExpDocs.filter((d) => d.license_id === lic.license_id);
+      const missingPeriods = [];
+      for (const p of closedPeriods) {
+        const pStart = String(p.start_date).slice(0, 10);
+        const pEnd = String(p.end_date).slice(0, 10);
+        const pLabel = p.period_label || p.label || `${pStart} – ${pEnd}`;
+        const hasDoc = licDocs.some(
+          (d) =>
+            (d.report_date >= pStart && d.report_date <= pEnd) ||
+            (d.reporting_period_label &&
+              pLabel &&
+              String(d.reporting_period_label).toLowerCase().includes(String(pLabel).split("(")[0].trim().toLowerCase()))
+        );
+        if (!hasDoc) {
+          missingPeriods.push(pLabel);
+        }
+      }
+      if (missingPeriods.length > 0) {
+        missingRows.push({
+          Company: lic.company?.name || "",
+          License: lic.license_number || "",
+          Region: lic.region || "—",
+          "User Accounts": userCountByCompanyId.get(lic.company_id) || 0,
+          "Missing Periods": missingPeriods.join("; "),
+        });
+      }
+    }
 
     const wb = XLSX.utils.book_new();
     const ws = XLSX.utils.json_to_sheet(
       sheetData.length > 0 ? sheetData : [{ Message: "No document reports match the selected filters." }]
     );
     XLSX.utils.book_append_sheet(wb, ws, "Document Reports");
+
+    const wsMissing = XLSX.utils.json_to_sheet(
+      missingRows.length > 0 ? missingRows : [{ Message: "No missing exploration documents for closed periods." }]
+    );
+    XLSX.utils.book_append_sheet(wb, wsMissing, "Missing documents");
     const buffer = XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
     const filename = `exploration-document-reports-${new Date().toISOString().slice(0, 10)}.xlsx`;
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");

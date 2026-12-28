@@ -1,6 +1,8 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
+import { useRouter, useSearchParams, usePathname } from "next/navigation";
+import Link from "next/link";
 import {
   ClipboardCheck,
   Building2,
@@ -21,6 +23,10 @@ import {
   Unlock,
   Download,
   BarChart3,
+  Grid3X3,
+  UserPlus,
+  X,
+  ExternalLink,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -34,38 +40,85 @@ import { getSession } from "next-auth/react";
 
 import {
   useGetReportsQuery,
+  useLazyGetReportByIdQuery,
   useReviewReportMutation,
   useUnlockReportMutation,
   useGetMonthlyReportOverviewQuery,
+  useGetReportsMatrixQuery,
+  useOpenReportingPeriodMutation,
   useGetCompanyPlansQuery,
   useGetProductionItemsQuery,
+  type ReportsMatrixRow,
+  type ReportsMatrixCell,
+  type PeriodCellStatus,
 } from "@/redux/api/productionApi";
+import { usePermissions } from "@/hooks/usePermissions";
+import { MATRIX_STATUS_META } from "./FederalProductionDashboardView";
 import { useGetCompaniesQuery } from "@/redux/api/companyApi";
 import { useGetLicenseTypesQuery } from "@/redux/api/licenseApi";
 import type { CompanyProductionReport } from "@/redux/types/production";
 import { FederalDocumentReportsTab } from "./FederalDocumentReportsTab";
 import { NationalEvidenceList } from "@/components/common/NationalEvidenceList";
 
+type ReportsTab = "matrix" | "production" | "monthly_overview" | "documents";
+
 export function FederalProductionReportsView() {
-  const [activeTab, setActiveTab] = useState<"production" | "monthly_overview" | "documents">("production");
-  const [selectedCompanyId, setSelectedCompanyId] = useState<string>("all");
-  const [selectedLicenseTypeId, setSelectedLicenseTypeId] = useState<string>("all");
-  const [selectedItemId, setSelectedItemId] = useState<string>("all");
-  const [selectedStatus, setSelectedStatus] = useState<string>("all");
-  const [selectedPlanId, setSelectedPlanId] = useState<string>("all");
-  const [approvedPlanOnly, setApprovedPlanOnly] = useState<boolean>(false);
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const { canAny } = usePermissions();
+  const canReviewReport = canAny(["COMPANY_PRODUCTION:APPROVE", "COMPANY_PRODUCTION:MANAGE", "COMPANY_PRODUCTION_REPORTS:APPROVE"]);
+  const canUnlockReport = canAny(["COMPANY_PRODUCTION:UNLOCK", "COMPANY_PRODUCTION:MANAGE", "COMPANY_PRODUCTION_REPORTS:UNLOCK"]);
+  const canReopenPeriod = canAny(["COMPANY_PRODUCTION:MANAGE", "COMPANY_PRODUCTION_ASSIGNMENTS:UPDATE"]);
+  const canCreateUser = canAny(["COMPANIES:MANAGE", "USERS:CREATE", "COMPANY_USERS:CREATE"]);
+
+  const initialTab = (searchParams.get("tab") as ReportsTab) || "matrix";
+  const [activeTab, setActiveTab] = useState<ReportsTab>(
+    ["matrix", "production", "monthly_overview", "documents"].includes(initialTab) ? initialTab : "matrix"
+  );
+  const [selectedCompanyId, setSelectedCompanyId] = useState<string>(searchParams.get("company") || "all");
+  const [selectedLicenseTypeId, setSelectedLicenseTypeId] = useState<string>(searchParams.get("license_type_id") || "all");
+  const [selectedItemId, setSelectedItemId] = useState<string>(searchParams.get("item") || "all");
+  const [selectedStatus, setSelectedStatus] = useState<string>(searchParams.get("status") || "all");
+  const [selectedPlanId, setSelectedPlanId] = useState<string>(searchParams.get("plan") || "all");
+  const [selectedUsersFilter, setSelectedUsersFilter] = useState<string>(searchParams.get("users") || "all");
+  const [selectedRegion, setSelectedRegion] = useState<string>(searchParams.get("region") || "all");
+  const [selectedReportingMode, setSelectedReportingMode] = useState<string>(searchParams.get("type") || "all");
+  const [selectedUnit, setSelectedUnit] = useState<string>(searchParams.get("unit") || "all");
+  const [selectedPeriodStart, setSelectedPeriodStart] = useState<string>(searchParams.get("period") || "");
+  const [hasMissedOnly, setHasMissedOnly] = useState<boolean>(searchParams.get("has_missed") === "true");
+  const [approvedPlanOnly, setApprovedPlanOnly] = useState<boolean>(searchParams.get("approved_plan_only") === "true");
   const [includeUsersInExport, setIncludeUsersInExport] = useState<boolean>(true);
-  const [selectedMonth, setSelectedMonth] = useState<string>("");
-  const [selectedYear, setSelectedYear] = useState<string>("");
+  const [selectedMonth, setSelectedMonth] = useState<string>(searchParams.get("month") || "");
+  const [selectedYear, setSelectedYear] = useState<string>(searchParams.get("year") || "");
   const [exportScope, setExportScope] = useState<"monthly" | "annual">("monthly");
   const [isExporting, setIsExporting] = useState(false);
+  const [isExportingMatrix, setIsExportingMatrix] = useState(false);
+  const [matrixExportMode, setMatrixExportMode] = useState<string>(searchParams.get("type") || "all");
   const [isExportingList, setIsExportingList] = useState(false);
   const [includeUsersInListExport, setIncludeUsersInListExport] = useState<boolean>(true);
   const [startDate, setStartDate] = useState<string>("");
   const [endDate, setEndDate] = useState<string>("");
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(searchParams.get("q") || "");
   const [page, setPage] = useState<number>(1);
   const [limit, setLimit] = useState<number>(10);
+  const [matrixPage, setMatrixPage] = useState<number>(1);
+
+  // Selected Matrix Cell for Detail Panel
+  const [selectedCellInfo, setSelectedCellInfo] = useState<{
+    row: ReportsMatrixRow;
+    cell: ReportsMatrixCell;
+  } | null>(null);
+  const [reopenModalTarget, setReopenModalTarget] = useState<{
+    row: ReportsMatrixRow;
+    cell: ReportsMatrixCell;
+  } | null>(null);
+  const [reopenUntilDate, setReopenUntilDate] = useState<string>(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 7);
+    return d.toISOString().slice(0, 10);
+  });
+  const [reopenReason, setReopenReason] = useState<string>("Reopened by administrator for company submission");
 
   // Review Modal State
   const [activeReport, setActiveReport] = useState<CompanyProductionReport | null>(null);
@@ -95,6 +148,87 @@ export function FederalProductionReportsView() {
   const { data: plans = [] } = useGetCompanyPlansQuery();
   const [reviewReport, { isLoading: isReviewing }] = useReviewReportMutation();
   const [unlockReport, { isLoading: isUnlocking }] = useUnlockReportMutation();
+  const [openReportingPeriod, { isLoading: isReopeningPeriod }] = useOpenReportingPeriodMutation();
+  const [fetchReportById] = useLazyGetReportByIdQuery();
+
+  // Sync URL query params so dashboard click-throughs & browser back/forward work cleanly
+  useEffect(() => {
+    const params = new URLSearchParams();
+    if (activeTab && activeTab !== "matrix") params.set("tab", activeTab);
+    else params.set("tab", "matrix");
+    if (selectedPlanId !== "all") params.set("plan", selectedPlanId);
+    if (selectedPeriodStart) params.set("period", selectedPeriodStart);
+    if (selectedStatus !== "all") params.set("status", selectedStatus);
+    if (selectedUsersFilter !== "all") params.set("users", selectedUsersFilter);
+    if (selectedReportingMode !== "all") params.set("type", selectedReportingMode);
+    if (selectedUnit !== "all") params.set("unit", selectedUnit);
+    if (selectedRegion !== "all") params.set("region", selectedRegion);
+    if (selectedLicenseTypeId !== "all") params.set("license_type_id", selectedLicenseTypeId);
+    if (selectedCompanyId !== "all") params.set("company", selectedCompanyId);
+    if (selectedItemId !== "all") params.set("item", selectedItemId);
+    if (selectedMonth) params.set("month", selectedMonth);
+    if (selectedYear) params.set("year", selectedYear);
+    if (approvedPlanOnly) params.set("approved_plan_only", "true");
+    if (hasMissedOnly) params.set("has_missed", "true");
+    if (search.trim()) params.set("q", search.trim());
+    const qs = params.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  }, [
+    activeTab,
+    selectedPlanId,
+    selectedPeriodStart,
+    selectedStatus,
+    selectedUsersFilter,
+    selectedReportingMode,
+    selectedUnit,
+    selectedRegion,
+    selectedLicenseTypeId,
+    selectedCompanyId,
+    selectedItemId,
+    selectedMonth,
+    selectedYear,
+    approvedPlanOnly,
+    hasMissedOnly,
+    search,
+    pathname,
+    router,
+  ]);
+
+  const matrixParams = useMemo(() => {
+    const p: Record<string, any> = { page: matrixPage, limit: 50 };
+    if (selectedPlanId !== "all") p.plan_id = selectedPlanId;
+    if (selectedLicenseTypeId !== "all") p.license_type_id = selectedLicenseTypeId;
+    if (selectedReportingMode !== "all") p.reporting_mode = selectedReportingMode;
+    if (selectedRegion !== "all") p.region = selectedRegion;
+    if (selectedUsersFilter !== "all") p.users = selectedUsersFilter;
+    if (selectedPeriodStart) p.period_start = selectedPeriodStart;
+    if (selectedStatus !== "all") p.status = selectedStatus;
+    if (hasMissedOnly) p.has_missed = "true";
+    if (selectedUnit !== "all") p.unit = selectedUnit;
+    if (search.trim()) p.q = search.trim();
+    return p;
+  }, [
+    matrixPage,
+    selectedPlanId,
+    selectedLicenseTypeId,
+    selectedReportingMode,
+    selectedRegion,
+    selectedUsersFilter,
+    selectedPeriodStart,
+    selectedStatus,
+    hasMissedOnly,
+    selectedUnit,
+    search,
+  ]);
+
+  const {
+    data: matrixData,
+    isLoading: isLoadingMatrix,
+    isFetching: isFetchingMatrix,
+    refetch: refetchMatrix,
+  } = useGetReportsMatrixQuery(matrixParams, {
+    skip: activeTab !== "matrix",
+  });
 
   const overviewParams = useMemo(() => {
     const p: any = { scope: exportScope };
@@ -103,6 +237,7 @@ export function FederalProductionReportsView() {
     if (selectedItemId !== "all") p.production_item_id = selectedItemId;
     if (selectedStatus !== "all") p.status = selectedStatus;
     if (selectedPlanId !== "all") p.plan_id = selectedPlanId;
+    if (selectedUsersFilter !== "all") p.users = selectedUsersFilter;
     if (approvedPlanOnly) p.approved_plan_only = "true";
     if (selectedMonth.trim()) p.month = selectedMonth.trim();
     if (selectedYear.trim()) p.year = selectedYear.trim();
@@ -114,6 +249,7 @@ export function FederalProductionReportsView() {
     selectedItemId,
     selectedStatus,
     selectedPlanId,
+    selectedUsersFilter,
     approvedPlanOnly,
     selectedMonth,
     selectedYear,
@@ -142,8 +278,99 @@ export function FederalProductionReportsView() {
       setUnlockModalReport(null);
       refetch();
       if (activeTab === "monthly_overview") refetchOverview();
+      if (activeTab === "matrix") refetchMatrix();
     } catch (err: any) {
       actionFeedback.error(err?.data?.message || "Failed to reopen report.");
+    }
+  };
+
+  const clearMatrixFilters = () => {
+    setSelectedPlanId("all");
+    setSelectedLicenseTypeId("all");
+    setSelectedReportingMode("all");
+    setSelectedRegion("all");
+    setSelectedUsersFilter("all");
+    setSelectedPeriodStart("");
+    setSelectedStatus("all");
+    setHasMissedOnly(false);
+    setSelectedUnit("all");
+    setSearch("");
+    setMatrixPage(1);
+    setSelectedCellInfo(null);
+  };
+
+  const handleExportMatrix = async () => {
+    try {
+      setIsExportingMatrix(true);
+      const session = await getSession();
+      const token = (session as any)?.accessToken || localStorage.getItem("authToken") || "";
+      const params: Record<string, string> = {};
+      if (selectedPlanId !== "all") params.plan_id = selectedPlanId;
+      if (selectedLicenseTypeId !== "all") params.license_type_id = selectedLicenseTypeId;
+      if (matrixExportMode !== "all") params.reporting_mode = matrixExportMode;
+      if (selectedRegion !== "all") params.region = selectedRegion;
+      if (selectedUsersFilter !== "all") params.users = selectedUsersFilter;
+      if (selectedPeriodStart) params.period_start = selectedPeriodStart;
+      if (selectedStatus !== "all") params.status = selectedStatus;
+      if (hasMissedOnly) params.has_missed = "true";
+      if (selectedUnit !== "all") params.unit = selectedUnit;
+      if (search.trim()) params.q = search.trim();
+      const qs = new URLSearchParams(params).toString();
+      const baseUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
+      const res = await fetch(`${baseUrl}/production/company/reports/matrix/export?${qs}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) throw new Error(`Export failed (${res.status})`);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `production-reporting-matrix-${new Date().toISOString().slice(0, 10)}.xlsx`;
+      a.click();
+      URL.revokeObjectURL(url);
+      actionFeedback.success("Reporting matrix exported to Excel.");
+    } catch (err: any) {
+      actionFeedback.error(err?.message || "Failed to export reporting matrix.");
+    } finally {
+      setIsExportingMatrix(false);
+    }
+  };
+
+  const handleOpenCellReport = async (
+    reportId: string,
+    mode: "view" | "review" | "unlock"
+  ) => {
+    try {
+      const rep = await fetchReportById(reportId).unwrap();
+      if (mode === "unlock") {
+        setUnlockModalReport(rep);
+        setUnlockReasonDraft("Reopened by administrator for company revision");
+      } else {
+        handleOpenReview(rep, "approved");
+      }
+    } catch (err: any) {
+      actionFeedback.error(err?.data?.message || "Failed to load report details.");
+    }
+  };
+
+  const handleConfirmReopenPeriod = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reopenModalTarget?.row.assignment_id) return;
+    try {
+      await openReportingPeriod({
+        assignmentId: reopenModalTarget.row.assignment_id,
+        period_start_date: reopenModalTarget.cell.period_start,
+        period_end_date: reopenModalTarget.cell.period_end,
+        period_label: reopenModalTarget.cell.period_label,
+        open_until: reopenUntilDate,
+        reason: reopenReason.trim() || "Reopened by administrator",
+      }).unwrap();
+      actionFeedback.success(`Reopened ${reopenModalTarget.cell.short_label} until ${reopenUntilDate}.`);
+      setReopenModalTarget(null);
+      setSelectedCellInfo(null);
+      refetchMatrix();
+    } catch (err: any) {
+      actionFeedback.error(err?.data?.message || "Failed to reopen reporting period.");
     }
   };
 
@@ -486,6 +713,16 @@ export function FederalProductionReportsView() {
           <Button
             type="button"
             size="sm"
+            variant={activeTab === "matrix" ? "default" : "ghost"}
+            onClick={() => setActiveTab("matrix")}
+            className="text-xs gap-1.5"
+          >
+            <Grid3X3 className="h-3.5 w-3.5" />
+            Reporting matrix
+          </Button>
+          <Button
+            type="button"
+            size="sm"
             variant={activeTab === "production" ? "default" : "ghost"}
             onClick={() => setActiveTab("production")}
             className="text-xs gap-1.5"
@@ -516,7 +753,515 @@ export function FederalProductionReportsView() {
         </div>
       </div>
 
-      {activeTab === "monthly_overview" ? (
+      {activeTab === "matrix" ? (
+        <div className="space-y-4">
+          {/* Matrix Filter Bar */}
+          <div className="rounded-xl border bg-card p-4 shadow-xs space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+              <div className="lg:col-span-2">
+                <label className="text-[11px] font-medium text-muted-foreground block mb-1">Search</label>
+                <div className="relative">
+                  <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-2.5 top-2.5" />
+                  <Input
+                    placeholder="Company, product, or license..."
+                    value={search}
+                    onChange={(e) => {
+                      setSearch(e.target.value);
+                      setMatrixPage(1);
+                    }}
+                    className="h-9 pl-8 text-xs"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[11px] font-medium text-muted-foreground block mb-1">Annual Plan</label>
+                <select
+                  value={selectedPlanId}
+                  onChange={(e) => {
+                    setSelectedPlanId(e.target.value);
+                    setSelectedPeriodStart("");
+                    setMatrixPage(1);
+                  }}
+                  className="w-full h-9 rounded-md border border-input bg-background px-2.5 text-xs"
+                >
+                  <option value="all">Current / Active Plan</option>
+                  {plans.map((p: any) => (
+                    <option key={p.plan_id} value={p.plan_id}>
+                      {p.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="text-[11px] font-medium text-muted-foreground block mb-1">License Type</label>
+                <select
+                  value={selectedLicenseTypeId}
+                  onChange={(e) => {
+                    setSelectedLicenseTypeId(e.target.value);
+                    setMatrixPage(1);
+                  }}
+                  className="w-full h-9 rounded-md border border-input bg-background px-2.5 text-xs"
+                >
+                  <option value="all">All (Mining / Processing / Exploration)</option>
+                  {licenseTypes.map((lt: any) => (
+                    <option key={lt.license_type_id} value={lt.license_type_id}>
+                      {lt.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="text-[11px] font-medium text-muted-foreground block mb-1">Region</label>
+                <Input
+                  placeholder="All Regions (type to filter)"
+                  value={selectedRegion === "all" ? "" : selectedRegion}
+                  onChange={(e) => {
+                    setSelectedRegion(e.target.value.trim() || "all");
+                    setMatrixPage(1);
+                  }}
+                  className="h-9 text-xs"
+                />
+              </div>
+
+              <div className="flex flex-col justify-end gap-1">
+                <label className="text-[11px] font-medium text-muted-foreground block">Export Matrix</label>
+                <div className="flex items-center gap-1.5">
+                  <select
+                    aria-label="Export mode"
+                    value={matrixExportMode}
+                    onChange={(e) => setMatrixExportMode(e.target.value)}
+                    className="h-9 rounded-md border border-input bg-background px-2 text-xs"
+                  >
+                    <option value="all">All</option>
+                    <option value="production">Production only</option>
+                    <option value="document_only">Exploration only</option>
+                  </select>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={handleExportMatrix}
+                    disabled={isExportingMatrix}
+                    className="h-9 px-3 text-xs gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white shrink-0"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    {isExportingMatrix ? "..." : "Excel"}
+                  </Button>
+                </div>
+              </div>
+            </div>
+
+            {/* Quick Chips */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={!hasMissedOnly && selectedStatus === "all" && selectedUsersFilter === "all" ? "default" : "outline"}
+                  className="h-7 text-xs"
+                  onClick={() => {
+                    setHasMissedOnly(false);
+                    setSelectedStatus("all");
+                    setSelectedUsersFilter("all");
+                    setMatrixPage(1);
+                  }}
+                >
+                  Everything ({matrixData?.summary?.rows ?? 0})
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={hasMissedOnly ? "default" : "outline"}
+                  className="h-7 text-xs"
+                  onClick={() => {
+                    setHasMissedOnly(!hasMissedOnly);
+                    setMatrixPage(1);
+                  }}
+                >
+                  Has missed months ({matrixData?.summary?.has_missed ?? 0})
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={selectedStatus === "waiting_review" ? "default" : "outline"}
+                  className="h-7 text-xs"
+                  onClick={() => {
+                    setSelectedStatus(selectedStatus === "waiting_review" ? "all" : "waiting_review");
+                    setMatrixPage(1);
+                  }}
+                >
+                  Waiting review ({matrixData?.summary?.by_status?.waiting_review ?? 0})
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={selectedUsersFilter === "without" ? "default" : "outline"}
+                  className="h-7 text-xs"
+                  onClick={() => {
+                    setSelectedUsersFilter(selectedUsersFilter === "without" ? "all" : "without");
+                    setMatrixPage(1);
+                  }}
+                >
+                  No user account ({matrixData?.summary?.without_users ?? 0})
+                </Button>
+              </div>
+
+              {(selectedPeriodStart || selectedUnit !== "all" || selectedReportingMode !== "all" || selectedStatus !== "all" || selectedUsersFilter !== "all" || hasMissedOnly || search) && (
+                <Button type="button" variant="ghost" size="sm" onClick={clearMatrixFilters} className="h-7 text-xs">
+                  Clear filters
+                </Button>
+              )}
+            </div>
+
+            {/* Status Legend */}
+            <div className="flex flex-wrap items-center gap-2 pt-2 border-t text-[11px]">
+              <span className="font-semibold text-muted-foreground mr-1">Legend:</span>
+              {(Object.keys(MATRIX_STATUS_META) as PeriodCellStatus[]).map((st) => {
+                const m = MATRIX_STATUS_META[st];
+                return (
+                  <span key={st} className="inline-flex items-center gap-1">
+                    <span className={`inline-flex items-center justify-center w-5 h-5 rounded border text-[10px] font-bold ${m.cellClass}`}>
+                      {m.short}
+                    </span>
+                    <span className="text-muted-foreground">{m.label}</span>
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Matrix + Right Detail Panel */}
+          <div className="flex flex-col lg:flex-row gap-4 items-start">
+            <div className="flex-1 min-w-0 w-full rounded-xl border bg-card shadow-sm overflow-x-auto">
+              {isLoadingMatrix || isFetchingMatrix ? (
+                <div className="p-8 space-y-3">
+                  {Array.from({ length: 6 }).map((_, idx) => (
+                    <div key={idx} className="h-10 rounded bg-muted animate-pulse" />
+                  ))}
+                </div>
+              ) : !(matrixData?.rows?.length) ? (
+                <div className="p-10 text-center space-y-3">
+                  <p className="text-sm text-muted-foreground">No companies match these filters</p>
+                  <Button type="button" variant="outline" size="sm" onClick={clearMatrixFilters}>
+                    Clear filters
+                  </Button>
+                </div>
+              ) : (
+                <>
+                  <table className="w-full text-xs text-left border-collapse">
+                    <thead className="bg-muted/60 text-muted-foreground uppercase text-[10px] border-b">
+                      <tr>
+                        <th scope="col" className="px-4 py-2.5 sticky left-0 bg-muted/95 z-10 min-w-[240px] border-r">
+                          Company · Product · License
+                        </th>
+                        <th scope="col" className="px-3 py-2.5 whitespace-nowrap">Users</th>
+                        {(matrixData.periods || []).map((p) => {
+                          const prodRows = matrixData.rows.filter((r) => r.reporting_mode !== "document_only");
+                          const reportedInMonth = prodRows.filter((r) => {
+                            const c = r.cells.find((x) => x.period_start === p.start_date);
+                            return c?.status === "approved" || c?.status === "waiting_review";
+                          }).length;
+                          const pct = prodRows.length > 0 ? Math.round((reportedInMonth / prodRows.length) * 100) : 0;
+                          return (
+                            <th key={p.start_date} scope="col" className="px-1.5 py-2 text-center whitespace-nowrap">
+                              <div>{p.label}</div>
+                              <div className="text-[9px] font-mono text-muted-foreground/80">{pct}%</div>
+                            </th>
+                          );
+                        })}
+                        <th scope="col" className="px-3 py-2.5 text-right whitespace-nowrap">Pace</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y">
+                      {matrixData.rows.map((row, rIdx) => {
+                        const isProcessing = row.license_type.toLowerCase().includes("processing");
+                        return (
+                          <tr key={`${row.assignment_id || row.license_id || rIdx}`} className="hover:bg-muted/20">
+                            <th scope="row" className="px-4 py-2.5 font-normal text-left sticky left-0 bg-card z-10 border-r">
+                              <div className="font-semibold text-foreground truncate max-w-[230px]">
+                                {row.company_name}
+                              </div>
+                              <div className="text-[11px] text-muted-foreground flex flex-wrap items-center gap-1 mt-0.5">
+                                <span>{row.item_name}</span>
+                                <span>·</span>
+                                <span className="font-mono">{row.license_number}</span>
+                                {row.reporting_mode === "document_only" && (
+                                  <Badge variant="outline" className="bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/30 text-[9px] py-0 px-1.5">
+                                    EXPLORATION · documents
+                                  </Badge>
+                                )}
+                                {isProcessing && (
+                                  <Badge variant="outline" className="bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/30 text-[9px] py-0 px-1.5">
+                                    PROCESSING
+                                  </Badge>
+                                )}
+                              </div>
+                            </th>
+                            <td className="px-3 py-2.5 whitespace-nowrap">
+                              {row.user_count > 0 ? (
+                                <span className="text-emerald-700 dark:text-emerald-400 font-medium">
+                                  {row.user_count} {row.user_count === 1 ? "user" : "users"}
+                                </span>
+                              ) : (
+                                <span className="text-red-600 dark:text-red-400 font-semibold">No user</span>
+                              )}
+                            </td>
+                            {row.cells.map((cell) => {
+                              const meta = MATRIX_STATUS_META[cell.status] || MATRIX_STATUS_META.not_due;
+                              const isSelected =
+                                selectedCellInfo?.row.assignment_id === row.assignment_id &&
+                                selectedCellInfo?.row.license_id === row.license_id &&
+                                selectedCellInfo?.cell.period_start === cell.period_start;
+                              return (
+                                <td key={cell.period_start} className="px-1 py-2 text-center">
+                                  <button
+                                    type="button"
+                                    onClick={() => setSelectedCellInfo({ row, cell })}
+                                    aria-label={`${row.company_name}, ${cell.short_label}: ${meta.label}`}
+                                    title={`${cell.short_label}: ${meta.label}`}
+                                    className={`inline-flex items-center justify-center w-7 h-7 rounded border text-[11px] font-bold transition-transform hover:scale-105 ${meta.cellClass} ${
+                                      isSelected ? "ring-2 ring-primary ring-offset-1" : ""
+                                    }`}
+                                  >
+                                    {meta.short}
+                                  </button>
+                                </td>
+                              );
+                            })}
+                            <td className="px-3 py-2.5 text-right font-mono whitespace-nowrap">
+                              {row.reporting_mode === "document_only" ? (
+                                <span className="text-muted-foreground">No target</span>
+                              ) : row.pace_percent !== null && row.pace_percent !== undefined ? (
+                                <span className="font-semibold">{row.pace_percent}%</span>
+                              ) : (
+                                "—"
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+
+                  {matrixData.total > matrixData.limit && (
+                    <div className="flex items-center justify-between px-4 py-3 border-t text-xs">
+                      <span className="text-muted-foreground">
+                        Showing {(matrixData.page - 1) * matrixData.limit + 1}–
+                        {Math.min(matrixData.page * matrixData.limit, matrixData.total)} of {matrixData.total}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-7 px-2.5 text-xs"
+                          disabled={matrixData.page <= 1}
+                          onClick={() => setMatrixPage((p) => Math.max(1, p - 1))}
+                        >
+                          Previous
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-7 px-2.5 text-xs"
+                          disabled={matrixData.page * matrixData.limit >= matrixData.total}
+                          onClick={() => setMatrixPage((p) => p + 1)}
+                        >
+                          Next
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+
+            {/* Detail Panel (Right side on lg+, drawer/overlay on <1024px) */}
+            {selectedCellInfo && (
+              <div className="fixed inset-0 z-40 bg-black/40 lg:static lg:inset-auto lg:z-auto lg:bg-transparent flex justify-end lg:block lg:w-80 shrink-0">
+                <div className="w-full max-w-sm lg:w-80 h-full lg:h-auto overflow-y-auto rounded-none lg:rounded-xl border bg-card p-4 shadow-lg space-y-4">
+                  <div className="flex items-start justify-between gap-2 border-b pb-3">
+                    <div>
+                      <h3 className="font-semibold text-sm text-foreground">
+                        {selectedCellInfo.row.company_name}
+                      </h3>
+                      <p className="text-xs text-muted-foreground">
+                        {selectedCellInfo.row.item_name} · {selectedCellInfo.row.license_number}
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setSelectedCellInfo(null)}
+                      className="h-7 w-7 p-0"
+                    >
+                      <X className="h-4 w-4" />
+                    </Button>
+                  </div>
+
+                  <div className="space-y-2 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="text-muted-foreground">Month</span>
+                      <span className="font-medium text-right">{selectedCellInfo.cell.period_label}</span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-muted-foreground">Status</span>
+                      <Badge
+                        variant="outline"
+                        className={MATRIX_STATUS_META[selectedCellInfo.cell.status]?.badgeClass}
+                      >
+                        {MATRIX_STATUS_META[selectedCellInfo.cell.status]?.label}
+                      </Badge>
+                    </div>
+                    {selectedCellInfo.row.reporting_mode !== "document_only" && (
+                      <>
+                        <div className="flex items-center justify-between">
+                          <span className="text-muted-foreground">Target</span>
+                          <span className="font-mono font-semibold">
+                            {selectedCellInfo.cell.target !== null
+                              ? `${selectedCellInfo.cell.target.toLocaleString()} ${selectedCellInfo.row.unit}`
+                              : "—"}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-muted-foreground">Reported</span>
+                          <span className="font-mono font-semibold">
+                            {selectedCellInfo.cell.reported_quantity !== null
+                              ? `${selectedCellInfo.cell.reported_quantity.toLocaleString()} ${selectedCellInfo.row.unit}`
+                              : "—"}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-muted-foreground">Approved</span>
+                          <span className="font-mono font-semibold text-teal-700 dark:text-teal-400">
+                            {selectedCellInfo.cell.approved_quantity !== null
+                              ? `${selectedCellInfo.cell.approved_quantity.toLocaleString()} ${selectedCellInfo.row.unit}`
+                              : "—"}
+                          </span>
+                        </div>
+                      </>
+                    )}
+                    <div className="flex items-center justify-between">
+                      <span className="text-muted-foreground">Reporting window</span>
+                      <span className="font-medium capitalize">
+                        {selectedCellInfo.cell.window_state}
+                        {selectedCellInfo.cell.days_left !== null && selectedCellInfo.cell.window_state === "open"
+                          ? ` (${selectedCellInfo.cell.days_left} days left)`
+                          : ""}
+                        {selectedCellInfo.cell.status === "reopened" && selectedCellInfo.cell.open_until
+                          ? ` (until ${selectedCellInfo.cell.open_until})`
+                          : ""}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-muted-foreground">User accounts</span>
+                      <span className="font-medium">{selectedCellInfo.row.user_count}</span>
+                    </div>
+                  </div>
+
+                  {/* Status Actions */}
+                  <div className="space-y-2 pt-3 border-t">
+                    {selectedCellInfo.cell.status === "approved" && selectedCellInfo.cell.report_id && (
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-8 text-xs flex-1"
+                          onClick={() => handleOpenCellReport(selectedCellInfo.cell.report_id!, "view")}
+                        >
+                          Open report
+                        </Button>
+                        {canUnlockReport && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-8 text-xs flex-1"
+                            onClick={() => handleOpenCellReport(selectedCellInfo.cell.report_id!, "unlock")}
+                          >
+                            Unlock
+                          </Button>
+                        )}
+                      </div>
+                    )}
+
+                    {selectedCellInfo.cell.status === "waiting_review" &&
+                      selectedCellInfo.cell.report_id &&
+                      canReviewReport && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="w-full h-8 text-xs bg-amber-600 hover:bg-amber-700 text-white"
+                          onClick={() => handleOpenCellReport(selectedCellInfo.cell.report_id!, "review")}
+                        >
+                          Review now
+                        </Button>
+                      )}
+
+                    {selectedCellInfo.cell.status === "not_reported" &&
+                      selectedCellInfo.row.assignment_id &&
+                      canReopenPeriod && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="w-full h-8 text-xs"
+                          onClick={() => setReopenModalTarget(selectedCellInfo)}
+                        >
+                          Reopen month
+                        </Button>
+                      )}
+
+                    {selectedCellInfo.cell.status === "exploration_sent" && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="w-full h-8 text-xs"
+                        onClick={() => {
+                          setSelectedCompanyId(selectedCellInfo.row.company_id);
+                          setActiveTab("documents");
+                        }}
+                      >
+                        Open document
+                      </Button>
+                    )}
+
+                    {!selectedCellInfo.row.has_user && canCreateUser && (
+                      <Link
+                        href={`/admin/companies/${selectedCellInfo.row.company_id}?tab=users`}
+                        className="inline-flex items-center justify-center gap-1.5 w-full h-8 rounded-md border border-red-300 bg-red-50 dark:bg-red-950/30 text-red-700 dark:text-red-300 text-xs font-medium hover:bg-red-100"
+                      >
+                        <UserPlus className="h-3.5 w-3.5" />
+                        Create user
+                      </Link>
+                    )}
+
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="w-full h-8 text-xs gap-1.5"
+                      onClick={() => {
+                        setSelectedCompanyId(selectedCellInfo.row.company_id);
+                        setSelectedMonth(selectedCellInfo.cell.short_label);
+                        setActiveTab("monthly_overview");
+                      }}
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      Show in Monthly Overview
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      ) : activeTab === "monthly_overview" ? (
         <div className="space-y-4">
           {/* Flexible Overview & Export Filters */}
           <div className="rounded-xl border bg-card p-4 shadow-xs grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -642,11 +1387,23 @@ export function FederalProductionReportsView() {
                 }}
                 className="w-full h-9 rounded-md border border-input bg-background px-2.5 text-xs"
               >
-                <option value="all">All Companies &amp; Plans</option>
+                <option value="all">All Plans</option>
                 <option value="approved">Approved Annual Plans Only</option>
               </select>
             </div>
-            <div className="flex flex-col justify-end gap-2 lg:col-span-4">
+            <div>
+              <label className="text-[11px] font-medium text-muted-foreground block mb-1">User accounts</label>
+              <select
+                value={selectedUsersFilter}
+                onChange={(e) => setSelectedUsersFilter(e.target.value)}
+                className="w-full h-9 rounded-md border border-input bg-background px-2.5 text-xs"
+              >
+                <option value="all">All</option>
+                <option value="with">With users</option>
+                <option value="without">Without users</option>
+              </select>
+            </div>
+            <div className="flex flex-col justify-end gap-2 lg:col-span-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <label className="inline-flex items-center gap-2 text-xs text-foreground cursor-pointer select-none">
                   <input
@@ -677,6 +1434,7 @@ export function FederalProductionReportsView() {
               <thead className="bg-muted/40 text-muted-foreground uppercase text-[11px] border-b">
                 <tr>
                   <th className="py-3 px-4">Company &amp; License</th>
+                  <th className="py-3 px-4">Users</th>
                   <th className="py-3 px-4">Mineral / Item</th>
                   <th className="py-3 px-4">Period</th>
                   <th className="py-3 px-4 text-right">Target</th>
@@ -690,38 +1448,55 @@ export function FederalProductionReportsView() {
               <tbody className="divide-y">
                 {isFetchingOverview ? (
                   <tr>
-                    <td colSpan={9} className="py-10 text-center text-muted-foreground">
+                    <td colSpan={10} className="py-10 text-center text-muted-foreground">
                       Loading monthly production overview...
                     </td>
                   </tr>
                 ) : !(monthlyOverviewData?.rows?.length) ? (
                   <tr>
-                    <td colSpan={9} className="py-10 text-center text-muted-foreground">
+                    <td colSpan={10} className="py-10 text-center text-muted-foreground">
                       No records match the selected filters.
                     </td>
                   </tr>
                 ) : (
-                  monthlyOverviewData.rows.map((row) => (
+                  monthlyOverviewData.rows.map((row: any) => {
+                    const isExp = row.reporting_mode === "document_only";
+                    const uCount = Number(row.user_count || 0);
+                    return (
                     <tr key={row.row_key} className="hover:bg-muted/20">
                       <td className="py-3 px-4">
                         <div className="font-semibold text-foreground">{row.company_name}</div>
-                        <div className="text-[11px] text-muted-foreground font-mono">
-                          {row.license_number} ({row.license_type_name})
+                        <div className="text-[11px] text-muted-foreground font-mono flex flex-wrap items-center gap-1.5 mt-0.5">
+                          <span>{row.license_number} ({row.license_type_name})</span>
+                          {isExp && (
+                            <Badge variant="outline" className="bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/30 text-[10px] py-0 px-1.5">
+                              Exploration · document only
+                            </Badge>
+                          )}
                         </div>
+                      </td>
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        {uCount > 0 ? (
+                          <span className="text-emerald-700 dark:text-emerald-400 font-medium">
+                            {uCount} {uCount === 1 ? "user" : "users"}
+                          </span>
+                        ) : (
+                          <span className="text-red-600 dark:text-red-400 font-semibold">No user</span>
+                        )}
                       </td>
                       <td className="py-3 px-4 font-medium">{row.item_name}</td>
                       <td className="py-3 px-4 whitespace-nowrap">{row.period_label}</td>
                       <td className="py-3 px-4 text-right font-mono">
-                        {row.target_quantity !== null ? `${Number(row.target_quantity).toLocaleString()} ${row.unit_symbol}` : "—"}
+                        {isExp ? "Not needed" : row.target_quantity !== null ? `${Number(row.target_quantity).toLocaleString()} ${row.unit_symbol}` : "—"}
                       </td>
                       <td className="py-3 px-4 text-right font-mono font-bold">
                         {row.actual_reported !== null ? `${Number(row.actual_reported).toLocaleString()} ${row.unit_symbol}` : "—"}
                       </td>
                       <td className={`py-3 px-4 text-right font-mono ${row.variance !== null && row.variance < 0 ? "text-rose-600" : "text-emerald-600"}`}>
-                        {row.variance !== null ? `${row.variance > 0 ? "+" : ""}${Number(row.variance).toLocaleString()}` : "—"}
+                        {isExp ? "Not needed" : row.variance !== null ? `${row.variance > 0 ? "+" : ""}${Number(row.variance).toLocaleString()}` : "—"}
                       </td>
                       <td className="py-3 px-4 text-right font-mono font-semibold">
-                        {row.performance_percent !== null ? `${row.performance_percent}%` : "—"}
+                        {isExp ? "Not needed" : row.performance_percent !== null ? `${row.performance_percent}%` : "—"}
                       </td>
                       <td className="py-3 px-4">
                         {row.evidence_attachments?.length > 0 ? (
@@ -744,7 +1519,8 @@ export function FederalProductionReportsView() {
                         </div>
                       </td>
                     </tr>
-                  ))
+                    );
+                  })
                 )}
               </tbody>
             </table>
@@ -1279,6 +2055,45 @@ export function FederalProductionReportsView() {
         </div>
       )}
         </>
+      )}
+      {/* Reopen Month Modal (from Reporting Matrix) */}
+      {reopenModalTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+          <div className="w-full max-w-md rounded-xl border bg-card p-5 shadow-lg space-y-4">
+            <h3 className="text-sm font-semibold">
+              Reopen {reopenModalTarget.cell.short_label} for {reopenModalTarget.row.company_name}
+            </h3>
+            <form onSubmit={handleConfirmReopenPeriod} className="space-y-3">
+              <div>
+                <label className="text-xs font-medium block mb-1">Open Until</label>
+                <Input
+                  type="date"
+                  required
+                  value={reopenUntilDate}
+                  onChange={(e) => setReopenUntilDate(e.target.value)}
+                  className="h-9 text-xs"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-medium block mb-1">Reason</label>
+                <Input
+                  required
+                  value={reopenReason}
+                  onChange={(e) => setReopenReason(e.target.value)}
+                  className="h-9 text-xs"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="outline" size="sm" onClick={() => setReopenModalTarget(null)}>
+                  Cancel
+                </Button>
+                <Button type="submit" size="sm" disabled={isReopeningPeriod}>
+                  {isReopeningPeriod ? "Reopening..." : "Confirm Reopen"}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   );
