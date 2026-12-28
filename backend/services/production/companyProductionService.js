@@ -5734,21 +5734,51 @@ async function buildReportingMatrixDataset(query = {}) {
 async function buildReportingDashboardOverview(query = {}) {
   const { plan, periods, selected_period_start, allRows } = await buildReportingMatrixDataset(query);
 
-  // Distinct companies account summary
-  const companyMap = new Map();
-  for (const r of allRows) {
-    if (!companyMap.has(r.company_id)) {
-      companyMap.set(r.company_id, r.has_user);
-    }
+  // Bulk-fetch ALL active companies & active user counts so "All companies" reflects total registered companies
+  const whereAllCompanies = { is_active: true };
+  if (query.company_id && query.company_id !== "all") {
+    whereAllCompanies.company_id = query.company_id;
   }
-  let withUsers = 0;
-  let withoutUsers = 0;
-  for (const hasU of companyMap.values()) {
-    if (hasU) withUsers += 1;
-    else withoutUsers += 1;
+  const [allCompaniesRaw, userCountsRaw] = await Promise.all([
+    Company.findAll({
+      where: whereAllCompanies,
+      attributes: ["company_id", "name"],
+      order: [["name", "ASC"]],
+      raw: true,
+    }),
+    User.findAll({
+      attributes: [
+        "company_id",
+        [sequelize.fn("COUNT", sequelize.col("user_id")), "user_count"],
+      ],
+      where: { company_id: { [Op.ne]: null }, is_active: true },
+      group: ["company_id"],
+      raw: true,
+    }),
+  ]);
+  const userCountByCompanyId = new Map();
+  for (const uRow of userCountsRaw) {
+    if (uRow.company_id) userCountByCompanyId.set(uRow.company_id, Number(uRow.user_count || 0));
   }
 
-  // Month counts for selected_period_start
+  const assignedCompanyIds = new Set(allRows.map((r) => r.company_id).filter(Boolean));
+  let withUsers = 0;
+  let withoutUsers = 0;
+  const unassignedCompanies = [];
+  for (const comp of allCompaniesRaw) {
+    const hasU = (userCountByCompanyId.get(comp.company_id) || 0) > 0;
+    if (hasU) withUsers += 1;
+    else withoutUsers += 1;
+    if (!assignedCompanyIds.has(comp.company_id)) {
+      unassignedCompanies.push({
+        company_id: comp.company_id,
+        company_name: comp.name,
+        has_user: hasU,
+      });
+    }
+  }
+
+  // Month counts for selected_period_start (per assignment & per company)
   const monthCounts = {
     production_assignments: 0,
     reported: 0,
@@ -5764,9 +5794,21 @@ async function buildReportingDashboardOverview(query = {}) {
     exploration_missing: 0,
   };
 
+  const companyItemStats = new Map(); // company_id -> { total, reported }
+
   for (const r of allRows) {
     const cell = r.cells.find((c) => c.period_start === selected_period_start);
     const st = cell?.status || "not_due";
+    const isRowReported =
+      st === "approved" || st === "waiting_review" || st === "exploration_sent";
+
+    if (r.company_id) {
+      const prev = companyItemStats.get(r.company_id) || { total: 0, reported: 0 };
+      prev.total += 1;
+      if (isRowReported) prev.reported += 1;
+      companyItemStats.set(r.company_id, prev);
+    }
+
     if (r.reporting_mode === "document_only") {
       monthCounts.exploration_licenses += 1;
       if (st === "exploration_sent") monthCounts.exploration_sent += 1;
@@ -5790,6 +5832,23 @@ async function buildReportingDashboardOverview(query = {}) {
       } else if (st === "no_target") {
         monthCounts.no_target += 1;
       }
+    }
+  }
+
+  let compReported = 0;
+  let compPartiallyReported = 0;
+  let compNotReported = 0;
+  const companyMonthStatusMap = new Map();
+  for (const [compId, stats] of companyItemStats.entries()) {
+    if (stats.reported > 0 && stats.reported === stats.total) {
+      compReported += 1;
+      companyMonthStatusMap.set(compId, "reported");
+    } else if (stats.reported > 0 && stats.reported < stats.total) {
+      compPartiallyReported += 1;
+      companyMonthStatusMap.set(compId, "partially_reported");
+    } else {
+      compNotReported += 1;
+      companyMonthStatusMap.set(compId, "not_reported");
     }
   }
 
@@ -5856,6 +5915,7 @@ async function buildReportingDashboardOverview(query = {}) {
     item_name: r.item_name,
     unit: r.unit,
     has_user: r.has_user,
+    company_month_status: companyMonthStatusMap.get(r.company_id) || "not_reported",
     cells: r.cells.map((c) => ({ period_start: c.period_start, status: c.status })),
   }));
 
@@ -5864,11 +5924,20 @@ async function buildReportingDashboardOverview(query = {}) {
     periods,
     selected_period_start,
     accounts: {
-      companies_total: companyMap.size,
+      companies_total: allCompaniesRaw.length,
       with_users: withUsers,
       without_users: withoutUsers,
+      not_assigned: unassignedCompanies.length,
     },
     month: monthCounts,
+    month_by_company: {
+      total_assigned_companies: companyItemStats.size,
+      reported: compReported,
+      partially_reported: compPartiallyReported,
+      not_reported: compNotReported,
+      not_assigned: unassignedCompanies.length,
+    },
+    unassigned_companies: unassignedCompanies,
     by_month: byMonth,
     totals_by_unit: totalsByUnit,
     status_grid: statusGrid,

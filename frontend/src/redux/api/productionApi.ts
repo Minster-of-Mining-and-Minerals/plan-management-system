@@ -1094,6 +1094,7 @@ export interface ReportingOverview {
     companies_total: number;
     with_users: number;
     without_users: number;
+    not_assigned?: number;
   };
   month: {
     production_assignments: number;
@@ -1109,6 +1110,18 @@ export interface ReportingOverview {
     exploration_sent: number;
     exploration_missing: number;
   };
+  month_by_company?: {
+    total_assigned_companies: number;
+    reported: number;
+    partially_reported: number;
+    not_reported: number;
+    not_assigned: number;
+  };
+  unassigned_companies?: Array<{
+    company_id: string;
+    company_name: string;
+    has_user: boolean;
+  }>;
   by_month: Array<{
     period_start: string;
     label: string;
@@ -1134,6 +1147,7 @@ export interface ReportingOverview {
     item_name: string;
     unit: string;
     has_user: boolean;
+    company_month_status?: "reported" | "partially_reported" | "not_reported";
     cells: Array<{ period_start: string; status: PeriodCellStatus }>;
   }>;
 }

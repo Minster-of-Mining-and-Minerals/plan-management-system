@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import {
   LayoutDashboard,
@@ -10,12 +10,14 @@ import {
   CheckCircle2,
   Clock,
   AlertCircle,
+  AlertTriangle,
   Unlock,
   FileText,
   Scale,
   RefreshCw,
   BarChart3,
   ArrowUpRight,
+  Search,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -33,6 +35,7 @@ import {
   useGetCompanyPlansQuery,
   type PeriodCellStatus,
 } from "@/redux/api/productionApi";
+import { useGetCompaniesQuery } from "@/redux/api/companyApi";
 import { useGetLicenseTypesQuery } from "@/redux/api/licenseApi";
 
 export const MATRIX_STATUS_META: Record<
@@ -121,19 +124,34 @@ export const MATRIX_STATUS_META: Record<
   },
 };
 
+type GridRow = {
+  assignment_id: string | null;
+  company_id: string;
+  company_name: string;
+  license_id: string | null;
+  license_number: string;
+  license_type: string;
+  reporting_mode: "production" | "document_only" | "unassigned";
+  item_name: string;
+  unit: string;
+  has_user: boolean;
+  company_month_status?: "reported" | "partially_reported" | "not_reported" | "not_assigned";
+  cells: Array<{ period_start: string; status: PeriodCellStatus }>;
+};
+
 export function FederalProductionDashboardView() {
   const router = useRouter();
   const [selectedPlanId, setSelectedPlanId] = useState<string>("all");
+  const [selectedCompanyId, setSelectedCompanyId] = useState<string>("all");
   const [selectedLicenseTypeId, setSelectedLicenseTypeId] = useState<string>("all");
   const [selectedRegion, setSelectedRegion] = useState<string>("all");
   const [selectedItemId, setSelectedItemId] = useState<string>("all");
   const [selectedPeriodStart, setSelectedPeriodStart] = useState<string>("");
-  const [gridCompanyFilter, setGridCompanyFilter] = useState<string>("all");
-  const [gridPeriodFilter, setGridPeriodFilter] = useState<string>("all");
-  const [gridStatusFilter, setGridStatusFilter] = useState<string>("all");
-  const [gridSearch, setGridSearch] = useState<string>("");
+  const [selectedStatusFilter, setSelectedStatusFilter] = useState<string>("all");
+  const [searchQuery, setSearchQuery] = useState<string>("");
 
   const { data: plans = [] } = useGetCompanyPlansQuery();
+  const { data: companies = [] } = useGetCompaniesQuery();
   const { data: licenseTypes = [] } = useGetLicenseTypesQuery();
   const { data: items = [] } = useGetProductionItemsQuery();
 
@@ -143,12 +161,20 @@ export function FederalProductionDashboardView() {
   const queryParams = useMemo(() => {
     const p: Record<string, string> = {};
     if (effectivePlanId && effectivePlanId !== "all") p.plan_id = effectivePlanId;
+    if (selectedCompanyId !== "all") p.company_id = selectedCompanyId;
     if (selectedLicenseTypeId !== "all") p.license_type_id = selectedLicenseTypeId;
     if (selectedRegion !== "all") p.region = selectedRegion;
     if (selectedItemId !== "all") p.production_item_id = selectedItemId;
     if (selectedPeriodStart) p.period_start = selectedPeriodStart;
     return p;
-  }, [effectivePlanId, selectedLicenseTypeId, selectedRegion, selectedItemId, selectedPeriodStart]);
+  }, [
+    effectivePlanId,
+    selectedCompanyId,
+    selectedLicenseTypeId,
+    selectedRegion,
+    selectedItemId,
+    selectedPeriodStart,
+  ]);
 
   const {
     data: dashboard,
@@ -171,107 +197,103 @@ export function FederalProductionDashboardView() {
     return Array.from(set).sort();
   }, [dashboard?.assignments]);
 
-  const buildReportsUrl = (extra: Record<string, string | undefined>) => {
-    const params = new URLSearchParams();
-    params.set("tab", "matrix");
-    const planIdToUse = overview?.plan?.plan_id || (effectivePlanId !== "all" ? effectivePlanId : "");
-    if (planIdToUse) params.set("plan", planIdToUse);
-    if (selectedRegion !== "all") params.set("region", selectedRegion);
-    if (selectedLicenseTypeId !== "all") params.set("license_type_id", selectedLicenseTypeId);
-    for (const [k, v] of Object.entries(extra)) {
-      if (v) params.set(k, v);
-    }
-    return `/admin/production/reports?${params.toString()}`;
-  };
-
-  const accounts = overview?.accounts || {
-    companies_total: 0,
-    with_users: 0,
-    without_users: 0,
-  };
-  const month = overview?.month || {
-    production_assignments: 0,
-    reported: 0,
-    approved: 0,
-    waiting_review: 0,
-    rejected: 0,
-    not_reported: 0,
-    reopened: 0,
-    open: 0,
-    no_target: 0,
-    exploration_licenses: 0,
-    exploration_sent: 0,
-    exploration_missing: 0,
-  };
-  const byMonth = overview?.by_month || [];
-  const totalsByUnit = overview?.totals_by_unit || [];
-  const statusGrid = overview?.status_grid || [];
-
-  type StatusGridRow = (typeof statusGrid)[number];
-
-  const gridCompanyOptions = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const r of statusGrid) {
-      if (r.company_id && !map.has(r.company_id)) {
-        map.set(r.company_id, r.company_name);
+  const buildReportsUrl = useCallback(
+    (extra: Record<string, string | undefined>) => {
+      const params = new URLSearchParams();
+      params.set("tab", "matrix");
+      const planIdToUse =
+        overview?.plan?.plan_id || (effectivePlanId !== "all" ? effectivePlanId : "");
+      if (planIdToUse) params.set("plan", planIdToUse);
+      if (selectedCompanyId !== "all") params.set("company", selectedCompanyId);
+      if (selectedRegion !== "all") params.set("region", selectedRegion);
+      if (selectedLicenseTypeId !== "all") params.set("license_type_id", selectedLicenseTypeId);
+      for (const [k, v] of Object.entries(extra)) {
+        if (v) params.set(k, v);
       }
-    }
-    return Array.from(map.entries())
-      .map(([company_id, company_name]) => ({ company_id, company_name }))
-      .sort((a, b) => a.company_name.localeCompare(b.company_name));
-  }, [statusGrid]);
+      return `/admin/production/reports?${params.toString()}`;
+    },
+    [overview?.plan?.plan_id, effectivePlanId, selectedCompanyId, selectedRegion, selectedLicenseTypeId]
+  );
 
-  const effectiveGridPeriod =
-    gridPeriodFilter !== "all" ? gridPeriodFilter : activePeriodStart || "";
+  const statusGrid = overview?.status_grid || [];
+  const unassignedCompanies = overview?.unassigned_companies || [];
 
-  const effectiveGridPeriodObj = periods.find((p) => p.start_date === effectiveGridPeriod);
+  const combinedRows: GridRow[] = useMemo(() => {
+    const assigned: GridRow[] = statusGrid.map((r) => ({
+      ...r,
+      reporting_mode: r.reporting_mode,
+      company_month_status: r.company_month_status || "not_reported",
+    }));
+    const unassigned: GridRow[] = unassignedCompanies.map((u) => ({
+      assignment_id: null,
+      company_id: u.company_id,
+      company_name: u.company_name,
+      license_id: null,
+      license_number: "—",
+      license_type: "Not Assigned",
+      reporting_mode: "unassigned",
+      item_name: "No production item assigned",
+      unit: "—",
+      has_user: u.has_user,
+      company_month_status: "not_assigned",
+      cells: [],
+    }));
+    return [...assigned, ...unassigned];
+  }, [statusGrid, unassignedCompanies]);
 
   const filteredGridRows = useMemo(() => {
-    return statusGrid.filter((row) => {
-      if (gridCompanyFilter !== "all" && row.company_id !== gridCompanyFilter) {
-        return false;
-      }
-      if (gridStatusFilter !== "all") {
-        const targetCells =
-          gridPeriodFilter !== "all"
-            ? row.cells.filter((c) => c.period_start === gridPeriodFilter)
-            : effectiveGridPeriod
-            ? row.cells.filter((c) => c.period_start === effectiveGridPeriod)
-            : row.cells;
-        const matchesStatus = targetCells.some((c) => {
-          if (gridStatusFilter === "reported") {
-            return (
-              c.status === "approved" ||
-              c.status === "waiting_review" ||
-              c.status === "exploration_sent"
-            );
-          }
-          if (gridStatusFilter === "not_reported_any") {
-            return (
-              c.status !== "approved" &&
-              c.status !== "waiting_review" &&
-              c.status !== "exploration_sent"
-            );
-          }
-          return c.status === gridStatusFilter;
-        });
-        if (!matchesStatus) return false;
-      }
-      if (gridSearch.trim()) {
-        const q = gridSearch.trim().toLowerCase();
+    return combinedRows.filter((row) => {
+      if (searchQuery.trim()) {
+        const q = searchQuery.trim().toLowerCase();
         const hay = `${row.company_name} ${row.item_name} ${row.license_number}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
-      return true;
-    });
-  }, [statusGrid, gridCompanyFilter, gridPeriodFilter, gridStatusFilter, gridSearch, effectiveGridPeriod]);
 
-  const companyReportingSummary = useMemo(() => {
+      if (selectedStatusFilter === "all") {
+        // By default show assigned/exploration rows, or unassigned if searched/company-filtered
+        return row.reporting_mode !== "unassigned" || Boolean(searchQuery.trim()) || selectedCompanyId !== "all";
+      }
+      if (selectedStatusFilter === "not_assigned") {
+        return row.reporting_mode === "unassigned";
+      }
+      if (row.reporting_mode === "unassigned") {
+        return false;
+      }
+
+      if (
+        selectedStatusFilter === "company_reported" ||
+        selectedStatusFilter === "company_partially_reported" ||
+        selectedStatusFilter === "company_not_reported"
+      ) {
+        const target = selectedStatusFilter.replace("company_", "");
+        return row.company_month_status === target;
+      }
+
+      const cell = activePeriodStart
+        ? row.cells.find((c) => c.period_start === activePeriodStart)
+        : row.cells[0];
+      const st = cell?.status || "not_due";
+
+      if (selectedStatusFilter === "reported") {
+        return st === "approved" || st === "waiting_review" || st === "exploration_sent";
+      }
+      if (selectedStatusFilter === "not_reported_any") {
+        return st !== "approved" && st !== "waiting_review" && st !== "exploration_sent";
+      }
+      return st === selectedStatusFilter;
+    });
+  }, [combinedRows, searchQuery, selectedStatusFilter, activePeriodStart, selectedCompanyId]);
+
+  const companyCardSummary = useMemo(() => {
     const companyReportedMap = new Map<string, boolean>();
-    for (const row of filteredGridRows) {
-      if (!row.company_id) continue;
-      const cell = effectiveGridPeriod
-        ? row.cells.find((c) => c.period_start === effectiveGridPeriod)
+    for (const row of statusGrid) {
+      if (searchQuery.trim()) {
+        const q = searchQuery.trim().toLowerCase();
+        const hay = `${row.company_name} ${row.item_name} ${row.license_number}`.toLowerCase();
+        if (!hay.includes(q)) continue;
+      }
+      const cell = activePeriodStart
+        ? row.cells.find((c) => c.period_start === activePeriodStart)
         : row.cells[0];
       const isReported =
         cell?.status === "approved" ||
@@ -286,15 +308,20 @@ export function FederalProductionDashboardView() {
       if (hasRep) reported += 1;
       else notReported += 1;
     }
+    const filteredUnassigned = unassignedCompanies.filter((u) => {
+      if (!searchQuery.trim()) return true;
+      return u.company_name.toLowerCase().includes(searchQuery.trim().toLowerCase());
+    }).length;
     return {
-      total: companyReportedMap.size,
       reported,
       notReported,
+      notAssigned: filteredUnassigned,
+      total: reported + notReported + filteredUnassigned,
     };
-  }, [filteredGridRows, effectiveGridPeriod]);
+  }, [statusGrid, unassignedCompanies, activePeriodStart, searchQuery]);
 
-  const gridColumns: ColumnDef<StatusGridRow>[] = useMemo(() => {
-    const baseCols: ColumnDef<StatusGridRow>[] = [
+  const gridColumns: ColumnDef<GridRow>[] = useMemo(() => {
+    const baseCols: ColumnDef<GridRow>[] = [
       {
         accessorKey: "company_name",
         header: "Company · Product · License",
@@ -307,14 +334,26 @@ export function FederalProductionDashboardView() {
               </div>
               <div className="text-[11px] text-muted-foreground flex flex-wrap items-center gap-1.5 mt-0.5">
                 <span>{r.item_name}</span>
-                <span>·</span>
-                <span className="font-mono">{r.license_number}</span>
+                {r.license_number !== "—" && (
+                  <>
+                    <span>·</span>
+                    <span className="font-mono">{r.license_number}</span>
+                  </>
+                )}
                 {r.reporting_mode === "document_only" && (
                   <Badge
                     variant="outline"
                     className="bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/30 text-[10px] py-0 px-1.5"
                   >
                     Exploration · document only
+                  </Badge>
+                )}
+                {r.reporting_mode === "unassigned" && (
+                  <Badge
+                    variant="outline"
+                    className="bg-slate-500/10 text-slate-700 dark:text-slate-300 border-slate-400/40 text-[10px] py-0 px-1.5"
+                  >
+                    Not Assigned / Not Started
                   </Badge>
                 )}
               </div>
@@ -324,18 +363,16 @@ export function FederalProductionDashboardView() {
       },
     ];
 
-    const visiblePeriods =
-      gridPeriodFilter !== "all"
-        ? periods.filter((p) => p.start_date === gridPeriodFilter)
-        : periods;
-
-    for (const p of visiblePeriods) {
+    for (const p of periods) {
       baseCols.push({
         id: `period_${p.start_date}`,
         header: () => <div className="text-center whitespace-nowrap">{p.label}</div>,
         enableSorting: false,
         cell: ({ row }) => {
           const r = row.original;
+          if (r.reporting_mode === "unassigned") {
+            return <div className="text-center text-muted-foreground text-[11px]">—</div>;
+          }
           const cell = r.cells.find((c) => c.period_start === p.start_date);
           if (!cell) return <div className="text-center text-muted-foreground">—</div>;
           const meta = MATRIX_STATUS_META[cell.status] || MATRIX_STATUS_META.not_due;
@@ -364,15 +401,53 @@ export function FederalProductionDashboardView() {
     }
 
     return baseCols;
-  }, [periods, gridPeriodFilter, buildReportsUrl, router]);
+  }, [periods, buildReportsUrl, router]);
 
   if (isLoading && !dashboard) {
     return <Loading01 />;
   }
 
+  const accounts = overview?.accounts || {
+    companies_total: 0,
+    with_users: 0,
+    without_users: 0,
+    not_assigned: 0,
+  };
+  const month = overview?.month || {
+    production_assignments: 0,
+    reported: 0,
+    approved: 0,
+    waiting_review: 0,
+    rejected: 0,
+    not_reported: 0,
+    reopened: 0,
+    open: 0,
+    no_target: 0,
+    exploration_licenses: 0,
+    exploration_sent: 0,
+    exploration_missing: 0,
+  };
+  const monthByCompany = overview?.month_by_company || {
+    total_assigned_companies: 0,
+    reported: 0,
+    partially_reported: 0,
+    not_reported: 0,
+    not_assigned: 0,
+  };
+  const byMonth = overview?.by_month || [];
+  const totalsByUnit = overview?.totals_by_unit || [];
+
+  const hasAnyFilter =
+    selectedCompanyId !== "all" ||
+    selectedLicenseTypeId !== "all" ||
+    selectedRegion !== "all" ||
+    selectedItemId !== "all" ||
+    selectedStatusFilter !== "all" ||
+    Boolean(searchQuery.trim());
+
   return (
     <div className="space-y-6">
-      {/* Header + Plan & Filter Controls */}
+      {/* Unified Top Dashboard Filter Header */}
       <div className="rounded-xl border bg-card p-5 shadow-sm space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
           <div className="space-y-1">
@@ -387,65 +462,25 @@ export function FederalProductionDashboardView() {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <select
-              aria-label="Annual Reporting Plan"
-              value={effectivePlanId}
-              onChange={(e) => {
-                setSelectedPlanId(e.target.value);
-                setSelectedPeriodStart("");
-              }}
-              className="h-9 rounded-md border border-input bg-background px-3 text-xs font-medium"
-            >
-              {plans.map((p: any) => (
-                <option key={p.plan_id} value={p.plan_id}>
-                  {p.title}
-                </option>
-              ))}
-            </select>
-
-            <select
-              aria-label="License Type"
-              value={selectedLicenseTypeId}
-              onChange={(e) => setSelectedLicenseTypeId(e.target.value)}
-              className="h-9 rounded-md border border-input bg-background px-3 text-xs"
-            >
-              <option value="all">All License Types</option>
-              {licenseTypes.map((lt: any) => (
-                <option key={lt.license_type_id} value={lt.license_type_id}>
-                  {lt.name}
-                </option>
-              ))}
-            </select>
-
-            <select
-              aria-label="Region"
-              value={selectedRegion}
-              onChange={(e) => setSelectedRegion(e.target.value)}
-              className="h-9 rounded-md border border-input bg-background px-3 text-xs"
-            >
-              <option value="all">All Regions</option>
-              {regionOptions.map((r) => (
-                <option key={r} value={r}>
-                  {r}
-                </option>
-              ))}
-            </select>
-
-            <select
-              aria-label="Production Item"
-              value={selectedItemId}
-              onChange={(e) => setSelectedItemId(e.target.value)}
-              className="h-9 rounded-md border border-input bg-background px-3 text-xs"
-            >
-              <option value="all">All Products</option>
-              {items.map((it: any) => (
-                <option key={it.production_item_id} value={it.production_item_id}>
-                  {it.name}
-                </option>
-              ))}
-            </select>
-
+          <div className="flex items-center gap-2">
+            {hasAnyFilter && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-9 text-xs"
+                onClick={() => {
+                  setSelectedCompanyId("all");
+                  setSelectedLicenseTypeId("all");
+                  setSelectedRegion("all");
+                  setSelectedItemId("all");
+                  setSelectedStatusFilter("all");
+                  setSearchQuery("");
+                }}
+              >
+                Clear Filters
+              </Button>
+            )}
             <Button
               type="button"
               variant="outline"
@@ -457,6 +492,149 @@ export function FederalProductionDashboardView() {
               <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? "animate-spin" : ""}`} />
               Refresh
             </Button>
+          </div>
+        </div>
+
+        {/* Unified Filter Bar (controls cards, charts, and the status grid table) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-2.5 pt-2 border-t">
+          <div className="xl:col-span-1">
+            <label className="text-[11px] font-medium text-muted-foreground block mb-1">
+              Search
+            </label>
+            <div className="relative">
+              <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-2.5 top-2.5" />
+              <Input
+                placeholder="Company, product, license..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="h-9 pl-8 text-xs"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="text-[11px] font-medium text-muted-foreground block mb-1">
+              Annual Plan
+            </label>
+            <select
+              aria-label="Annual Reporting Plan"
+              value={effectivePlanId}
+              onChange={(e) => {
+                setSelectedPlanId(e.target.value);
+                setSelectedPeriodStart("");
+              }}
+              className="w-full h-9 rounded-md border border-input bg-background px-2.5 text-xs font-medium"
+            >
+              {plans.map((p: any) => (
+                <option key={p.plan_id} value={p.plan_id}>
+                  {p.title}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="text-[11px] font-medium text-muted-foreground block mb-1">
+              Company
+            </label>
+            <select
+              aria-label="Company"
+              value={selectedCompanyId}
+              onChange={(e) => setSelectedCompanyId(e.target.value)}
+              className="w-full h-9 rounded-md border border-input bg-background px-2.5 text-xs"
+            >
+              <option value="all">All Companies ({companies.length})</option>
+              {companies.map((c: any) => (
+                <option key={c.company_id} value={c.company_id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="text-[11px] font-medium text-muted-foreground block mb-1">
+              License Type
+            </label>
+            <select
+              aria-label="License Type"
+              value={selectedLicenseTypeId}
+              onChange={(e) => setSelectedLicenseTypeId(e.target.value)}
+              className="w-full h-9 rounded-md border border-input bg-background px-2.5 text-xs"
+            >
+              <option value="all">All License Types</option>
+              {licenseTypes.map((lt: any) => (
+                <option key={lt.license_type_id} value={lt.license_type_id}>
+                  {lt.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="text-[11px] font-medium text-muted-foreground block mb-1">
+              Region
+            </label>
+            <select
+              aria-label="Region"
+              value={selectedRegion}
+              onChange={(e) => setSelectedRegion(e.target.value)}
+              className="w-full h-9 rounded-md border border-input bg-background px-2.5 text-xs"
+            >
+              <option value="all">All Regions</option>
+              {regionOptions.map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="text-[11px] font-medium text-muted-foreground block mb-1">
+              Product
+            </label>
+            <select
+              aria-label="Production Item"
+              value={selectedItemId}
+              onChange={(e) => setSelectedItemId(e.target.value)}
+              className="w-full h-9 rounded-md border border-input bg-background px-2.5 text-xs"
+            >
+              <option value="all">All Products</option>
+              {items.map((it: any) => (
+                <option key={it.production_item_id} value={it.production_item_id}>
+                  {it.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="text-[11px] font-medium text-muted-foreground block mb-1">
+              Status
+            </label>
+            <select
+              aria-label="Reporting Status"
+              value={selectedStatusFilter}
+              onChange={(e) => setSelectedStatusFilter(e.target.value)}
+              className="w-full h-9 rounded-md border border-input bg-background px-2.5 text-xs"
+            >
+              <option value="all">All Statuses</option>
+              <option value="company_reported">Reported (Companies)</option>
+              <option value="company_partially_reported">Partially Reported (Companies)</option>
+              <option value="company_not_reported">Not Reported (Companies)</option>
+              <option value="not_assigned">Not Assigned / Not Started</option>
+              <option value="approved">Approved</option>
+              <option value="waiting_review">Waiting review</option>
+              <option value="not_reported">Not reported (Item)</option>
+              <option value="reopened">Reopened</option>
+              <option value="open">Open</option>
+              <option value="rejected">Rejected</option>
+              <option value="exploration_sent">Document sent</option>
+              <option value="exploration_missing">Document missing</option>
+              <option value="no_target">No target</option>
+              <option value="not_due">Not due</option>
+            </select>
           </div>
         </div>
 
@@ -490,7 +668,7 @@ export function FederalProductionDashboardView() {
         </div>
       </div>
 
-      {/* Account & Company Reporting Summary Cards */}
+      {/* Top Account & Company Summary Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         <button
           type="button"
@@ -506,7 +684,7 @@ export function FederalProductionDashboardView() {
           </div>
           <div className="mt-2 text-2xl font-bold font-mono">{accounts.companies_total}</div>
           <div className="text-[11px] text-muted-foreground mt-1">
-            View full reporting matrix
+            Total registered active companies
           </div>
         </button>
 
@@ -553,91 +731,104 @@ export function FederalProductionDashboardView() {
         <div className="rounded-xl border bg-card p-4 shadow-xs flex flex-col justify-between">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-muted-foreground">
-              Companies ({effectiveGridPeriodObj?.label || activePeriod?.label || "Period"})
+              Companies ({activePeriod?.label || "Period"})
             </span>
             <span className="text-[11px] font-mono text-muted-foreground">
-              {companyReportingSummary.total} total
+              {companyCardSummary.total} total
             </span>
           </div>
 
-          <div className="mt-2 grid grid-cols-2 gap-2">
+          <div className="mt-2 grid grid-cols-3 gap-1.5">
             <button
               type="button"
               onClick={() =>
-                setGridStatusFilter((prev) => (prev === "reported" ? "all" : "reported"))
+                setSelectedStatusFilter((prev) =>
+                  prev === "reported" ? "all" : "reported"
+                )
               }
-              className={`rounded-lg border px-2.5 py-1.5 text-left transition-colors ${
-                gridStatusFilter === "reported"
+              className={`rounded-lg border px-2 py-1.5 text-left transition-colors ${
+                selectedStatusFilter === "reported"
                   ? "border-emerald-500 bg-emerald-500/15"
                   : "border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/15"
               }`}
             >
-              <div className="text-[10px] font-semibold uppercase text-emerald-700 dark:text-emerald-300">
+              <div className="text-[9px] font-semibold uppercase text-emerald-700 dark:text-emerald-300 truncate">
                 Reported
               </div>
-              <div className="text-xl font-bold font-mono text-emerald-600 dark:text-emerald-400">
-                {companyReportingSummary.reported}
+              <div className="text-lg font-bold font-mono text-emerald-600 dark:text-emerald-400">
+                {companyCardSummary.reported}
               </div>
             </button>
 
             <button
               type="button"
               onClick={() =>
-                setGridStatusFilter((prev) =>
+                setSelectedStatusFilter((prev) =>
                   prev === "not_reported_any" ? "all" : "not_reported_any"
                 )
               }
-              className={`rounded-lg border px-2.5 py-1.5 text-left transition-colors ${
-                gridStatusFilter === "not_reported_any"
+              className={`rounded-lg border px-2 py-1.5 text-left transition-colors ${
+                selectedStatusFilter === "not_reported_any"
                   ? "border-red-500 bg-red-500/15"
                   : "border-red-500/30 bg-red-500/10 hover:bg-red-500/15"
               }`}
             >
-              <div className="text-[10px] font-semibold uppercase text-red-700 dark:text-red-300">
-                Not Reported
+              <div className="text-[9px] font-semibold uppercase text-red-700 dark:text-red-300 truncate">
+                Not Rep.
               </div>
-              <div className="text-xl font-bold font-mono text-red-600 dark:text-red-400">
-                {companyReportingSummary.notReported}
+              <div className="text-lg font-bold font-mono text-red-600 dark:text-red-400">
+                {companyCardSummary.notReported}
               </div>
             </button>
-          </div>
 
-          <div className="mt-2 h-1.5 w-full rounded-full bg-red-500/30 overflow-hidden flex">
-            <div
-              className="h-full bg-emerald-600 dark:bg-emerald-500 transition-all"
-              style={{
-                width: `${
-                  companyReportingSummary.total > 0
-                    ? Math.round(
-                        (companyReportingSummary.reported / companyReportingSummary.total) * 100
-                      )
-                    : 0
-                }%`,
-              }}
-            />
+            <button
+              type="button"
+              onClick={() =>
+                setSelectedStatusFilter((prev) =>
+                  prev === "not_assigned" ? "all" : "not_assigned"
+                )
+              }
+              className={`rounded-lg border px-2 py-1.5 text-left transition-colors ${
+                selectedStatusFilter === "not_assigned"
+                  ? "border-slate-500 bg-slate-500/15"
+                  : "border-slate-400/40 bg-muted/50 hover:bg-muted"
+              }`}
+            >
+              <div className="text-[9px] font-semibold uppercase text-muted-foreground truncate">
+                Not Assigned
+              </div>
+              <div className="text-lg font-bold font-mono text-foreground">
+                {companyCardSummary.notAssigned}
+              </div>
+            </button>
           </div>
         </div>
       </div>
 
-      {/* Monthly Reporting Cards for Selected Month */}
+      {/* Monthly Reporting — Selected Month (Per Company + Action Breakdown) */}
       <div className="space-y-2">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-semibold text-foreground">
             Monthly Reporting — {activePeriod?.label || "Selected Month"}
             {activePeriod?.state === "open" ? " (open)" : ""}
           </h2>
           <span className="text-xs text-muted-foreground">
+            {monthByCompany.total_assigned_companies} assigned companies ·{" "}
             {month.production_assignments} production assignments · {month.exploration_licenses} exploration licenses
           </span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
           <button
             type="button"
             onClick={() =>
-              router.push(buildReportsUrl({ period: activePeriodStart, status: "reported" }))
+              setSelectedStatusFilter((prev) =>
+                prev === "company_reported" ? "all" : "company_reported"
+              )
             }
-            className="text-left rounded-xl border bg-card p-4 hover:border-teal-500/60 hover:shadow-md transition-all group"
+            className={`text-left rounded-xl border bg-card p-4 hover:border-teal-500/60 hover:shadow-md transition-all group ${
+              selectedStatusFilter === "company_reported" ? "ring-2 ring-teal-500" : ""
+            }`}
           >
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
@@ -647,10 +838,62 @@ export function FederalProductionDashboardView() {
               <ArrowUpRight className="h-3.5 w-3.5 text-muted-foreground group-hover:text-teal-600" />
             </div>
             <div className="mt-2 text-2xl font-bold font-mono text-teal-700 dark:text-teal-400">
-              {month.reported}
+              {monthByCompany.reported}
             </div>
             <div className="text-[11px] text-muted-foreground mt-1">
-              {month.approved} approved + {month.waiting_review} waiting review
+              Companies fully reported
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              setSelectedStatusFilter((prev) =>
+                prev === "company_partially_reported" ? "all" : "company_partially_reported"
+              )
+            }
+            className={`text-left rounded-xl border bg-card p-4 hover:border-amber-500/60 hover:shadow-md transition-all group ${
+              selectedStatusFilter === "company_partially_reported" ? "ring-2 ring-amber-500" : ""
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
+                <AlertTriangle className="h-4 w-4 text-amber-600" />
+                Partially reported
+              </span>
+              <ArrowUpRight className="h-3.5 w-3.5 text-muted-foreground group-hover:text-amber-600" />
+            </div>
+            <div className="mt-2 text-2xl font-bold font-mono text-amber-700 dark:text-amber-400">
+              {monthByCompany.partially_reported}
+            </div>
+            <div className="text-[11px] text-muted-foreground mt-1">
+              Companies with some items pending
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              setSelectedStatusFilter((prev) =>
+                prev === "company_not_reported" ? "all" : "company_not_reported"
+              )
+            }
+            className={`text-left rounded-xl border bg-card p-4 hover:border-red-500/60 hover:shadow-md transition-all group ${
+              selectedStatusFilter === "company_not_reported" ? "ring-2 ring-red-500" : ""
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
+                <AlertCircle className="h-4 w-4 text-red-600" />
+                Not reported
+              </span>
+              <ArrowUpRight className="h-3.5 w-3.5 text-muted-foreground group-hover:text-red-600" />
+            </div>
+            <div className="mt-2 text-2xl font-bold font-mono text-red-600 dark:text-red-400">
+              {monthByCompany.not_reported}
+            </div>
+            <div className="text-[11px] text-muted-foreground mt-1">
+              Companies with 0 items reported
             </div>
           </button>
 
@@ -672,29 +915,7 @@ export function FederalProductionDashboardView() {
               {month.waiting_review}
             </div>
             <div className="text-[11px] text-muted-foreground mt-1">
-              Submitted, awaiting approval
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              router.push(buildReportsUrl({ period: activePeriodStart, status: "not_reported" }))
-            }
-            className="text-left rounded-xl border bg-card p-4 hover:border-red-500/60 hover:shadow-md transition-all group"
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
-                <AlertCircle className="h-4 w-4 text-red-600" />
-                Not reported
-              </span>
-              <ArrowUpRight className="h-3.5 w-3.5 text-muted-foreground group-hover:text-red-600" />
-            </div>
-            <div className="mt-2 text-2xl font-bold font-mono text-red-600 dark:text-red-400">
-              {month.not_reported}
-            </div>
-            <div className="text-[11px] text-muted-foreground mt-1">
-              Closed window with no submission
+              Item reports awaiting approval
             </div>
           </button>
 
@@ -730,7 +951,7 @@ export function FederalProductionDashboardView() {
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
                 <FileText className="h-4 w-4 text-purple-600" />
-                Exploration documents
+                Exploration docs
               </span>
               <ArrowUpRight className="h-3.5 w-3.5 text-muted-foreground group-hover:text-purple-600" />
             </div>
@@ -839,10 +1060,10 @@ export function FederalProductionDashboardView() {
         )}
       </div>
 
-      {/* Monthly Reporting Status Grid */}
+      {/* Monthly Reporting Status Grid (follows top dashboard filters) */}
       <TableLayout
         title="Monthly reporting status grid"
-        description={`Showing ${filteredGridRows.length} of ${statusGrid.length} assignments & licenses. Click any cell to open the Reporting Matrix filtered to that company and month.`}
+        description={`Showing ${filteredGridRows.length} matching rows. Controlled by the top dashboard filters and selected EC month.`}
         actions={[
           {
             label: "Open Full Matrix",
@@ -851,112 +1072,13 @@ export function FederalProductionDashboardView() {
           },
         ]}
       >
-        <div className="p-4 border-b border-border bg-card/50 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <div>
-            <label className="text-[11px] font-medium text-muted-foreground block mb-1">
-              Search
-            </label>
-            <Input
-              placeholder="Search company, product, license..."
-              value={gridSearch}
-              onChange={(e) => setGridSearch(e.target.value)}
-              className="h-9 text-xs"
-            />
-          </div>
-
-          <div>
-            <label className="text-[11px] font-medium text-muted-foreground block mb-1">
-              Company
-            </label>
-            <select
-              aria-label="Filter grid by company"
-              value={gridCompanyFilter}
-              onChange={(e) => setGridCompanyFilter(e.target.value)}
-              className="w-full h-9 rounded-md border border-input bg-background px-2.5 text-xs"
-            >
-              <option value="all">All Companies ({gridCompanyOptions.length})</option>
-              {gridCompanyOptions.map((c) => (
-                <option key={c.company_id} value={c.company_id}>
-                  {c.company_name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="text-[11px] font-medium text-muted-foreground block mb-1">
-              Reporting Period
-            </label>
-            <select
-              aria-label="Filter grid by reporting period"
-              value={gridPeriodFilter}
-              onChange={(e) => setGridPeriodFilter(e.target.value)}
-              className="w-full h-9 rounded-md border border-input bg-background px-2.5 text-xs"
-            >
-              <option value="all">All EC Months ({periods.length})</option>
-              {periods.map((p) => (
-                <option key={p.start_date} value={p.start_date}>
-                  {p.label}
-                  {p.state === "open" ? " (open)" : ""}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="text-[11px] font-medium text-muted-foreground block mb-1">
-              Status {gridPeriodFilter === "all" && activePeriod ? `(${activePeriod.label})` : ""}
-            </label>
-            <div className="flex items-center gap-1.5">
-              <select
-                aria-label="Filter grid by status"
-                value={gridStatusFilter}
-                onChange={(e) => setGridStatusFilter(e.target.value)}
-                className="w-full h-9 rounded-md border border-input bg-background px-2.5 text-xs"
-              >
-                <option value="all">All Statuses</option>
-                <option value="reported">Reported (Approved + Waiting)</option>
-                <option value="approved">Approved</option>
-                <option value="waiting_review">Waiting review</option>
-                <option value="not_reported">Not reported</option>
-                <option value="reopened">Reopened</option>
-                <option value="open">Open</option>
-                <option value="rejected">Rejected</option>
-                <option value="exploration_sent">Document sent</option>
-                <option value="exploration_missing">Document missing</option>
-                <option value="no_target">No target</option>
-                <option value="not_due">Not due</option>
-              </select>
-              {(gridCompanyFilter !== "all" ||
-                gridPeriodFilter !== "all" ||
-                gridStatusFilter !== "all" ||
-                gridSearch) && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-9 px-2 text-xs shrink-0"
-                  onClick={() => {
-                    setGridCompanyFilter("all");
-                    setGridPeriodFilter("all");
-                    setGridStatusFilter("all");
-                    setGridSearch("");
-                  }}
-                >
-                  Clear
-                </Button>
-              )}
-            </div>
-          </div>
-        </div>
-
         <DataTable
           columns={gridColumns}
           data={filteredGridRows}
           isLoading={isFetching && !statusGrid.length}
           onRetry={refetch}
           defaultPageSize={10}
-          resetKey={`${gridCompanyFilter}-${gridPeriodFilter}-${gridStatusFilter}-${gridSearch}-${effectivePlanId}`}
+          resetKey={`${selectedCompanyId}-${selectedLicenseTypeId}-${selectedRegion}-${selectedItemId}-${selectedStatusFilter}-${searchQuery}-${effectivePlanId}-${activePeriodStart}`}
         />
       </TableLayout>
     </div>
