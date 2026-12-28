@@ -2049,19 +2049,15 @@ async function calculateProductionPerformance({
   const duePeriods = [];
   for (const p of candidatePeriods) {
     if (p.start_date > todayStr) continue;
-    const allowance = calculateAllowanceWindow({
-      frequencyCode: freqCode,
-      dateStr: p.start_date,
-      periodStartDate: p.start_date,
-      periodEndDate: p.end_date,
-      phaseConfig,
-    });
+    const closeDate = phaseConfig.allowGracePeriod
+      ? addDaysIso(p.end_date, phaseConfig.closeDaysAfter || 0)
+      : p.end_date;
     const overrideEntry = lockOverrides[p.start_date] || lockOverrides[p.label];
     const isManuallyUnlocked =
       overrideEntry &&
       overrideEntry.is_unlocked &&
       (!overrideEntry.unlocked_until || overrideEntry.unlocked_until >= todayStr);
-    const isWindowStillOpen = todayStr <= (allowance?.graceEndDate || p.end_date) || isManuallyUnlocked;
+    const isWindowStillOpen = todayStr <= closeDate || isManuallyUnlocked;
     if (!isWindowStillOpen) {
       duePeriods.push(p);
     }
