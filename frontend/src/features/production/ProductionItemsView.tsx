@@ -53,7 +53,7 @@ export function ProductionItemsView() {
   const [newUnitFactor, setNewUnitFactor] = useState("1");
 
   const { data: items = [], isLoading, isError, refetch } = useGetProductionItemsQuery();
-  const { data: units = [], refetch: refetchUnits } = useGetMeasurementUnitsQuery();
+  const { data: units = [], refetch: refetchUnits } = useGetMeasurementUnitsQuery({ is_active: true, operation: "production" });
   const [createItem, { isLoading: isCreating }] = useCreateProductionItemMutation();
   const [updateItem, { isLoading: isUpdating }] = useUpdateProductionItemMutation();
   const [createGoldUnit, { isLoading: isCreatingUnit }] = useCreateGoldUnitMutation();

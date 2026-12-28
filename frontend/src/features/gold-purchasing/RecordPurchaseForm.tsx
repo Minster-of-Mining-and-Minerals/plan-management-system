@@ -136,7 +136,7 @@ export function RecordPurchaseForm() {
   const [newAsmNotes, setNewAsmNotes] = useState("");
 
   // RTK Queries
-  const { data: units = [] } = useGetGoldUnitsQuery({ is_active: true });
+  const { data: units = [] } = useGetGoldUnitsQuery({ is_active: true, operation: "gold_operation" });
   const { data: companies = [] } = useGetCompaniesQuery({ is_active: true });
   const { data: asmData, refetch: refetchAsm } = useGetAsmMinersQuery({
     search: asmSearch.trim() || undefined,

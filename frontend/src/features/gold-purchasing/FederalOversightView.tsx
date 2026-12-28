@@ -112,7 +112,7 @@ export function FederalOversightView() {
     if (selectedRegionId === "unassigned") return allCenters.filter((c) => !c.region_id);
     return allCenters.filter((c) => c.region_id === selectedRegionId);
   }, [allCenters, selectedRegionId]);
-  const { data: dbUnits = [] } = useGetGoldUnitsQuery();
+  const { data: dbUnits = [] } = useGetGoldUnitsQuery({ operation: "gold_operation" });
 
   const { data, isLoading, isFetching, refetch } = useGetFederalGoldOversightQuery({
     date_from: dateFrom || undefined,

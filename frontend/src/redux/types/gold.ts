@@ -1,9 +1,13 @@
+export type OperationScope = "gcl_operation" | "gold_operation" | "production";
+
 export interface UnitCategory {
   unit_category_id: string;
   name: string;
   code: string;
   description?: string | null;
   is_system_default: boolean;
+  assigned_operations?: OperationScope[];
+  unit_count?: number;
   is_active: boolean;
   units?: GoldMeasurementUnit[];
   created_at?: string;
@@ -14,6 +18,7 @@ export interface CreateUnitCategoryPayload {
   name: string;
   code?: string;
   description?: string;
+  assigned_operations?: OperationScope[];
   base_unit_name: string;
   base_unit_code?: string;
   base_unit_symbol: string;
@@ -29,7 +34,7 @@ export interface GoldMeasurementUnit {
   conversion_factor: number | string;
   is_canonical_base: boolean;
   unit_category_id?: string | null;
-  unitCategory?: Pick<UnitCategory, "unit_category_id" | "name" | "code" | "is_system_default" | "is_active"> | null;
+  unitCategory?: Pick<UnitCategory, "unit_category_id" | "name" | "code" | "is_system_default" | "assigned_operations" | "is_active"> | null;
   is_active: boolean;
   created_at?: string;
   updated_at?: string;

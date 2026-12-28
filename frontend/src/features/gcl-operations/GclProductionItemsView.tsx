@@ -53,7 +53,7 @@ export default function GclProductionItemsView() {
     }
     return CATEGORY_OPTIONS;
   }, [dbCategories]);
-  const { data: units = [] } = useGetMeasurementUnitsQuery();
+  const { data: units = [] } = useGetMeasurementUnitsQuery({ is_active: true, operation: "gcl_operation" });
   const [createItem, { isLoading: isCreating }] = useCreateGclProductionItemMutation();
   const [updateItem, { isLoading: isUpdating }] = useUpdateGclProductionItemMutation();
   const [deleteItem] = useDeleteGclProductionItemMutation();

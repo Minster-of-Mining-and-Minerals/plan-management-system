@@ -16,6 +16,7 @@ import type {
   CreateMeasurementUnitPayload,
   UnitCategory,
   CreateUnitCategoryPayload,
+  OperationScope,
   GoldPriceConfiguration,
   CreateGoldPricePayload,
 } from "../types/gold";
@@ -120,7 +121,7 @@ export const goldApi = baseApi.injectEndpoints({
     // ----------------------------------------------------
     // Unit Categories & Measurement Units
     // ----------------------------------------------------
-    getUnitCategories: builder.query<UnitCategory[], { is_active?: boolean } | void>({
+    getUnitCategories: builder.query<UnitCategory[], { is_active?: boolean; operation?: OperationScope } | void>({
       query: (params) => ({
         url: "/gold/units/categories",
         params: params || undefined,
@@ -142,7 +143,18 @@ export const goldApi = baseApi.injectEndpoints({
       ],
     }),
 
-    updateUnitCategory: builder.mutation<UnitCategory, { id: string; data: Partial<{ name: string; description: string; is_active: boolean }> }>({
+    updateUnitCategory: builder.mutation<
+      UnitCategory,
+      {
+        id: string;
+        data: Partial<{
+          name: string;
+          description: string;
+          assigned_operations: OperationScope[];
+          is_active: boolean;
+        }>;
+      }
+    >({
       query: ({ id, data }) => ({
         url: `/gold/units/categories/${id}`,
         method: "PUT",
@@ -157,7 +169,13 @@ export const goldApi = baseApi.injectEndpoints({
 
     getGoldUnits: builder.query<
       GoldMeasurementUnit[],
-      { is_active?: boolean; search?: string; unit_category_id?: string; category_code?: string } | void
+      {
+        is_active?: boolean;
+        search?: string;
+        unit_category_id?: string;
+        category_code?: string;
+        operation?: OperationScope;
+      } | void
     >({
       query: (params) => ({
         url: "/gold/units",

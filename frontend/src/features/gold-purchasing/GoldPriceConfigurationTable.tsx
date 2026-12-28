@@ -81,7 +81,7 @@ export function GoldPriceConfigurationTable() {
   const { availableGoldTypes, availableKaratGrades, availableQualityGrades } = useGoldParameters();
 
   const { data: priceConfigs = [], isLoading, isError, refetch } = useGetGoldPricesQuery();
-  const { data: units = [] } = useGetGoldUnitsQuery();
+  const { data: units = [] } = useGetGoldUnitsQuery({ is_active: true, operation: "gold_operation" });
 
   const [createPrice, { isLoading: isCreating }] = useCreateGoldPriceMutation();
   const [updatePrice, { isLoading: isUpdating }] = useUpdateGoldPriceMutation();

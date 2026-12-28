@@ -52,7 +52,7 @@ export function EditAssignmentModal({
   onSuccess,
 }: EditAssignmentModalProps) {
   const { data: frequencies = [], isLoading: freqsLoading } = useGetFrequenciesQuery();
-  const { data: allMeasurementUnits = [], isLoading: unitsLoading } = useGetMeasurementUnitsQuery();
+  const { data: allMeasurementUnits = [], isLoading: unitsLoading } = useGetMeasurementUnitsQuery({ is_active: true, operation: "production" });
   const [updateAssignment, { isLoading: isSubmitting }] = useUpdateAssignmentMutation();
 
   const [selectedFrequencyId, setSelectedFrequencyId] = useState("");

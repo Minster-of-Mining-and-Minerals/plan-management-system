@@ -81,8 +81,8 @@ function MineralDialog({
 
   const { data: configuredCategories = [] } = useGetMineralCategoriesQuery();
   const { data: configuredLicenseTypes = [] } = useGetLicenseTypesQuery();
-  const { data: unitCategories = [] } = useGetUnitCategoriesQuery({ is_active: true });
-  const { data: units = [] } = useGetMeasurementUnitsQuery();
+  const { data: unitCategories = [] } = useGetUnitCategoriesQuery({ is_active: true, operation: "production" });
+  const { data: units = [] } = useGetMeasurementUnitsQuery({ is_active: true, operation: "production" });
   const [createMineral, { isLoading: creating }] = useCreateMineralMutation();
   const [updateMineral, { isLoading: updating }] = useUpdateMineralMutation();
 

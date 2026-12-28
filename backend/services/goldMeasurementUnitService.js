@@ -10,15 +10,41 @@ const toSlug = (str) =>
     .replace(/[^a-z0-9]+/g, "_")
     .replace(/^_|_$/g, "");
 
+const VALID_OPERATIONS = ["gcl_operation", "gold_operation", "production"];
+
+function normalizeAssignedOperations(input) {
+  if (!Array.isArray(input)) return [];
+  const seen = new Set();
+  for (const raw of input) {
+    const val = String(raw || "").trim().toLowerCase();
+    if (!val) continue;
+    if (!VALID_OPERATIONS.includes(val)) {
+      const error = new Error(
+        `Invalid operation '${val}'. Must be one of: ${VALID_OPERATIONS.join(", ")}.`
+      );
+      error.status = 400;
+      throw error;
+    }
+    seen.add(val);
+  }
+  return Array.from(seen);
+}
+
 /**
- * List all unit categories along with their units.
+ * List all unit categories along with their units and unit_count.
  */
 async function listCategories(query = {}) {
   const where = {};
   if (query.is_active !== undefined && query.is_active !== "") {
     where.is_active = query.is_active === "true" || query.is_active === true;
   }
-  return await UnitCategory.findAll({
+  if (query.operation) {
+    const op = String(query.operation).trim().toLowerCase();
+    if (VALID_OPERATIONS.includes(op)) {
+      where.assigned_operations = { [Op.contains]: [op] };
+    }
+  }
+  const categories = await UnitCategory.findAll({
     where,
     include: [
       {
@@ -31,6 +57,15 @@ async function listCategories(query = {}) {
       ["is_system_default", "DESC"],
       ["name", "ASC"],
     ],
+  });
+
+  return categories.map((cat) => {
+    const plain = cat.toJSON();
+    plain.unit_count = Array.isArray(plain.units) ? plain.units.length : 0;
+    plain.assigned_operations = Array.isArray(plain.assigned_operations)
+      ? plain.assigned_operations
+      : [];
+    return plain;
   });
 }
 
@@ -91,6 +126,11 @@ async function createCategory(data, userId) {
     throw error;
   }
 
+  const assignedOperations =
+    data.assigned_operations !== undefined
+      ? normalizeAssignedOperations(data.assigned_operations)
+      : [];
+
   return await sequelize.transaction(async (transaction) => {
     const category = await UnitCategory.create(
       {
@@ -98,6 +138,7 @@ async function createCategory(data, userId) {
         code,
         description: data.description ? String(data.description).trim() : null,
         is_system_default: false,
+        assigned_operations: assignedOperations,
         is_active: true,
       },
       { transaction }
@@ -168,16 +209,27 @@ async function updateCategory(categoryId, data) {
   if (data.description !== undefined) {
     category.description = data.description ? String(data.description).trim() : null;
   }
+  if (data.assigned_operations !== undefined) {
+    category.assigned_operations = normalizeAssignedOperations(data.assigned_operations);
+  }
   if (data.is_active !== undefined) {
     category.is_active = Boolean(data.is_active);
   }
   await category.save();
-  return category;
+  const updated = await UnitCategory.findByPk(category.unit_category_id, {
+    include: [{ model: GoldMeasurementUnit, as: "units", required: false }],
+  });
+  const plain = updated.toJSON();
+  plain.unit_count = Array.isArray(plain.units) ? plain.units.length : 0;
+  plain.assigned_operations = Array.isArray(plain.assigned_operations)
+    ? plain.assigned_operations
+    : [];
+  return plain;
 }
 
 /**
  * List all measurement units.
- * @param {Object} query - Filter options (is_active, search, unit_category_id, category_code)
+ * @param {Object} query - Filter options (is_active, search, unit_category_id, category_code, operation)
  */
 async function listUnits(query = {}) {
   const where = {};
@@ -196,16 +248,36 @@ async function listUnits(query = {}) {
     ];
   }
 
+  const categoryWhere = {};
+  let requireCategory = false;
+  if (query.category_code) {
+    categoryWhere.code = String(query.category_code).trim().toLowerCase();
+    requireCategory = true;
+  }
+  if (query.operation) {
+    const op = String(query.operation).trim().toLowerCase();
+    if (VALID_OPERATIONS.includes(op)) {
+      categoryWhere.assigned_operations = { [Op.contains]: [op] };
+      categoryWhere.is_active = true;
+      requireCategory = true;
+    }
+  }
+
   return await GoldMeasurementUnit.findAll({
     where,
     include: [
       {
         model: UnitCategory,
         as: "unitCategory",
-        attributes: ["unit_category_id", "name", "code", "is_system_default", "is_active"],
-        ...(query.category_code
-          ? { where: { code: String(query.category_code).trim().toLowerCase() }, required: true }
-          : { required: false }),
+        attributes: [
+          "unit_category_id",
+          "name",
+          "code",
+          "is_system_default",
+          "assigned_operations",
+          "is_active",
+        ],
+        ...(requireCategory ? { where: categoryWhere, required: true } : { required: false }),
       },
     ],
     order: [

@@ -1010,10 +1010,14 @@ export const productionApi = baseApi.injectEndpoints({
       ],
     }),
 
-    getMeasurementUnits: builder.query<any[], void>({
-      query: () => ({
+    getMeasurementUnits: builder.query<
+      any[],
+      { is_active?: boolean; operation?: "gcl_operation" | "gold_operation" | "production" } | void
+    >({
+      query: (params) => ({
         url: "/gold/units",
         method: "GET",
+        params: params || undefined,
       }),
       transformResponse: (response: { success: boolean; data: any[] }) => response.data,
     }),

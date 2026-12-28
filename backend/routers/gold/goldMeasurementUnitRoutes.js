@@ -20,6 +20,11 @@ router.get(
     { resource: "production_items", action: "read" },
     { resource: "production_items", action: "manage" },
     { resource: "company_production", action: "read" },
+    { resource: "gcl_operations", action: "read" },
+    { resource: "gcl_operations", action: "manage" },
+    { resource: "gcl_production_items", action: "read" },
+    { resource: "gcl_production_items", action: "manage" },
+    { resource: "gcl_reports", action: "read" },
   ]),
   unitController.listCategories
 );
@@ -60,6 +65,11 @@ router.get(
     { resource: "production_items", action: "manage" },
     { resource: "company_production", action: "read" },
     { resource: "company_production_reports", action: "create" },
+    { resource: "gcl_operations", action: "read" },
+    { resource: "gcl_operations", action: "manage" },
+    { resource: "gcl_production_items", action: "read" },
+    { resource: "gcl_production_items", action: "manage" },
+    { resource: "gcl_reports", action: "read" },
   ]),
   unitController.listUnits
 );
