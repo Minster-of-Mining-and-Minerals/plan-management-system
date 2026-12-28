@@ -31,6 +31,8 @@ import {
 import { actionFeedback } from "@/components/action-feedback";
 import {
   useGetGclAssignmentReportsQuery,
+  useGetGclProducersQuery,
+  useGetGclProductionItemsQuery,
   useReviewGclAssignmentReportMutation,
   useUnlockGclAssignmentReportMutation,
 } from "@/redux/api/gclApi";
@@ -38,9 +40,17 @@ import type { FilterField } from "@/types/tableLayout";
 
 export default function GclAssignmentReportsReviewView() {
   const [statusFilter, setStatusFilter] = useState("");
-  const { data: reports = [], isLoading, refetch } = useGetGclAssignmentReportsQuery(
-    statusFilter ? { status: statusFilter } : undefined
-  );
+  const [producerFilter, setProducerFilter] = useState("");
+  const [itemFilter, setItemFilter] = useState("");
+
+  const { data: producers = [] } = useGetGclProducersQuery();
+  const { data: productionItems = [] } = useGetGclProductionItemsQuery();
+
+  const { data: reports = [], isLoading, refetch } = useGetGclAssignmentReportsQuery({
+    ...(statusFilter ? { status: statusFilter } : {}),
+    ...(producerFilter ? { gcl_producer_id: producerFilter } : {}),
+    ...(itemFilter ? { production_item_id: itemFilter } : {}),
+  });
 
   const [reviewReport, { isLoading: isReviewing }] = useReviewGclAssignmentReportMutation();
   const [unlockReport] = useUnlockGclAssignmentReportMutation();
@@ -220,6 +230,30 @@ export default function GclAssignmentReportsReviewView() {
 
   const filters: FilterField[] = [
     {
+      key: "gcl_producer_id",
+      label: "Company (GCL Producer)",
+      type: "select",
+      placeholder: "All producers",
+      value: producerFilter,
+      onChange: setProducerFilter,
+      options: producers.map((p) => ({
+        label: p.name,
+        value: p.producer_id,
+      })),
+    },
+    {
+      key: "production_item_id",
+      label: "Production Item",
+      type: "select",
+      placeholder: "All production items",
+      value: itemFilter,
+      onChange: setItemFilter,
+      options: productionItems.map((it) => ({
+        label: `${it.name} (${it.code})`,
+        value: it.item_id,
+      })),
+    },
+    {
       key: "status",
       label: "Status",
       type: "select",
@@ -241,7 +275,7 @@ export default function GclAssignmentReportsReviewView() {
         title="GCL Assignment Reports Review"
         description="Approve, return with comments, or unlock frequency-based GCL production submissions."
         filters={filters}
-        filterColumnsPerRow={2}
+        filterColumnsPerRow={3}
       >
         <DataTable columns={columns} data={reports} isLoading={isLoading} />
       </TableLayout>

@@ -1224,6 +1224,18 @@ exports.listAssignmentReports = async (req, res) => {
     if (req.query.status) where.status = req.query.status;
     if (req.query.period_key) where.period_key = req.query.period_key;
 
+    const obsInclude = {
+      model: GclReportObservation,
+      as: "observations",
+      ...(req.query.production_item_id
+        ? { where: { production_item_id: req.query.production_item_id }, required: true }
+        : {}),
+      include: [
+        { model: GclProductionItem, as: "productionItem" },
+        { model: GoldMeasurementUnit, as: "sourceUnit", attributes: ["unit_id", "name", "code", "symbol"] },
+      ],
+    };
+
     const reports = await GclDailyReport.findAll({
       where,
       include: [
@@ -1232,14 +1244,7 @@ exports.listAssignmentReports = async (req, res) => {
         { model: ProductionReportingFrequency, as: "reportingFrequency", attributes: ["frequency_id", "name", "code"] },
         { model: User, as: "submitter", attributes: ["user_id", "full_name", "email"] },
         { model: User, as: "reviewer", attributes: ["user_id", "full_name", "email"] },
-        {
-          model: GclReportObservation,
-          as: "observations",
-          include: [
-            { model: GclProductionItem, as: "productionItem" },
-            { model: GoldMeasurementUnit, as: "sourceUnit", attributes: ["unit_id", "name", "code", "symbol"] },
-          ],
-        },
+        obsInclude,
       ],
       order: [["report_date", "DESC"], ["created_at", "DESC"]],
     });

@@ -10,6 +10,7 @@ const {
   GclDailyReport,
   GclReportObservation,
   GclProductionItem,
+  GoldMeasurementUnit,
   Region,
   User,
   Role,
@@ -531,6 +532,10 @@ async function reviewDailyReport(reportId, { decision, comments }, userId) {
 async function getOperationsDashboard(query = {}, scopedProducerId = null) {
   const approvalFilter = String(query.approval_filter || "approved_only").toLowerCase();
   const negativeFilter = String(query.negative_filter || "include").toLowerCase();
+  const categoryFilter = query.category ? String(query.category) : "";
+  const itemFilter = query.production_item_id ? String(query.production_item_id) : "";
+  const unitCodeFilter = query.unit_code && query.unit_code !== "all" ? String(query.unit_code) : "";
+  const periodFilter = String(query.period || "today").toLowerCase();
 
   const whereReports = {};
   if (approvalFilter === "approved_only") {
@@ -561,7 +566,17 @@ async function getOperationsDashboard(query = {}, scopedProducerId = null) {
         model: GclReportObservation,
         as: "observations",
         required: false,
-        include: [{ model: GclProductionItem, as: "productionItem", attributes: ["code", "aggregation_type"] }],
+        include: [
+          {
+            model: GclProductionItem,
+            as: "productionItem",
+            attributes: ["item_id", "code", "name", "category", "aggregation_type", "conversion_rules_json"],
+            include: [
+              { model: GoldMeasurementUnit, as: "primaryUnit", attributes: ["unit_id", "code", "name", "symbol"], required: false },
+            ],
+          },
+          { model: GoldMeasurementUnit, as: "sourceUnit", attributes: ["unit_id", "code", "name", "symbol"], required: false },
+        ],
       },
     ],
     order: [["report_date", "DESC"]],
@@ -623,6 +638,7 @@ async function getOperationsDashboard(query = {}, scopedProducerId = null) {
   if (scopedProducerId) workflowWhere.gcl_producer_id = scopedProducerId;
   else if (query.gcl_producer_id) workflowWhere.gcl_producer_id = query.gcl_producer_id;
   if (query.site_id) workflowWhere.site_id = query.site_id;
+  if (query.facility_id) workflowWhere.facility_id = query.facility_id;
 
   const allWorkflowCounts = await GclDailyReport.findAll({
     where: workflowWhere,
@@ -640,6 +656,152 @@ async function getOperationsDashboard(query = {}, scopedProducerId = null) {
   const refDate = latest?.report_date || new Date().toISOString().slice(0, 10);
   const refMonth = refDate.slice(0, 7);
   const refYear = refDate.slice(0, 4);
+
+  // Period-filtered reports for dynamic analytics
+  let periodReports = approvedReports;
+  if (periodFilter === "today" && latest?.report_date) {
+    periodReports = approvedReports.filter((r) => r.report_date === latest.report_date);
+  } else if (periodFilter === "weekly" && latest?.report_date) {
+    const endDt = new Date(`${latest.report_date}T00:00:00Z`);
+    const startDt = new Date(endDt.getTime() - 6 * 86400000);
+    const startStr = startDt.toISOString().slice(0, 10);
+    periodReports = approvedReports.filter((r) => r.report_date >= startStr && r.report_date <= latest.report_date);
+  } else if (periodFilter === "monthly") {
+    periodReports = approvedReports.filter((r) => String(r.report_date).startsWith(refMonth));
+  } else if (periodFilter === "ytd") {
+    periodReports = approvedReports.filter((r) => String(r.report_date).startsWith(refYear));
+  }
+
+  // Collect available units & compute dynamic observation-based analytics
+  const unitMap = new Map();
+  const extractMatchedObs = (reportsList) => {
+    const matched = [];
+    const perReportTotals = [];
+    for (const r of reportsList) {
+      let reportSum = 0;
+      let reportHasMatch = false;
+      for (const obs of r.observations || []) {
+        const pItem = obs.productionItem;
+        if (!pItem) continue;
+        if (categoryFilter && pItem.category !== categoryFilter) continue;
+        if (itemFilter && pItem.item_id !== itemFilter) continue;
+
+        const srcUnit = obs.sourceUnit || pItem.primaryUnit || null;
+        if (srcUnit?.code) {
+          unitMap.set(srcUnit.code, {
+            code: srcUnit.code,
+            name: srcUnit.name || srcUnit.code,
+            symbol: srcUnit.symbol || srcUnit.code,
+          });
+        }
+        const rules = Array.isArray(pItem.conversion_rules_json) ? pItem.conversion_rules_json : [];
+        for (const rule of rules) {
+          if (rule.status === "active" && rule.target_unit_code) {
+            if (!unitMap.has(rule.target_unit_code)) {
+              unitMap.set(rule.target_unit_code, {
+                code: rule.target_unit_code,
+                name: rule.target_unit_code,
+                symbol: rule.target_symbol || rule.target_unit_code,
+              });
+            }
+          }
+        }
+
+        if (obs.data_state !== "numeric" || obs.value_numeric === null || obs.value_numeric === undefined) {
+          continue;
+        }
+
+        let val = Number(obs.value_numeric);
+        if (Number.isNaN(val)) continue;
+        let outSymbol = srcUnit?.symbol || srcUnit?.code || "";
+
+        if (unitCodeFilter) {
+          if (srcUnit?.code === unitCodeFilter) {
+            outSymbol = srcUnit.symbol || srcUnit.code;
+          } else {
+            const conv = rules.find((rl) => rl.status === "active" && rl.target_unit_code === unitCodeFilter);
+            if (!conv || !conv.factor) continue;
+            val = val * Number(conv.factor);
+            outSymbol = conv.target_symbol || conv.target_unit_code;
+          }
+        }
+
+        if (negativeFilter === "exclude" && val < 0) continue;
+        if (negativeFilter === "only_negative" && val >= 0) continue;
+
+        matched.push({
+          report_id: r.report_id,
+          report_date: r.report_date,
+          gcl_producer_id: r.gcl_producer_id,
+          facility_id: r.facility_id,
+          item_id: pItem.item_id,
+          aggregation_type: pItem.aggregation_type,
+          value: val,
+          unit_symbol: outSymbol,
+        });
+        reportSum += val;
+        reportHasMatch = true;
+      }
+      if (reportHasMatch) {
+        perReportTotals.push({ report_date: r.report_date, total: reportSum });
+      }
+    }
+    return { matched, perReportTotals };
+  };
+
+  // Populate available units from all approvedReports in scope, then compute metrics on periodReports
+  extractMatchedObs(approvedReports);
+  const { matched: matchedObs, perReportTotals } = extractMatchedObs(periodReports);
+  const { perReportTotals: allPeriodReportTotals } = extractMatchedObs(approvedReports);
+
+  const uniqueProducers = new Set(matchedObs.map((m) => m.gcl_producer_id).filter(Boolean));
+  const uniqueFacilities = new Set(matchedObs.map((m) => m.facility_id).filter(Boolean));
+  const uniqueUnits = Array.from(new Set(matchedObs.map((m) => m.unit_symbol).filter(Boolean)));
+  const resolvedUnitSymbol =
+    unitCodeFilter
+      ? unitMap.get(unitCodeFilter)?.symbol || unitCodeFilter
+      : uniqueUnits.length === 1
+      ? uniqueUnits[0]
+      : uniqueUnits.length > 1
+      ? "Mixed"
+      : "";
+
+  const sumAllObs = matchedObs.reduce((s, m) => s + m.value, 0);
+  const selectedAggType = itemFilter && matchedObs[0]?.aggregation_type ? matchedObs[0].aggregation_type : "sum";
+  const aggregatedTotal =
+    matchedObs.length === 0
+      ? null
+      : selectedAggType === "closing_snapshot"
+      ? Number(matchedObs[0].value.toFixed(2))
+      : selectedAggType === "average"
+      ? Number((sumAllObs / matchedObs.length).toFixed(2))
+      : Number(sumAllObs.toFixed(2));
+
+  const latestObsVal = allPeriodReportTotals[0]?.total ?? null;
+  const prevObsVal = allPeriodReportTotals[1]?.total ?? null;
+  const totalSubmissionsCount =
+    workflowSummary.draft + workflowSummary.submitted + workflowSummary.approved + workflowSummary.returned;
+  const approvalRatePct =
+    totalSubmissionsCount > 0 ? Number(((workflowSummary.approved / totalSubmissionsCount) * 100).toFixed(1)) : 0;
+
+  const dynamicSummary = {
+    total_output: aggregatedTotal,
+    aggregation_type: selectedAggType,
+    unit_symbol: resolvedUnitSymbol,
+    change_pct: pctChange(latestObsVal, prevObsVal),
+    reporting_producers_count: uniqueProducers.size,
+    reporting_facilities_count: uniqueFacilities.size,
+    matched_observations_count: matchedObs.length,
+    total_submissions: totalSubmissionsCount,
+    approved_submissions: workflowSummary.approved,
+    pending_or_returned: workflowSummary.submitted + workflowSummary.returned + workflowSummary.draft,
+    approval_rate_pct: approvalRatePct,
+    average_per_report:
+      perReportTotals.length > 0 ? Number((sumAllObs / perReportTotals.length).toFixed(2)) : null,
+    latest_value: latestObsVal !== null ? Number(latestObsVal.toFixed(2)) : null,
+    latest_date: allPeriodReportTotals[0]?.report_date || latest?.report_date || null,
+    period: periodFilter,
+  };
 
   const mtdRows = approvedReports.filter((r) => String(r.report_date).startsWith(refMonth));
   const ytdRows = approvedReports.filter((r) => String(r.report_date).startsWith(refYear));
@@ -732,7 +894,15 @@ async function getOperationsDashboard(query = {}, scopedProducerId = null) {
         remarks: r.highlights_remarks,
       })),
     workflow_summary: workflowSummary,
+    dynamic_summary: dynamicSummary,
+    available_units: Array.from(unitMap.values()),
     applied_filters: {
+      gcl_producer_id: scopedProducerId || query.gcl_producer_id || null,
+      facility_id: query.facility_id || null,
+      category: categoryFilter || null,
+      production_item_id: itemFilter || null,
+      unit_code: unitCodeFilter || null,
+      period: periodFilter,
       approval_filter: approvalFilter,
       negative_filter: negativeFilter,
       date_from: query.date_from || null,

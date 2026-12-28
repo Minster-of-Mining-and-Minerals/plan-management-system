@@ -16,6 +16,10 @@ import {
   Calendar,
   Building2,
   RefreshCw,
+  Layers,
+  Scale,
+  Tag,
+  TrendingUp,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,6 +27,9 @@ import Loading01 from "@/features/template/component/Loading/Loading01";
 import {
   useGetGclDashboardQuery,
   useGetGclFacilitiesQuery,
+  useGetGclProducersQuery,
+  useGetGclCategoriesQuery,
+  useGetGclProductionItemsQuery,
 } from "@/redux/api/gclApi";
 import {
   ResponsiveContainer,
@@ -40,14 +47,26 @@ import {
 } from "recharts";
 
 export function GclOperationsDashboardView({ producerId }: { producerId?: string }) {
+  const [selectedProducerId, setSelectedProducerId] = useState<string>("all");
   const [selectedFacilityId, setSelectedFacilityId] = useState<string>("all");
+  const [selectedCategory, setSelectedCategory] = useState<string>("all");
+  const [selectedItemId, setSelectedItemId] = useState<string>("all");
+  const [selectedUnitCode, setSelectedUnitCode] = useState<string>("all");
   const [selectedPeriod, setSelectedPeriod] = useState<string>("today");
   const [approvalFilter, setApprovalFilter] = useState<string>("approved_only");
   const [negativeFilter, setNegativeFilter] = useState<string>("include");
 
+  const effectiveProducerId = producerId || (selectedProducerId !== "all" ? selectedProducerId : undefined);
+
+  const { data: producers = [] } = useGetGclProducersQuery(undefined, { skip: Boolean(producerId) });
   const { data: facilities = [] } = useGetGclFacilitiesQuery(
-    producerId ? { producerId } : undefined
+    effectiveProducerId ? { producerId: effectiveProducerId } : undefined
   );
+  const { data: categories = [] } = useGetGclCategoriesQuery();
+  const { data: productionItems = [] } = useGetGclProductionItemsQuery(
+    selectedCategory !== "all" ? { category: selectedCategory } : undefined
+  );
+
   const {
     data: dashboard,
     isLoading,
@@ -55,16 +74,56 @@ export function GclOperationsDashboardView({ producerId }: { producerId?: string
     refetch,
   } = useGetGclDashboardQuery({
     ...(producerId ? { producerId } : {}),
+    ...(!producerId && selectedProducerId !== "all" ? { gcl_producer_id: selectedProducerId } : {}),
     ...(selectedFacilityId !== "all" ? { facility_id: selectedFacilityId } : {}),
+    ...(selectedCategory !== "all" ? { category: selectedCategory } : {}),
+    ...(selectedItemId !== "all" ? { production_item_id: selectedItemId } : {}),
+    ...(selectedUnitCode !== "all" ? { unit_code: selectedUnitCode } : {}),
+    period: selectedPeriod,
     approval_filter: approvalFilter,
     negative_filter: negativeFilter,
   });
 
+  const selectedProducerLabel = useMemo(() => {
+    if (producerId) {
+      const p = producers.find((x) => x.producer_id === producerId);
+      return p?.name || "Selected GCL Producer";
+    }
+    if (selectedProducerId === "all") return "All GCL Producers";
+    const p = producers.find((x) => x.producer_id === selectedProducerId);
+    return p ? p.name : "GCL Producer";
+  }, [producerId, selectedProducerId, producers]);
+
   const selectedFacilityLabel = useMemo(() => {
-    if (selectedFacilityId === "all") return "Calub – LNG Plant (All Facilities)";
+    if (selectedFacilityId === "all") return `${selectedProducerLabel} (All Facilities)`;
     const f = facilities.find((x) => x.facility_id === selectedFacilityId);
-    return f ? `${f.name} (${f.code})` : "Calub – LNG Plant";
-  }, [selectedFacilityId, facilities]);
+    return f ? `${selectedProducerLabel} — ${f.name} (${f.code})` : selectedProducerLabel;
+  }, [selectedFacilityId, facilities, selectedProducerLabel]);
+
+  const unitOptions = useMemo(() => {
+    const map = new Map<string, { code: string; name: string; symbol: string }>();
+    (dashboard?.available_units || []).forEach((u) => {
+      if (u?.code) map.set(u.code, u);
+    });
+    const selectedItem = productionItems.find((i) => i.item_id === selectedItemId);
+    if (selectedItem?.primaryUnit?.code) {
+      map.set(selectedItem.primaryUnit.code, {
+        code: selectedItem.primaryUnit.code,
+        name: selectedItem.primaryUnit.name,
+        symbol: selectedItem.primaryUnit.symbol || selectedItem.primaryUnit.code,
+      });
+    }
+    (selectedItem?.conversion_rules_json || []).forEach((r) => {
+      if (r.status === "active" && r.target_unit_code && !map.has(r.target_unit_code)) {
+        map.set(r.target_unit_code, {
+          code: r.target_unit_code,
+          name: r.target_unit_code,
+          symbol: r.target_symbol || r.target_unit_code,
+        });
+      }
+    });
+    return Array.from(map.values());
+  }, [dashboard?.available_units, productionItems, selectedItemId]);
 
   const gasUtilData = useMemo(() => {
     const gu = dashboard?.gas_utilization;
@@ -134,7 +193,32 @@ export function GclOperationsDashboardView({ producerId }: { producerId?: string
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          {/* Facility Selector Pill */}
+          {/* GCL Producer Selector (before Facility, cascades Facility) */}
+          {!producerId && (
+            <div className="flex flex-col">
+              <span className="text-[10px] font-medium text-slate-500 mb-1">GCL Producer</span>
+              <div className="flex items-center gap-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-2.5 h-9 shadow-2xs">
+                <Factory className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+                <select
+                  value={selectedProducerId}
+                  onChange={(e) => {
+                    setSelectedProducerId(e.target.value);
+                    setSelectedFacilityId("all");
+                  }}
+                  className="bg-transparent text-xs font-medium text-slate-800 dark:text-slate-200 focus:outline-none pr-2 max-w-[180px]"
+                >
+                  <option value="all">All GCL Producers</option>
+                  {producers.map((p) => (
+                    <option key={p.producer_id} value={p.producer_id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
+
+          {/* Facility Selector Pill (cascaded from Producer, or flat all facilities) */}
           <div className="flex flex-col">
             <span className="text-[10px] font-medium text-slate-500 mb-1">Facility</span>
             <div className="flex items-center gap-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-2.5 h-9 shadow-2xs">
@@ -142,12 +226,78 @@ export function GclOperationsDashboardView({ producerId }: { producerId?: string
               <select
                 value={selectedFacilityId}
                 onChange={(e) => setSelectedFacilityId(e.target.value)}
-                className="bg-transparent text-xs font-medium text-slate-800 dark:text-slate-200 focus:outline-none pr-2"
+                className="bg-transparent text-xs font-medium text-slate-800 dark:text-slate-200 focus:outline-none pr-2 max-w-[180px]"
               >
                 <option value="all">All Facilities</option>
                 {facilities.map((f) => (
                   <option key={f.facility_id} value={f.facility_id}>
                     {f.name} ({f.code})
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Production Category Selector */}
+          <div className="flex flex-col">
+            <span className="text-[10px] font-medium text-slate-500 mb-1">Category</span>
+            <div className="flex items-center gap-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-2.5 h-9 shadow-2xs">
+              <Tag className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+              <select
+                value={selectedCategory}
+                onChange={(e) => {
+                  setSelectedCategory(e.target.value);
+                  setSelectedItemId("all");
+                }}
+                className="bg-transparent text-xs font-medium text-slate-800 dark:text-slate-200 focus:outline-none pr-2 max-w-[160px]"
+              >
+                <option value="all">All Categories</option>
+                {categories.map((c) => (
+                  <option key={c.category_id} value={c.code}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Production Item Selector */}
+          <div className="flex flex-col">
+            <span className="text-[10px] font-medium text-slate-500 mb-1">Production Item</span>
+            <div className="flex items-center gap-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-2.5 h-9 shadow-2xs">
+              <Layers className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+              <select
+                value={selectedItemId}
+                onChange={(e) => {
+                  setSelectedItemId(e.target.value);
+                  setSelectedUnitCode("all");
+                }}
+                className="bg-transparent text-xs font-medium text-slate-800 dark:text-slate-200 focus:outline-none pr-2 max-w-[180px]"
+              >
+                <option value="all">All Items</option>
+                {productionItems.map((it) => (
+                  <option key={it.item_id} value={it.item_id}>
+                    {it.name} ({it.code})
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Unit Conversion / Filter Selector */}
+          <div className="flex flex-col">
+            <span className="text-[10px] font-medium text-slate-500 mb-1">Unit</span>
+            <div className="flex items-center gap-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-2.5 h-9 shadow-2xs">
+              <Scale className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+              <select
+                value={selectedUnitCode}
+                onChange={(e) => setSelectedUnitCode(e.target.value)}
+                className="bg-transparent text-xs font-medium text-slate-800 dark:text-slate-200 focus:outline-none pr-2 max-w-[130px]"
+              >
+                <option value="all">All / Native</option>
+                {unitOptions.map((u) => (
+                  <option key={u.code} value={u.code}>
+                    {u.symbol} ({u.code})
                   </option>
                 ))}
               </select>
@@ -252,92 +402,97 @@ export function GclOperationsDashboardView({ producerId }: { producerId?: string
         </div>
       )}
 
-      {/* Row 1: 5 KPI Cards (matching reference template) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
-        {/* 1. Wellhead Gas Production */}
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs flex items-start gap-3">
-          <div className="w-10 h-10 rounded-full bg-blue-50 dark:bg-blue-950/60 flex items-center justify-center shrink-0">
-            <Flame className="h-5 w-5 text-blue-600" />
-          </div>
-          <div className="min-w-0">
-            <div className="text-[11px] font-semibold text-slate-500 truncate">
-              Wellhead Gas Production
-            </div>
-            <div className="text-lg font-extrabold text-slate-900 dark:text-slate-100 mt-0.5 font-mono">
-              {fmtInt(kpis?.wellhead_gas_m3?.value)} <span className="text-xs font-bold">m³</span>
-            </div>
-            <div className="mt-1">{renderDelta(kpis?.wellhead_gas_m3?.change_pct)}</div>
-          </div>
-        </div>
+      {/* Row 1: 4 Dynamic Global Analytics Cards driven by active filters */}
+      {(() => {
+        const dyn = dashboard?.dynamic_summary;
+        const selectedItemObj = productionItems.find((i) => i.item_id === selectedItemId);
+        const selectedCatObj = categories.find((c) => c.code === selectedCategory);
+        const scopeTitle = selectedItemObj
+          ? selectedItemObj.name
+          : selectedCatObj
+          ? `${selectedCatObj.name} Output`
+          : "Total Aggregated Output";
+        const unitLabel = dyn?.unit_symbol || "";
 
-        {/* 2. LNG Produced */}
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs flex items-start gap-3">
-          <div className="w-10 h-10 rounded-full bg-emerald-50 dark:bg-emerald-950/60 flex items-center justify-center shrink-0">
-            <Factory className="h-5 w-5 text-emerald-600" />
-          </div>
-          <div className="min-w-0">
-            <div className="text-[11px] font-semibold text-slate-500 truncate">
-              LNG Produced
+        return (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            {/* 1. Dynamic Aggregated Production Output */}
+            <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-blue-50 dark:bg-blue-950/60 flex items-center justify-center shrink-0">
+                <TrendingUp className="h-5 w-5 text-blue-600" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-[11px] font-semibold text-slate-500 truncate" title={scopeTitle}>
+                  {scopeTitle}
+                </div>
+                <div className="text-lg font-extrabold text-slate-900 dark:text-slate-100 mt-0.5 font-mono">
+                  {fmt(dyn?.total_output)} {unitLabel && <span className="text-xs font-bold">{unitLabel}</span>}
+                </div>
+                <div className="mt-1">{renderDelta(dyn?.change_pct)}</div>
+              </div>
             </div>
-            <div className="text-lg font-extrabold text-slate-900 dark:text-slate-100 mt-0.5 font-mono">
-              {fmt(kpis?.lng_produced_ton?.value)} <span className="text-xs font-bold">Ton</span>
-            </div>
-            <div className="mt-1">{renderDelta(kpis?.lng_produced_ton?.change_pct)}</div>
-          </div>
-        </div>
 
-        {/* 3. Condensate Produced */}
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs flex items-start gap-3">
-          <div className="w-10 h-10 rounded-full bg-amber-50 dark:bg-amber-950/60 flex items-center justify-center shrink-0">
-            <Droplets className="h-5 w-5 text-amber-500" />
-          </div>
-          <div className="min-w-0">
-            <div className="text-[11px] font-semibold text-slate-500 truncate">
-              Condensate Produced
+            {/* 2. Reporting Coverage (Producers & Facilities) */}
+            <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-emerald-50 dark:bg-emerald-950/60 flex items-center justify-center shrink-0">
+                <Factory className="h-5 w-5 text-emerald-600" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-[11px] font-semibold text-slate-500 truncate">
+                  Reporting Coverage
+                </div>
+                <div className="text-lg font-extrabold text-slate-900 dark:text-slate-100 mt-0.5 font-mono">
+                  {dyn?.reporting_producers_count ?? 0}{" "}
+                  <span className="text-xs font-semibold text-slate-500">Producers</span>
+                </div>
+                <div className="mt-1 text-[11px] text-slate-500">
+                  {dyn?.reporting_facilities_count ?? 0} Facilities &middot; {dyn?.matched_observations_count ?? 0} obs
+                </div>
+              </div>
             </div>
-            <div className="text-lg font-extrabold text-slate-900 dark:text-slate-100 mt-0.5 font-mono">
-              {fmt(kpis?.condensate_produced_ton?.value)} <span className="text-xs font-bold">Ton</span>
-            </div>
-            <div className="mt-1">{renderDelta(kpis?.condensate_produced_ton?.change_pct)}</div>
-          </div>
-        </div>
 
-        {/* 4. LNG Dispatched */}
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs flex items-start gap-3">
-          <div className="w-10 h-10 rounded-full bg-sky-50 dark:bg-sky-950/60 flex items-center justify-center shrink-0">
-            <Truck className="h-5 w-5 text-sky-600" />
-          </div>
-          <div className="min-w-0">
-            <div className="text-[11px] font-semibold text-slate-500 truncate">
-              LNG Dispatched
+            {/* 3. Submissions & Approval Rate */}
+            <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-sky-50 dark:bg-sky-950/60 flex items-center justify-center shrink-0">
+                <CheckCircle2 className="h-5 w-5 text-sky-600" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-[11px] font-semibold text-slate-500 truncate">
+                  Submissions &amp; Approval
+                </div>
+                <div className="text-lg font-extrabold text-slate-900 dark:text-slate-100 mt-0.5 font-mono">
+                  {dyn?.approved_submissions ?? 0} / {dyn?.total_submissions ?? 0}{" "}
+                  <span className="text-xs font-bold text-emerald-600">
+                    ({dyn?.approval_rate_pct ?? 0}%)
+                  </span>
+                </div>
+                <div className="mt-1 text-[11px] text-slate-500">
+                  {dyn?.pending_or_returned ?? 0} pending / returned
+                </div>
+              </div>
             </div>
-            <div className="text-lg font-extrabold text-slate-900 dark:text-slate-100 mt-0.5 font-mono">
-              {fmt(kpis?.lng_dispatched_ton?.value)} <span className="text-xs font-bold">Ton</span>
-            </div>
-            <div className="mt-1">{renderDelta(kpis?.lng_dispatched_ton?.change_pct)}</div>
-          </div>
-        </div>
 
-        {/* 5. LNG Inventory (Closing) */}
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs flex items-start gap-3">
-          <div className="w-10 h-10 rounded-full bg-amber-50 dark:bg-amber-950/60 flex items-center justify-center shrink-0">
-            <Database className="h-5 w-5 text-amber-600" />
+            {/* 4. Average & Latest Period Value */}
+            <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-amber-50 dark:bg-amber-950/60 flex items-center justify-center shrink-0">
+                <Database className="h-5 w-5 text-amber-600" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-[11px] font-semibold text-slate-500 truncate">
+                  Latest / Avg per Report
+                </div>
+                <div className="text-lg font-extrabold text-slate-900 dark:text-slate-100 mt-0.5 font-mono">
+                  {fmt(dyn?.latest_value)} {unitLabel && <span className="text-xs font-bold">{unitLabel}</span>}
+                </div>
+                <div className="mt-1 text-[11px] text-slate-500">
+                  Avg: {fmt(dyn?.average_per_report)} {unitLabel} &middot;{" "}
+                  {dyn?.latest_date || "No data"}
+                </div>
+              </div>
+            </div>
           </div>
-          <div className="min-w-0">
-            <div className="text-[11px] font-semibold text-slate-500 truncate">
-              LNG Inventory (Closing)
-            </div>
-            <div className="text-lg font-extrabold text-slate-900 dark:text-slate-100 mt-0.5 font-mono">
-              {fmt(kpis?.lng_inventory_closing_ton?.value)} <span className="text-xs font-bold">Ton</span>
-            </div>
-            <div className="mt-1 text-[11px] text-slate-400">
-              {kpis?.lng_inventory_closing_ton?.as_of_date
-                ? `As of ${kpis.lng_inventory_closing_ton.as_of_date}`
-                : "Closing Snapshot"}
-            </div>
-          </div>
-        </div>
-      </div>
+        );
+      })()}
 
       {/* Row 2: Daily Production Trend + Monthly Production Summary */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">

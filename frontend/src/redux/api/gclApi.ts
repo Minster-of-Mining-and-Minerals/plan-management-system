@@ -252,11 +252,16 @@ export interface GclDashboardData {
 export const gclApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
     getGclDashboard: builder.query<
-      GclDashboardData,
+      GclDashboardData & { dynamic_summary?: any; available_units?: Array<{ code: string; name: string; symbol: string }> },
       {
         producerId?: string;
+        gcl_producer_id?: string;
         site_id?: string;
         facility_id?: string;
+        category?: string;
+        production_item_id?: string;
+        unit_code?: string;
+        period?: string;
         approval_filter?: string;
         negative_filter?: string;
         date_from?: string;
@@ -270,8 +275,13 @@ export const gclApi = baseApi.injectEndpoints({
           url,
           method: "GET",
           params: {
+            ...(p.gcl_producer_id ? { gcl_producer_id: p.gcl_producer_id } : {}),
             ...(p.site_id ? { site_id: p.site_id } : {}),
             ...(p.facility_id ? { facility_id: p.facility_id } : {}),
+            ...(p.category ? { category: p.category } : {}),
+            ...(p.production_item_id ? { production_item_id: p.production_item_id } : {}),
+            ...(p.unit_code ? { unit_code: p.unit_code } : {}),
+            ...(p.period ? { period: p.period } : {}),
             ...(p.approval_filter ? { approval_filter: p.approval_filter } : {}),
             ...(p.negative_filter ? { negative_filter: p.negative_filter } : {}),
             ...(p.date_from ? { date_from: p.date_from } : {}),
@@ -589,7 +599,10 @@ export const gclApi = baseApi.injectEndpoints({
     }),
 
     // Frequency-driven Assignment Reports
-    getGclAssignmentReports: builder.query<any[], { plan_id?: string; gcl_producer_id?: string; status?: string; period_key?: string } | void>({
+    getGclAssignmentReports: builder.query<
+      any[],
+      { plan_id?: string; gcl_producer_id?: string; production_item_id?: string; status?: string; period_key?: string } | void
+    >({
       query: (params) => ({ url: "/gcl/assignment-reports", method: "GET", params: params || {} }),
       transformResponse: (res: { success: boolean; data: any[] }) => res.data || [],
       providesTags: ["GclAssignmentReports"],
