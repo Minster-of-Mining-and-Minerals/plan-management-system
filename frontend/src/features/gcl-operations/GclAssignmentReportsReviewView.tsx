@@ -48,6 +48,8 @@ export default function GclAssignmentReportsReviewView() {
   const [returnTarget, setReturnTarget] = useState<any | null>(null);
   const [returnComment, setReturnComment] = useState("");
   const [detailTarget, setDetailTarget] = useState<any | null>(null);
+  const [detailActionMode, setDetailActionMode] = useState<"view" | "approve" | "return" | "unlock">("view");
+  const [actionReason, setActionReason] = useState("");
   const [previewFile, setPreviewFile] = useState<PreviewableAttachment | null>(null);
 
   const columns: ColumnDef<any>[] = [
@@ -153,7 +155,11 @@ export default function GclAssignmentReportsReviewView() {
               size="sm"
               variant="ghost"
               className="h-7 px-2 text-xs gap-1"
-              onClick={() => setDetailTarget(r)}
+              onClick={() => {
+                setDetailTarget(r);
+                setDetailActionMode("view");
+                setActionReason("");
+              }}
             >
               <Eye className="h-3.5 w-3.5" />
               Detail
@@ -170,10 +176,10 @@ export default function GclAssignmentReportsReviewView() {
                   variant="ghost"
                   className="h-7 px-2 text-xs text-emerald-600 gap-1"
                   disabled={isReviewing}
-                  onClick={async () => {
-                    await reviewReport({ reportId: r.report_id, decision: "approved" }).unwrap();
-                    actionFeedback.success("Report approved.");
-                    refetch();
+                  onClick={() => {
+                    setDetailTarget(r);
+                    setDetailActionMode("approve");
+                    setActionReason("");
                   }}
                 >
                   <CheckCircle2 className="h-3.5 w-3.5" /> Approve
@@ -183,11 +189,12 @@ export default function GclAssignmentReportsReviewView() {
                   variant="ghost"
                   className="h-7 px-2 text-xs text-destructive gap-1"
                   onClick={() => {
-                    setReturnTarget(r);
-                    setReturnComment("");
+                    setDetailTarget(r);
+                    setDetailActionMode("return");
+                    setActionReason("");
                   }}
                 >
-                  <RotateCcw className="h-3.5 w-3.5" /> Return
+                  <RotateCcw className="h-3.5 w-3.5" /> Reject / Return
                 </Button>
               </>
             )}
@@ -196,13 +203,13 @@ export default function GclAssignmentReportsReviewView() {
                 size="sm"
                 variant="outline"
                 className="h-7 px-2 text-xs gap-1"
-                onClick={async () => {
-                  await unlockReport({ reportId: r.report_id, reason: "Unlocked by administrator" }).unwrap();
-                  actionFeedback.success("Report unlocked for amendment.");
-                  refetch();
+                onClick={() => {
+                  setDetailTarget(r);
+                  setDetailActionMode("unlock");
+                  setActionReason("Reopened by administrator for revision");
                 }}
               >
-                <Unlock className="h-3 w-3" /> Unlock
+                <Unlock className="h-3 w-3" /> Reopen
               </Button>
             )}
           </div>
@@ -391,10 +398,91 @@ export default function GclAssignmentReportsReviewView() {
             );
           })()}
 
-          <DialogFooter>
+          <DialogFooter className="gap-2 flex-wrap">
+            {detailActionMode !== "view" && (
+              <div className="w-full space-y-2 border-t pt-3">
+                <Label className="text-xs font-semibold">
+                  {detailActionMode === "approve"
+                    ? "Approval Comment (Optional)"
+                    : detailActionMode === "return"
+                    ? "Rejection / Return Reason *"
+                    : "Reopen Justification *"}
+                </Label>
+                <Textarea
+                  value={actionReason}
+                  onChange={(e) => setActionReason(e.target.value)}
+                  rows={2}
+                  className="text-xs"
+                  placeholder={
+                    detailActionMode === "approve"
+                      ? "Optional approval note..."
+                      : detailActionMode === "return"
+                      ? "Explain why this report is rejected / returned..."
+                      : "Explain why this report is being reopened..."
+                  }
+                />
+              </div>
+            )}
             <Button variant="outline" size="sm" onClick={() => setDetailTarget(null)}>
               Close
             </Button>
+            {detailActionMode === "approve" && detailTarget && (
+              <Button
+                size="sm"
+                className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1"
+                disabled={isReviewing}
+                onClick={async () => {
+                  await reviewReport({
+                    reportId: detailTarget.report_id,
+                    decision: "approved",
+                    review_comments: actionReason.trim() || undefined,
+                  }).unwrap();
+                  actionFeedback.success("Report approved.");
+                  setDetailTarget(null);
+                  refetch();
+                }}
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" /> Confirm Approval
+              </Button>
+            )}
+            {detailActionMode === "return" && detailTarget && (
+              <Button
+                size="sm"
+                variant="destructive"
+                className="gap-1"
+                disabled={!actionReason.trim() || isReviewing}
+                onClick={async () => {
+                  await reviewReport({
+                    reportId: detailTarget.report_id,
+                    decision: "returned",
+                    review_comments: actionReason.trim(),
+                  }).unwrap();
+                  actionFeedback.success("Report rejected / returned.");
+                  setDetailTarget(null);
+                  refetch();
+                }}
+              >
+                <RotateCcw className="h-3.5 w-3.5" /> Confirm Rejection
+              </Button>
+            )}
+            {detailActionMode === "unlock" && detailTarget && (
+              <Button
+                size="sm"
+                className="bg-amber-600 hover:bg-amber-700 text-white gap-1"
+                disabled={!actionReason.trim()}
+                onClick={async () => {
+                  await unlockReport({
+                    reportId: detailTarget.report_id,
+                    reason: actionReason.trim(),
+                  }).unwrap();
+                  actionFeedback.success("Report reopened for revision.");
+                  setDetailTarget(null);
+                  refetch();
+                }}
+              >
+                <Unlock className="h-3.5 w-3.5" /> Confirm Reopen
+              </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>

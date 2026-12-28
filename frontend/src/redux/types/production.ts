@@ -667,6 +667,27 @@ export interface ReportingHierarchyNode {
     revisionReason?: string | null;
     createdAt?: string;
   } | null;
+  rejectedReport?: {
+    reportId: string;
+    versionNumber?: number;
+    quantityReported: number;
+    unitSymbol: string;
+    status: string;
+    reviewComments?: string | null;
+    revisionReason?: string | null;
+    createdAt?: string;
+  } | null;
+  supersededReports?: Array<{
+    reportId: string;
+    versionNumber?: number;
+    quantityReported: number;
+    unitSymbol: string;
+    status: string;
+    createdAt?: string;
+  }>;
+  hasApprovedUpdate?: boolean;
+  canRequestUpdate?: boolean;
+  canAmendRejected?: boolean;
   hasReport?: boolean;
   allowUpdate?: boolean;
   canUpdate?: boolean;

@@ -1225,9 +1225,24 @@ async function submitReport(data, userId, companyScope = null) {
     order: [["version_number", "DESC"]],
   });
 
+  const latestRejectedReport = await CompanyProductionReport.findOne({
+    where: {
+      assignment_id: assignment.assignment_id,
+      [Op.or]: [
+        { report_date },
+        { reporting_period_key: resolvedPeriodKey },
+        { report_date: { [Op.between]: [reportingPeriod.start, reportingPeriod.end] } },
+      ],
+      status: "rejected",
+    },
+    order: [["version_number", "DESC"], ["created_at", "DESC"]],
+  });
+
   // Revisions keep the key of the report they revise (older reports may use an older key format)
   if (existingReport && existingReport.reporting_period_key) {
     resolvedPeriodKey = existingReport.reporting_period_key;
+  } else if (latestRejectedReport && latestRejectedReport.reporting_period_key) {
+    resolvedPeriodKey = latestRejectedReport.reporting_period_key;
   }
 
   let versionNumber = 1;
@@ -1236,18 +1251,8 @@ async function submitReport(data, userId, companyScope = null) {
   let status = assignment.requires_review ? "submitted" : "approved";
 
   if (existingReport) {
-    if (companyScope && existingReport.is_locked !== false) {
-      const err = new Error(
-        "This production report is automatically locked after submission. An administrator must unlock it before you can update it."
-      );
-      err.status = 403;
-      throw err;
-    }
     if (freqCode !== "daily") {
-      // Allow versioned update while preserving prior report as history
-      revisionReason = (data.revision_reason || data.notes || "Report updated").trim();
-
-      // Check if a revision is already pending approval
+      // Check if an update request is already pending approval
       const pendingRevision = await CompanyProductionReport.findOne({
         where: {
           assignment_id: assignment.assignment_id,
@@ -1257,21 +1262,49 @@ async function submitReport(data, userId, companyScope = null) {
         },
       });
       if (pendingRevision) {
-        const err = new Error(`A revision for ${resolvedPeriodLabel} (Version v${pendingRevision.version_number}) is already pending approval by the Ministry.`);
+        const err = new Error(`An update request for ${resolvedPeriodLabel} (Version v${pendingRevision.version_number}) is already pending approval by the Ministry.`);
         err.status = 409;
         throw err;
       }
 
-      // Versionize the update: link to parent and increment version
-      versionNumber = (existingReport.version_number || 1) + 1;
+      // Limit: only 1 report + 1 approved update allowed per period (unless unlocked by admin)
+      const approvedRevision = await CompanyProductionReport.findOne({
+        where: {
+          assignment_id: assignment.assignment_id,
+          reporting_period_key: resolvedPeriodKey,
+          status: "approved",
+          parent_report_id: { [Op.ne]: null },
+        },
+      });
+      if (approvedRevision && companyScope && existingReport.is_locked !== false) {
+        const err = new Error(
+          `Update limit reached for ${resolvedPeriodLabel}: only 1 initial report and 1 approved update are allowed per period.`
+        );
+        err.status = 403;
+        throw err;
+      }
+
+      revisionReason = (data.revision_reason || data.notes || "Update requested by company").trim();
+      const maxPrevVersion = Math.max(
+        existingReport.version_number || 1,
+        latestRejectedReport?.version_number || 0
+      );
+      versionNumber = maxPrevVersion + 1;
       parentReportId = existingReport.report_id;
-      status = assignment.requires_review ? "submitted" : "approved";
+      // Update requests always require admin approval
+      status = "submitted";
     } else {
       // Daily reporting prevents duplicate report for the exact same date
       const err = new Error(`A production report for ${resolvedPeriodLabel} has already been submitted for this item.`);
       err.status = 409;
       throw err;
     }
+  } else if (latestRejectedReport) {
+    // Initial report was rejected -> allow 1 amendment per rejection
+    versionNumber = (latestRejectedReport.version_number || 1) + 1;
+    parentReportId = latestRejectedReport.report_id;
+    revisionReason = (data.revision_reason || data.notes || "Amended after rejection").trim();
+    status = "submitted";
   }
 
   const resolvedTargetPeriodId = linkedTargetPeriod ? linkedTargetPeriod.target_id : (approvedTarget ? approvedTarget.target_id : null);

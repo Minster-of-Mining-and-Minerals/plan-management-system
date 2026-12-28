@@ -57,6 +57,8 @@ interface CompanyProductionReportingHierarchyViewProps {
     periodLabel?: string;
     targetPeriodId?: string | null;
     isUpdate?: boolean;
+    isRejectedAmendment?: boolean;
+    rejectedReason?: string | null;
     existingQuantity?: number;
     currentVersion?: number;
     parentReportId?: string;
@@ -514,8 +516,40 @@ export function CompanyProductionReportingHierarchyView({
                       <Eye className="h-3 w-3 text-amber-600" />
                       Pending Rev v{node.pendingRevision.versionNumber}
                     </Button>
+                  ) : node.canAmendRejected && node.rejectedReport ? (
+                    <div className="flex items-center gap-1.5 w-full">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setPreviewNode(node)}
+                        title="Preview rejected & active data"
+                        className="px-2 h-7 text-[11px] shrink-0 border-rose-300 text-rose-700"
+                      >
+                        <Eye className="h-3 w-3" />
+                      </Button>
+                      <Button
+                        size="sm"
+                        onClick={() => {
+                          onOpenReportModal({
+                            reportDate: node.startDate,
+                            periodLabel: node.label,
+                            targetPeriodId: node.targetPeriodId,
+                            isUpdate: true,
+                            isRejectedAmendment: true,
+                            rejectedReason: node.rejectedReport?.reviewComments,
+                            existingQuantity: node.rejectedReport?.quantityReported,
+                            currentVersion: node.rejectedReport?.versionNumber || 1,
+                            parentReportId: node.activeReport?.reportId || node.rejectedReport?.reportId,
+                          });
+                        }}
+                        className="flex-1 text-[11px] font-semibold gap-1 bg-rose-600 hover:bg-rose-700 text-white h-7.5 shadow-xs"
+                      >
+                        <RefreshCw className="h-3 w-3" />
+                        Amend Rejected
+                      </Button>
+                    </div>
                   ) : node.hasReport ? (
-                    node.canUpdate ? (
+                    node.canRequestUpdate ? (
                       <div className="flex items-center gap-1.5 w-full">
                         <Button
                           size="sm"
@@ -542,7 +576,7 @@ export function CompanyProductionReportingHierarchyView({
                           className="flex-1 text-[11px] font-semibold gap-1 bg-amber-600 hover:bg-amber-700 text-white h-7.5 shadow-xs hover:shadow transition-all duration-150 active:scale-[0.98]"
                         >
                           <RefreshCw className="h-3 w-3" />
-                          Update Report
+                          Request Update
                         </Button>
                       </div>
                     ) : (
@@ -553,7 +587,7 @@ export function CompanyProductionReportingHierarchyView({
                         className="w-full text-[11px] font-semibold gap-1 h-7"
                       >
                         <Eye className="h-3 w-3 text-primary" />
-                        Preview (Locked)
+                        {node.hasApprovedUpdate ? "View (Update Used)" : "Preview (Locked)"}
                       </Button>
                     )
                   ) : !node.classification.isAccessible ? (
@@ -616,16 +650,16 @@ export function CompanyProductionReportingHierarchyView({
                 </div>
               </div>
 
-              {/* Active Report Details */}
+              {/* Active Report Details (GREEN = Used in Dashboard & Reports) */}
               {previewNode.activeReport && (
-                <div className="p-3 rounded-lg border bg-muted/20 space-y-2 text-xs">
+                <div className="p-3 rounded-lg border border-emerald-400 bg-emerald-50/60 dark:bg-emerald-950/30 space-y-2 text-xs">
                   <div className="flex items-center justify-between">
-                    <span className="font-semibold text-foreground flex items-center gap-1.5">
+                    <span className="font-semibold text-emerald-900 dark:text-emerald-200 flex items-center gap-1.5">
                       <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                      Active Report (v{previewNode.activeReport.versionNumber})
+                      Active / Used Report (v{previewNode.activeReport.versionNumber})
                     </span>
-                    <Badge variant="outline" className="text-[10px] font-mono capitalize">
-                      {previewNode.activeReport.status}
+                    <Badge className="bg-emerald-600 text-white text-[10px] font-mono capitalize">
+                      {previewNode.activeReport.status} • Used
                     </Badge>
                   </div>
                   <div className="grid grid-cols-2 gap-2 text-[11px] text-muted-foreground">
@@ -633,12 +667,62 @@ export function CompanyProductionReportingHierarchyView({
                       Submitted by: <strong className="text-foreground">{previewNode.activeReport.submittedByName || "Company Reporter"}</strong>
                     </div>
                     <div>
-                      Date: <strong className="text-foreground">{previewNode.activeReport.createdAt ? new Date(previewNode.activeReport.createdAt).toLocaleDateString() : "N/A"}</strong>
+                      Quantity: <strong className="font-mono text-emerald-700 dark:text-emerald-300">{previewNode.activeReport.quantityReported.toLocaleString()} {unitSymbol}</strong>
                     </div>
                   </div>
                   {previewNode.activeReport.notes && (
                     <div className="text-[11px] bg-background/80 p-2 rounded border text-muted-foreground">
                       <strong className="text-foreground">Notes: </strong>{previewNode.activeReport.notes}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Superseded / Replaced Previous Report(s) (RED = Not Used) */}
+              {Array.isArray(previewNode.supersededReports) &&
+                previewNode.supersededReports.map((sup: any) => (
+                  <div
+                    key={sup.reportId}
+                    className="p-3 rounded-lg border border-rose-300 bg-rose-50/60 dark:bg-rose-950/30 space-y-1.5 text-xs"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-rose-900 dark:text-rose-200">
+                        Previous Report (v{sup.versionNumber})
+                      </span>
+                      <Badge variant="destructive" className="text-[10px]">
+                        Superseded • Not Used
+                      </Badge>
+                    </div>
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-muted-foreground">Previously Reported:</span>
+                      <span className="font-mono font-bold text-rose-700 dark:text-rose-300 line-through">
+                        {Number(sup.quantityReported).toLocaleString()} {unitSymbol}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+
+              {/* Rejected Update / Report (RED = Rejected, 1 Amendment Available) */}
+              {previewNode.rejectedReport && (
+                <div className="p-3 rounded-lg border border-rose-400 bg-rose-50/70 dark:bg-rose-950/40 space-y-1.5 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-rose-900 dark:text-rose-200">
+                      Rejected Submission (v{previewNode.rejectedReport.versionNumber})
+                    </span>
+                    <Badge variant="destructive" className="text-[10px]">
+                      Rejected
+                    </Badge>
+                  </div>
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-muted-foreground">Rejected Quantity:</span>
+                    <span className="font-mono font-bold text-rose-700 dark:text-rose-300">
+                      {Number(previewNode.rejectedReport.quantityReported).toLocaleString()} {unitSymbol}
+                    </span>
+                  </div>
+                  {previewNode.rejectedReport.reviewComments && (
+                    <div className="text-[11px] bg-background/80 p-2 rounded border border-rose-300 text-rose-900 dark:text-rose-200">
+                      <strong>Rejection Reason: </strong>
+                      {previewNode.rejectedReport.reviewComments}
                     </div>
                   )}
                 </div>
@@ -674,8 +758,14 @@ export function CompanyProductionReportingHierarchyView({
                 </div>
               )}
 
-              {/* If not allowed to update */}
-              {!previewNode.allowUpdate && (
+              {/* Update Limit Notice */}
+              {previewNode.hasApprovedUpdate && (
+                <div className="p-2.5 rounded-lg bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 text-[11px] text-emerald-800 dark:text-emerald-200 flex items-center gap-2">
+                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                  <span>Update limit reached (1 initial report + 1 approved update used for this period).</span>
+                </div>
+              )}
+              {!previewNode.allowUpdate && !previewNode.hasApprovedUpdate && (
                 <div className="p-2.5 rounded-lg bg-slate-100 dark:bg-slate-800/60 text-[11px] text-muted-foreground flex items-center gap-2">
                   <Lock className="h-3.5 w-3.5 text-slate-500 shrink-0" />
                   <span>Report revisions are currently locked by the Federal Ministry for this assignment.</span>
@@ -694,7 +784,31 @@ export function CompanyProductionReportingHierarchyView({
             >
               Close
             </Button>
-            {previewNode?.canUpdate && !previewNode?.pendingRevision && (
+            {previewNode?.canAmendRejected && previewNode?.rejectedReport ? (
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  const node = previewNode;
+                  setPreviewNode(null);
+                  onOpenReportModal({
+                    reportDate: node.startDate,
+                    periodLabel: node.label,
+                    targetPeriodId: node.targetPeriodId,
+                    isUpdate: true,
+                    isRejectedAmendment: true,
+                    rejectedReason: node.rejectedReport?.reviewComments,
+                    existingQuantity: node.rejectedReport?.quantityReported,
+                    currentVersion: node.rejectedReport?.versionNumber || 1,
+                    parentReportId: node.activeReport?.reportId || node.rejectedReport?.reportId,
+                  });
+                }}
+                className="text-xs h-8 gap-1.5 bg-rose-600 hover:bg-rose-700 text-white shadow-xs"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                Amend Rejected Update
+              </Button>
+            ) : previewNode?.canRequestUpdate && !previewNode?.pendingRevision ? (
               <Button
                 type="button"
                 size="sm"
@@ -714,9 +828,9 @@ export function CompanyProductionReportingHierarchyView({
                 className="text-xs h-8 gap-1.5 bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-700 hover:to-amber-800 text-white shadow-xs"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
-                Update Report
+                Request Update
               </Button>
-            )}
+            ) : null}
           </DialogFooter>
         </DialogContent>
       </Dialog>

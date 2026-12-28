@@ -1184,25 +1184,102 @@ async function buildTargetAlignedReportingHierarchy({ assignmentId, year = null,
     // reporting level when it has the same length as the frequency period.
     const isDirectReportingLevel = freqMonths > 0 && freqMonths === primaryMonths;
 
-    const pActiveReport = periodReports
-      .filter((r) => !r.parent_report_id && r.status !== "rejected" && r.status !== "superseded")
-      .sort((a, b) => (b.version_number || 1) - (a.version_number || 1))[0] || null;
+    const summarizePeriodReports = (reportsList) => {
+      const activeReport =
+        reportsList
+          .filter(
+            (r) =>
+              r.status !== "rejected" &&
+              r.status !== "superseded" &&
+              !(r.parent_report_id && (r.status === "submitted" || r.status === "pending_approval"))
+          )
+          .sort((a, b) => (b.version_number || 1) - (a.version_number || 1))[0] || null;
 
-    const pPendingRevision = periodReports
-      .filter((r) => r.parent_report_id && (r.status === "submitted" || r.status === "pending_approval"))
-      .sort((a, b) => (b.version_number || 1) - (a.version_number || 1))[0] || null;
+      const pendingRevision =
+        reportsList
+          .filter((r) => r.parent_report_id && (r.status === "submitted" || r.status === "pending_approval"))
+          .sort((a, b) => (b.version_number || 1) - (a.version_number || 1))[0] || null;
+
+      const approvedRevision =
+        reportsList.find((r) => r.parent_report_id && r.status === "approved") || null;
+
+      const supersededReports = reportsList
+        .filter((r) => r.status === "superseded")
+        .sort((a, b) => (b.version_number || 1) - (a.version_number || 1));
+
+      const latestRejected =
+        reportsList
+          .filter((r) => r.status === "rejected")
+          .sort((a, b) => (b.version_number || 1) - (a.version_number || 1))[0] || null;
+
+      const hasNewerAmendmentAfterRejection = Boolean(
+        latestRejected &&
+          ((activeReport && (activeReport.version_number || 1) > (latestRejected.version_number || 1)) ||
+            (pendingRevision && (pendingRevision.version_number || 1) > (latestRejected.version_number || 1)))
+      );
+
+      const rejectedReport = !hasNewerAmendmentAfterRejection ? latestRejected : null;
+
+      const mapReport = (r) =>
+        r
+          ? {
+              reportId: r.report_id,
+              versionNumber: r.version_number || 1,
+              quantityReported: Number(r.quantity_reported),
+              unitSymbol: r.reportedUnit?.symbol || unitSymbol,
+              status: r.status,
+              reportDate: r.report_date,
+              periodLabel: r.period_label,
+              notes: r.notes,
+              revisionReason: r.revision_reason || r.notes,
+              reviewComments: r.review_comments || null,
+              submittedByName: r.submitter?.full_name || "Company Representative",
+              attachments: Array.isArray(r.attachments)
+                ? r.attachments
+                : Array.isArray(r.evidence_attachments)
+                ? r.evidence_attachments
+                : [],
+              createdAt: r.created_at,
+              isLocked: r.is_locked !== false,
+            }
+          : null;
+
+      return {
+        activeReport,
+        pendingRevision,
+        approvedRevision,
+        supersededReports,
+        rejectedReport,
+        mappedActive: mapReport(activeReport),
+        mappedPending: mapReport(pendingRevision),
+        mappedRejected: mapReport(rejectedReport),
+        mappedSuperseded: supersededReports.map(mapReport),
+      };
+    };
+
+    const pSummary = summarizePeriodReports(periodReports);
+    const pActiveReport = pSummary.activeReport;
+    const pPendingRevision = pSummary.pendingRevision;
 
     const wasWindowAccessible = Boolean(pClassification.isAccessible);
-    const hasSubmittedReport = Boolean(pActiveReport || pPendingRevision);
+    const hasSubmittedReport = Boolean(pActiveReport || pPendingRevision || pSummary.rejectedReport);
     if (hasSubmittedReport) {
       pClassification = {
         status: pActiveReport?.status === "approved" ? PERIOD_STATUS.COMPLETED : PERIOD_STATUS.SUBMITTED,
         isAccessible: wasWindowAccessible,
         reason: wasWindowAccessible
-          ? `${pClassification.reason ? `${pClassification.reason} ` : ""}Report submitted — updates allowed while window is open.`
-          : `Report already submitted for this period (${(pActiveReport || pPendingRevision).quantity_reported} ${unitSymbol}). Period locked.`,
+          ? `${pClassification.reason ? `${pClassification.reason} ` : ""}Report submitted.`
+          : `Report already submitted for this period (${(pActiveReport || pPendingRevision || pSummary.rejectedReport).quantity_reported} ${unitSymbol}).`,
       };
     }
+
+    const pCanRequestUpdate = Boolean(
+      pActiveReport &&
+        !pPendingRevision &&
+        !pSummary.approvedRevision &&
+        !pSummary.rejectedReport
+    );
+    const pCanAmendRejected = Boolean(pSummary.rejectedReport && !pPendingRevision);
 
     const pNode = {
       id: p.id,
@@ -1219,42 +1296,19 @@ async function buildTargetAlignedReportingHierarchy({ assignmentId, year = null,
       classification: pClassification,
       targetPeriodId: p.targetId,
       isReportingLevel: isDirectReportingLevel,
-      activeReport: pActiveReport
-        ? {
-            reportId: pActiveReport.report_id,
-            versionNumber: pActiveReport.version_number || 1,
-            quantityReported: Number(pActiveReport.quantity_reported),
-            unitSymbol: pActiveReport.reportedUnit?.symbol || unitSymbol,
-            status: pActiveReport.status,
-            reportDate: pActiveReport.report_date,
-            periodLabel: pActiveReport.period_label,
-            notes: pActiveReport.notes,
-            submittedByName: pActiveReport.submitter?.full_name || "Company Representative",
-            attachments: Array.isArray(pActiveReport.attachments) ? pActiveReport.attachments : [],
-            createdAt: pActiveReport.created_at,
-            isLocked: pActiveReport.is_locked !== false,
-          }
-        : null,
-      pendingRevision: pPendingRevision
-        ? {
-            reportId: pPendingRevision.report_id,
-            versionNumber: pPendingRevision.version_number || 2,
-            quantityReported: Number(pPendingRevision.quantity_reported),
-            unitSymbol: pPendingRevision.reportedUnit?.symbol || unitSymbol,
-            status: pPendingRevision.status,
-            revisionReason: pPendingRevision.revision_reason || pPendingRevision.notes,
-            createdAt: pPendingRevision.created_at,
-          }
-        : null,
-      hasReport: Boolean(pActiveReport || pPendingRevision),
-      allowUpdate: Boolean(assignment.allow_report_updates || wasWindowAccessible),
+      activeReport: pSummary.mappedActive,
+      pendingRevision: pSummary.mappedPending,
+      rejectedReport: pSummary.mappedRejected,
+      supersededReports: pSummary.mappedSuperseded,
+      hasApprovedUpdate: Boolean(pSummary.approvedRevision),
+      canRequestUpdate: pCanRequestUpdate,
+      canAmendRejected: pCanAmendRejected,
+      hasReport: Boolean(pActiveReport || pPendingRevision || pSummary.rejectedReport),
+      allowUpdate: Boolean(!pSummary.approvedRevision || pActiveReport?.is_locked === false),
       canUpdate: Boolean(
-        (wasWindowAccessible || assignment.allow_report_updates) &&
-          !pPendingRevision &&
-          hasSubmittedReport &&
-          pActiveReport?.is_locked === false
+        pCanRequestUpdate || pCanAmendRejected || pActiveReport?.is_locked === false
       ),
-      canPreview: Boolean(pActiveReport || pPendingRevision),
+      canPreview: Boolean(pActiveReport || pPendingRevision || pSummary.rejectedReport || pSummary.supersededReports.length > 0),
       children: [],
     };
 
@@ -1286,13 +1340,9 @@ async function buildTargetAlignedReportingHierarchy({ assignmentId, year = null,
 
         const smActualQty = effectiveSmReports.reduce((sum, r) => sum + (Number(r.quantity_reported) || 0), 0);
 
-        const smActiveReport = smReports
-          .filter((r) => !r.parent_report_id && r.status !== "rejected" && r.status !== "superseded")
-          .sort((a, b) => (b.version_number || 1) - (a.version_number || 1))[0] || null;
-
-        const smPendingRevision = smReports
-          .filter((r) => r.parent_report_id && (r.status === "submitted" || r.status === "pending_approval"))
-          .sort((a, b) => (b.version_number || 1) - (a.version_number || 1))[0] || null;
+        const smSummary = summarizePeriodReports(smReports);
+        const smActiveReport = smSummary.activeReport;
+        const smPendingRevision = smSummary.pendingRevision;
 
         let smClassification = classifyPeriodRange({
           startDate: sm.period_start_date,
@@ -1306,16 +1356,24 @@ async function buildTargetAlignedReportingHierarchy({ assignmentId, year = null,
         });
 
         const smWasWindowAccessible = Boolean(smClassification.isAccessible);
-        const smHasSubmittedReport = Boolean(smActiveReport || smPendingRevision);
+        const smHasSubmittedReport = Boolean(smActiveReport || smPendingRevision || smSummary.rejectedReport);
         if (smHasSubmittedReport) {
           smClassification = {
             status: smActiveReport?.status === "approved" ? PERIOD_STATUS.COMPLETED : PERIOD_STATUS.SUBMITTED,
             isAccessible: smWasWindowAccessible,
             reason: smWasWindowAccessible
-              ? `${smClassification.reason ? `${smClassification.reason} ` : ""}Report submitted — updates allowed while window is open.`
-              : `Report already submitted for this period (${(smActiveReport || smPendingRevision).quantity_reported} ${unitSymbol}). Period locked.`,
+              ? `${smClassification.reason ? `${smClassification.reason} ` : ""}Report submitted.`
+              : `Report already submitted for this period (${(smActiveReport || smPendingRevision || smSummary.rejectedReport).quantity_reported} ${unitSymbol}).`,
           };
         }
+
+        const smCanRequestUpdate = Boolean(
+          smActiveReport &&
+            !smPendingRevision &&
+            !smSummary.approvedRevision &&
+            !smSummary.rejectedReport
+        );
+        const smCanAmendRejected = Boolean(smSummary.rejectedReport && !smPendingRevision);
 
         pNode.children.push({
           id: `sub-${sm.period_start_date}-${sm.period_end_date}`,
@@ -1331,42 +1389,19 @@ async function buildTargetAlignedReportingHierarchy({ assignmentId, year = null,
           targetPeriodId: subTarget.targetId,
           isReportingLevel: reportingFreq !== "daily",
           requiresDailyMatrix: reportingFreq === "daily",
-          activeReport: smActiveReport
-            ? {
-                reportId: smActiveReport.report_id,
-                versionNumber: smActiveReport.version_number || 1,
-                quantityReported: Number(smActiveReport.quantity_reported),
-                unitSymbol: smActiveReport.reportedUnit?.symbol || unitSymbol,
-                status: smActiveReport.status,
-                reportDate: smActiveReport.report_date,
-                periodLabel: smActiveReport.period_label,
-                notes: smActiveReport.notes,
-                submittedByName: smActiveReport.submitter?.full_name || "Company Representative",
-                attachments: Array.isArray(smActiveReport.attachments) ? smActiveReport.attachments : [],
-                createdAt: smActiveReport.created_at,
-                isLocked: smActiveReport.is_locked !== false,
-              }
-            : null,
-          pendingRevision: smPendingRevision
-            ? {
-                reportId: smPendingRevision.report_id,
-                versionNumber: smPendingRevision.version_number || 2,
-                quantityReported: Number(smPendingRevision.quantity_reported),
-                unitSymbol: smPendingRevision.reportedUnit?.symbol || unitSymbol,
-                status: smPendingRevision.status,
-                revisionReason: smPendingRevision.revision_reason || smPendingRevision.notes,
-                createdAt: smPendingRevision.created_at,
-              }
-            : null,
-          hasReport: Boolean(smActiveReport || smPendingRevision),
-          allowUpdate: Boolean(assignment.allow_report_updates || smWasWindowAccessible),
+          activeReport: smSummary.mappedActive,
+          pendingRevision: smSummary.mappedPending,
+          rejectedReport: smSummary.mappedRejected,
+          supersededReports: smSummary.mappedSuperseded,
+          hasApprovedUpdate: Boolean(smSummary.approvedRevision),
+          canRequestUpdate: smCanRequestUpdate,
+          canAmendRejected: smCanAmendRejected,
+          hasReport: Boolean(smActiveReport || smPendingRevision || smSummary.rejectedReport),
+          allowUpdate: Boolean(!smSummary.approvedRevision || smActiveReport?.is_locked === false),
           canUpdate: Boolean(
-            (smWasWindowAccessible || assignment.allow_report_updates) &&
-              !smPendingRevision &&
-              smHasSubmittedReport &&
-              smActiveReport?.is_locked === false
+            smCanRequestUpdate || smCanAmendRejected || smActiveReport?.is_locked === false
           ),
-          canPreview: Boolean(smActiveReport || smPendingRevision),
+          canPreview: Boolean(smActiveReport || smPendingRevision || smSummary.rejectedReport || smSummary.supersededReports.length > 0),
           children: [],
         });
       }

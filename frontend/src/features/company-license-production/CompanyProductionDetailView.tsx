@@ -198,6 +198,8 @@ export function CompanyProductionDetailView({
 
   // Versionized Report Revision State
   const [isReportUpdate, setIsReportUpdate] = useState<boolean>(false);
+  const [isRejectedAmendment, setIsRejectedAmendment] = useState<boolean>(false);
+  const [rejectedReasonNote, setRejectedReasonNote] = useState<string | null>(null);
   const [existingReportQuantity, setExistingReportQuantity] = useState<number | null>(null);
   const [currentVersionNumber, setCurrentVersionNumber] = useState<number>(1);
   const [parentReportId, setParentReportId] = useState<string | null>(null);
@@ -2130,6 +2132,8 @@ export function CompanyProductionDetailView({
                   periodLabel: selLabel,
                   targetPeriodId: selTargetId,
                   isUpdate,
+                  isRejectedAmendment: selRejectedAmend,
+                  rejectedReason: selRejectedReason,
                   existingQuantity,
                   currentVersion,
                   parentReportId: selParentId,
@@ -2138,6 +2142,8 @@ export function CompanyProductionDetailView({
                   setSelectedPeriodLabel(selLabel || null);
                   setSelectedTargetPeriodId(selTargetId || null);
                   setIsReportUpdate(Boolean(isUpdate));
+                  setIsRejectedAmendment(Boolean(selRejectedAmend));
+                  setRejectedReasonNote(selRejectedReason || null);
                   setExistingReportQuantity(existingQuantity ?? null);
                   setCurrentVersionNumber(currentVersion || 1);
                   setParentReportId(selParentId || null);
@@ -2152,10 +2158,15 @@ export function CompanyProductionDetailView({
                 <DialogContent className="max-w-xl">
                   <DialogHeader>
                     <DialogTitle className="flex items-center gap-2 text-base font-bold">
-                      {isReportUpdate ? (
+                      {isRejectedAmendment ? (
+                        <>
+                          <RefreshCw className="h-5 w-5 text-rose-600" />
+                          <span>Amend Rejected Update (v{currentVersionNumber + 1})</span>
+                        </>
+                      ) : isReportUpdate ? (
                         <>
                           <RefreshCw className="h-5 w-5 text-amber-600" />
-                          <span>Submit Monthly Production Revision (v{currentVersionNumber + 1})</span>
+                          <span>Request Production Update (v{currentVersionNumber + 1})</span>
                         </>
                       ) : (
                         <>
@@ -2172,7 +2183,21 @@ export function CompanyProductionDetailView({
                   </DialogHeader>
 
                   <form onSubmit={handleReportSubmit} className="space-y-4">
-                    {isReportUpdate && (
+                    {isRejectedAmendment && (
+                      <div className="p-3 rounded-lg border border-rose-300 dark:border-rose-800 bg-rose-50/80 dark:bg-rose-950/40 text-xs text-rose-900 dark:text-rose-200 space-y-1">
+                        <div className="font-semibold flex items-center gap-1.5">
+                          <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0" />
+                          <span>Amending Rejected Data ({existingReportQuantity?.toLocaleString()} {unitSymbol})</span>
+                        </div>
+                        {rejectedReasonNote && (
+                          <p className="text-[11px]">
+                            <strong>Rejection Reason:</strong> {rejectedReasonNote}
+                          </p>
+                        )}
+                      </div>
+                    )}
+
+                    {isReportUpdate && !isRejectedAmendment && (
                       <div className="p-3 rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50/80 dark:bg-amber-950/40 text-xs text-amber-900 dark:text-amber-200 space-y-1">
                         <div className="font-semibold flex items-center gap-1.5">
                           <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
@@ -2219,7 +2244,21 @@ export function CompanyProductionDetailView({
                       </div>
                     </div>
 
-                    {isReportUpdate && (
+                    {isRejectedAmendment && (
+                      <div className="p-3 rounded-lg border border-rose-300 dark:border-rose-800 bg-rose-50/80 dark:bg-rose-950/40 text-xs text-rose-900 dark:text-rose-200 space-y-1">
+                        <div className="font-semibold flex items-center gap-1.5">
+                          <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0" />
+                          <span>Amending Rejected Data ({existingReportQuantity?.toLocaleString()} {unitSymbol})</span>
+                        </div>
+                        {rejectedReasonNote && (
+                          <p className="text-[11px]">
+                            <strong>Rejection Reason:</strong> {rejectedReasonNote}
+                          </p>
+                        )}
+                      </div>
+                    )}
+
+                    {isReportUpdate && !isRejectedAmendment && (
                       <div className="space-y-1.5">
                         <Label className="text-xs font-semibold text-amber-900 dark:text-amber-200">
                           Reason for Monthly Revision <span className="text-rose-500">*</span>
@@ -2303,8 +2342,10 @@ export function CompanyProductionDetailView({
                         {isReportUpdate ? <RefreshCw className="h-3.5 w-3.5" /> : <Send className="h-3.5 w-3.5" />}
                         {isSubmittingReport
                           ? "Submitting..."
+                          : isRejectedAmendment
+                          ? `Submit Amendment (v${currentVersionNumber + 1})`
                           : isReportUpdate
-                          ? `Submit Revision (v${currentVersionNumber + 1})`
+                          ? `Submit Update Request (v${currentVersionNumber + 1})`
                           : "Submit Production Actual"}
                       </Button>
                     </DialogFooter>

@@ -73,6 +73,8 @@ export function FederalProductionReportsView() {
   const [reviewAction, setReviewAction] = useState<"approved" | "rejected">("approved");
   const [reviewComments, setReviewComments] = useState("");
   const [reviewError, setReviewError] = useState("");
+  const [unlockModalReport, setUnlockModalReport] = useState<CompanyProductionReport | null>(null);
+  const [unlockReasonDraft, setUnlockReasonDraft] = useState("Reopened by administrator for company revision");
 
   const queryParams = useMemo(() => {
     const p: any = { page, limit };
@@ -125,20 +127,23 @@ export function FederalProductionReportsView() {
     skip: activeTab !== "monthly_overview",
   });
 
-  const handleUnlockReport = async (reportId: string) => {
+  const handleConfirmUnlockReport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!unlockModalReport) return;
     try {
       const updated = await unlockReport({
-        id: reportId,
-        reason: "Unlocked by administrator for company revision",
+        id: unlockModalReport.report_id,
+        reason: unlockReasonDraft.trim() || "Reopened by administrator for company revision",
       }).unwrap();
-      actionFeedback.success("Report unlocked. The company can now update this report.");
-      if (activeReport?.report_id === reportId) {
+      actionFeedback.success("Report reopened. The company can now submit an update.");
+      if (activeReport?.report_id === unlockModalReport.report_id) {
         setActiveReport(updated);
       }
+      setUnlockModalReport(null);
       refetch();
       if (activeTab === "monthly_overview") refetchOverview();
     } catch (err: any) {
-      actionFeedback.error(err?.data?.message || "Failed to unlock report.");
+      actionFeedback.error(err?.data?.message || "Failed to reopen report.");
     }
   };
 
@@ -349,17 +354,29 @@ export function FederalProductionReportsView() {
       header: "Audit Status",
       cell: ({ row }) => {
         const s = row.original.status;
+        if (s === "approved") {
+          return (
+            <Badge className="text-[10px] font-semibold bg-emerald-600 text-white">
+              Approved (Active / Used)
+            </Badge>
+          );
+        }
+        if (s === "superseded") {
+          return (
+            <Badge variant="destructive" className="text-[10px] font-semibold">
+              Superseded (Not Used)
+            </Badge>
+          );
+        }
+        if (s === "rejected") {
+          return (
+            <Badge variant="destructive" className="text-[10px] font-semibold">
+              Rejected
+            </Badge>
+          );
+        }
         return (
-          <Badge
-            variant={
-              s === "approved"
-                ? "default"
-                : s === "rejected"
-                ? "destructive"
-                : "secondary"
-            }
-            className="capitalize text-[10px] font-semibold"
-          >
+          <Badge variant="secondary" className="capitalize text-[10px] font-semibold">
             {s === "submitted" ? "Pending Review" : s}
           </Badge>
         );
@@ -389,12 +406,15 @@ export function FederalProductionReportsView() {
                 variant="outline"
                 size="sm"
                 disabled={isUnlocking}
-                onClick={() => handleUnlockReport(r.report_id)}
-                title="Unlock this submitted report so the company can edit it"
+                onClick={() => {
+                  setUnlockModalReport(r);
+                  setUnlockReasonDraft("Reopened by administrator for company revision");
+                }}
+                title="View details and reopen this submitted report"
                 className="h-7 text-xs gap-1 border-amber-500/30 text-amber-700 dark:text-amber-300 hover:bg-amber-500/10"
               >
                 <Unlock className="w-3 h-3" />
-                Unlock
+                Reopen
               </Button>
             )}
             {isPending ? (
@@ -982,6 +1002,99 @@ export function FederalProductionReportsView() {
         />
       </div>
 
+      {/* Reopen / Unlock Detail Confirmation Modal */}
+      {unlockModalReport && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+          <div className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-lg p-6 space-y-4 animate-in fade-in zoom-in-95 duration-200 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <div className="flex items-center gap-2">
+                <Unlock className="w-5 h-5 text-amber-600" />
+                <h2 className="text-lg font-bold text-foreground">Reopen Production Report</h2>
+              </div>
+              <Badge variant="outline" className="capitalize">
+                {unlockModalReport.status}
+              </Badge>
+            </div>
+
+            <div className="p-3.5 rounded-lg bg-muted/40 border border-border/60 grid grid-cols-2 gap-3 text-xs">
+              <div>
+                <span className="text-muted-foreground block">Company</span>
+                <span className="font-semibold text-foreground">{unlockModalReport.company?.name}</span>
+              </div>
+              <div>
+                <span className="text-muted-foreground block">Product / Item</span>
+                <span className="font-semibold text-foreground">
+                  {unlockModalReport.productionItem?.name || (unlockModalReport as any).mineral?.name || "—"}
+                </span>
+              </div>
+              <div>
+                <span className="text-muted-foreground block">Period / Date</span>
+                <span className="font-mono text-foreground">
+                  {unlockModalReport.period_label || unlockModalReport.report_date}
+                </span>
+              </div>
+              <div>
+                <span className="text-muted-foreground block">Reported Quantity</span>
+                <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
+                  {Number(unlockModalReport.quantity_reported).toLocaleString()}{" "}
+                  {unlockModalReport.reportedUnit?.symbol || ""}
+                </span>
+              </div>
+              {unlockModalReport.notes && (
+                <div className="col-span-2 pt-1 border-t border-border/40">
+                  <span className="text-muted-foreground block">Company Remarks</span>
+                  <p className="text-foreground italic mt-0.5">{unlockModalReport.notes}</p>
+                </div>
+              )}
+              {Array.isArray((unlockModalReport as any).evidence_attachments) &&
+                (unlockModalReport as any).evidence_attachments.length > 0 && (
+                  <div className="col-span-2 pt-2 border-t border-border/40">
+                    <NationalEvidenceList
+                      attachments={(unlockModalReport as any).evidence_attachments}
+                    />
+                  </div>
+                )}
+            </div>
+
+            <form onSubmit={handleConfirmUnlockReport} className="space-y-3">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground">
+                  Reopen Reason / Instructions *
+                </label>
+                <textarea
+                  required
+                  value={unlockReasonDraft}
+                  onChange={(e) => setUnlockReasonDraft(e.target.value)}
+                  rows={3}
+                  className="w-full rounded-md border border-input bg-background p-2.5 text-xs"
+                  placeholder="Provide reason for reopening this report..."
+                />
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setUnlockModalReport(null)}
+                  className="h-8 text-xs"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={isUnlocking || !unlockReasonDraft.trim()}
+                  className="h-8 text-xs bg-amber-600 hover:bg-amber-700 text-white"
+                >
+                  {isUnlocking ? "Reopening..." : "Confirm Reopen"}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Review / Inspection Modal */}
       {/* Audit / Review Modal */}
       {isReviewModalOpen && activeReport && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in duration-200">
