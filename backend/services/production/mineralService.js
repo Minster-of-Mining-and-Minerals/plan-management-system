@@ -379,6 +379,11 @@ async function syncLinkedProductionItem(mineral, transaction = null) {
   if (!mineral) return null;
   let item = null;
 
+  const baseUnitId = mineral.base_unit_id || mineral.default_reporting_unit_id;
+  if (!baseUnitId) return null;
+
+  const itemCode = String(mineral.code || mineral.name || "ITEM").slice(0, 50);
+
   if (mineral.legacy_production_item_id) {
     item = await ProductionItem.findByPk(mineral.legacy_production_item_id, { transaction });
   }
@@ -386,7 +391,7 @@ async function syncLinkedProductionItem(mineral, transaction = null) {
     item = await ProductionItem.findOne({
       where: {
         [Op.or]: [
-          { code: { [Op.iLike]: mineral.code } },
+          { code: { [Op.iLike]: itemCode } },
           { name: { [Op.iLike]: mineral.name } },
         ],
       },
@@ -396,11 +401,10 @@ async function syncLinkedProductionItem(mineral, transaction = null) {
 
   const itemFields = {
     name: mineral.name,
-    code: mineral.code,
+    code: itemCode,
     category: mineral.category || "Mineral",
-    unit_category_id: mineral.unit_category_id || null,
-    base_unit_id: mineral.base_unit_id,
-    default_reporting_unit_id: mineral.default_reporting_unit_id || mineral.base_unit_id,
+    base_unit_id: baseUnitId,
+    default_reporting_unit_id: mineral.default_reporting_unit_id || baseUnitId,
     description: mineral.description || null,
     is_active: mineral.is_active !== false,
   };
@@ -408,13 +412,7 @@ async function syncLinkedProductionItem(mineral, transaction = null) {
   if (item) {
     await item.update(itemFields, { transaction });
   } else {
-    item = await ProductionItem.create(
-      {
-        ...itemFields,
-        created_by: mineral.created_by || null,
-      },
-      { transaction }
-    );
+    item = await ProductionItem.create(itemFields, { transaction });
   }
 
   if (mineral.legacy_production_item_id !== item.production_item_id) {
@@ -436,12 +434,14 @@ async function syncLinkedProductionItem(mineral, transaction = null) {
         {
           production_item_id: item.production_item_id,
           unit_id: mu.unit_id,
-          is_default: Boolean(mu.is_default),
+          conversion_factor_to_base: mu.conversion_factor_to_base ?? 1.0,
+          is_default: Boolean(mu.is_default_reporting_unit),
+          is_active: mu.is_active !== false,
         },
         { transaction }
       );
-    } else if (existingPiu.is_default !== Boolean(mu.is_default)) {
-      await existingPiu.update({ is_default: Boolean(mu.is_default) }, { transaction });
+    } else if (existingPiu.is_default !== Boolean(mu.is_default_reporting_unit)) {
+      await existingPiu.update({ is_default: Boolean(mu.is_default_reporting_unit) }, { transaction });
     }
   }
 
