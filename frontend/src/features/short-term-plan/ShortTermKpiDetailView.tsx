@@ -161,9 +161,15 @@ export function ShortTermKpiDetailView({ kpiId }: ShortTermKpiDetailViewProps) {
     { skip: !canReadUsers && !canAssign }
   );
 
-  const [activeTab, setActiveTab] = useState<"status" | "report" | "assignments">(
-    initialTabParam === "report" || initialTabParam === "assignments" ? initialTabParam : "status"
+  const [activeTab, setActiveTab] = useState<"status" | "planned_target" | "report" | "assignments">(
+    initialTabParam === "report" || initialTabParam === "assignments" || initialTabParam === "planned_target"
+      ? initialTabParam
+      : "status"
   );
+  const [plannedTargetFilter, setPlannedTargetFilter] = useState<"all" | "reported" | "not_reported">("all");
+  const [plannedTargetSearch, setPlannedTargetSearch] = useState("");
+  const [plannedTargetPage, setPlannedTargetPage] = useState(1);
+  const PLANNED_TARGET_PAGE_SIZE = 10;
   const [selectedAssignmentIdx, setSelectedAssignmentIdx] = useState(0);
   const [selectedMonthLabel, setSelectedMonthLabel] = useState<string | null>(null);
   const [reportingDivision, setReportingDivision] = useState<ShortTermDivision | null>(null);
@@ -348,6 +354,32 @@ export function ShortTermKpiDetailView({ kpiId }: ShortTermKpiDetailViewProps) {
   const submittedDivisions = useMemo(() => {
     return (activeAssignment?.divisions || []).filter((d) => Boolean(d.report));
   }, [activeAssignment]);
+
+  const allDivisions = useMemo(() => {
+    return activeAssignment?.divisions || [];
+  }, [activeAssignment]);
+
+  const filteredPlannedDivisions = useMemo(() => {
+    return allDivisions.filter((div) => {
+      if (plannedTargetFilter === "reported" && !div.report) return false;
+      if (plannedTargetFilter === "not_reported" && div.report) return false;
+      if (!plannedTargetSearch.trim()) return true;
+      const q = plannedTargetSearch.trim().toLowerCase();
+      return (
+        div.period_label.toLowerCase().includes(q) ||
+        (div.parent_month_label && div.parent_month_label.toLowerCase().includes(q)) ||
+        (div.report?.submittedByUser?.full_name &&
+          div.report.submittedByUser.full_name.toLowerCase().includes(q))
+      );
+    });
+  }, [allDivisions, plannedTargetFilter, plannedTargetSearch]);
+
+  const plannedTotalPages = Math.max(1, Math.ceil(filteredPlannedDivisions.length / PLANNED_TARGET_PAGE_SIZE));
+  const safePlannedPage = Math.min(plannedTargetPage, plannedTotalPages);
+  const paginatedPlannedDivisions = useMemo(() => {
+    const start = (safePlannedPage - 1) * PLANNED_TARGET_PAGE_SIZE;
+    return filteredPlannedDivisions.slice(start, start + PLANNED_TARGET_PAGE_SIZE);
+  }, [filteredPlannedDivisions, safePlannedPage]);
 
   const getColorAppearance = (pct: number | null | undefined, hasData: boolean, isLocked?: boolean) => {
     if (hasData && pct !== null && pct !== undefined) {
@@ -537,12 +569,20 @@ export function ShortTermKpiDetailView({ kpiId }: ShortTermKpiDetailViewProps) {
         </div>
       </div>
 
-      {/* Three-Tab Navigation: Status, Report, and Assignments */}
-      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as "status" | "report" | "assignments")} className="w-full space-y-5">
+      {/* Four-Tab Navigation: Status, Planned Target, Report, and Assignments */}
+      <Tabs
+        value={activeTab}
+        onValueChange={(v) => setActiveTab(v as "status" | "planned_target" | "report" | "assignments")}
+        className="w-full space-y-5"
+      >
         <TabsList>
           <TabsTrigger value="status">
             <BarChart3 className="h-4 w-4" />
             Status &amp; Analytics
+          </TabsTrigger>
+          <TabsTrigger value="planned_target">
+            <Target className="h-4 w-4" />
+            Planned Target ({allDivisions.length})
           </TabsTrigger>
           <TabsTrigger value="report">
             <FileText className="h-4 w-4" />
@@ -902,7 +942,339 @@ export function ShortTermKpiDetailView({ kpiId }: ShortTermKpiDetailViewProps) {
           </Card>
         </TabsContent>
 
-        {/* TAB 2: REPORT — Plan-Draft-Style Cascaded Period Classification Cards (Unwrapped) */}
+        {/* TAB 2: PLANNED TARGET — Full Period Targets (Reported + Not Reported) */}
+        <TabsContent value="planned_target" className="space-y-4">
+          <Card>
+            <CardHeader className="pb-3 border-b bg-slate-50/50 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <CardTitle className="text-base">Planned Target &amp; Reporting Breakdown</CardTitle>
+                  <CardDescription>
+                    All scheduled KPI period targets including reported and not-reported periods
+                  </CardDescription>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Badge variant="outline" className="font-mono text-xs">
+                    {allDivisions.length} Period(s)
+                  </Badge>
+                  <Badge className="bg-emerald-500/10 text-emerald-700 border-emerald-200 font-mono text-xs" variant="outline">
+                    {submittedDivisions.length} Reported
+                  </Badge>
+                  <Badge className="bg-slate-100 text-slate-700 border-slate-200 font-mono text-xs" variant="outline">
+                    {allDivisions.length - submittedDivisions.length} Not Reported
+                  </Badge>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={plannedTargetFilter === "all" ? "default" : "outline"}
+                    className="h-7 text-xs"
+                    onClick={() => {
+                      setPlannedTargetFilter("all");
+                      setPlannedTargetPage(1);
+                    }}
+                  >
+                    All ({allDivisions.length})
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={plannedTargetFilter === "reported" ? "default" : "outline"}
+                    className="h-7 text-xs"
+                    onClick={() => {
+                      setPlannedTargetFilter("reported");
+                      setPlannedTargetPage(1);
+                    }}
+                  >
+                    Reported ({submittedDivisions.length})
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={plannedTargetFilter === "not_reported" ? "default" : "outline"}
+                    className="h-7 text-xs"
+                    onClick={() => {
+                      setPlannedTargetFilter("not_reported");
+                      setPlannedTargetPage(1);
+                    }}
+                  >
+                    Not Reported ({allDivisions.length - submittedDivisions.length})
+                  </Button>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <Input
+                    placeholder="Search period or reporter..."
+                    value={plannedTargetSearch}
+                    onChange={(e) => {
+                      setPlannedTargetSearch(e.target.value);
+                      setPlannedTargetPage(1);
+                    }}
+                    className="h-8 w-56 text-xs"
+                  />
+                  {plannedTargetSearch && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-8 px-2 text-xs"
+                      onClick={() => {
+                        setPlannedTargetSearch("");
+                        setPlannedTargetPage(1);
+                      }}
+                    >
+                      Clear
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </CardHeader>
+
+            <CardContent className="p-0 overflow-x-auto">
+              {!activeAssignment ? (
+                <div className="p-8 text-center text-xs text-amber-700">
+                  This KPI has not been assigned to a sector/department/user yet.
+                </div>
+              ) : filteredPlannedDivisions.length === 0 ? (
+                <div className="p-8 text-center text-xs text-slate-500">
+                  No periods match the current filter.
+                </div>
+              ) : (
+                <>
+                  <table className="w-full text-xs text-left">
+                    <thead className="bg-slate-100/70 text-slate-600 uppercase text-[10px] font-semibold border-b">
+                      <tr>
+                        <th className="px-4 py-3">Period</th>
+                        <th className="px-4 py-3">Target</th>
+                        <th className="px-4 py-3">Reported Actual</th>
+                        <th className="px-4 py-3">Achievement</th>
+                        <th className="px-4 py-3">Submitted By</th>
+                        <th className="px-4 py-3">Submitted At</th>
+                        <th className="px-4 py-3">Narrative &amp; Attachments</th>
+                        <th className="px-4 py-3 text-right">Approval Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y">
+                      {paginatedPlannedDivisions.map((div) => {
+                        const rep = div.report;
+                        if (!rep) {
+                          const statusLabel =
+                            div.lock_status === "open"
+                              ? "Open (Not Reported)"
+                              : div.lock_status === "upcoming"
+                              ? "Upcoming (Not Due)"
+                              : div.is_locked
+                              ? "Not Reported (Closed)"
+                              : "Not Reported";
+                          const statusBadgeClass =
+                            div.lock_status === "open"
+                              ? "bg-amber-500/10 text-amber-700 border-amber-200"
+                              : div.lock_status === "upcoming"
+                              ? "bg-slate-100 text-slate-600 border-slate-200"
+                              : "bg-rose-500/10 text-rose-700 border-rose-200";
+                          return (
+                            <tr key={div.period_label} className="hover:bg-slate-50/60 bg-slate-50/20">
+                              <td className="px-4 py-3 font-semibold text-slate-900">
+                                {div.period_label}
+                                <span className="block text-[10px] font-normal text-slate-400">
+                                  {div.display_start_date} → {div.display_end_date}
+                                </span>
+                                <div className="mt-1">
+                                  <Badge variant="outline" className={`text-[10px] py-0 px-1.5 ${statusBadgeClass}`}>
+                                    {statusLabel}
+                                  </Badge>
+                                </div>
+                              </td>
+                              <td className="px-4 py-3 font-mono font-semibold text-slate-800">
+                                {div.planned_target !== null && div.planned_target !== undefined
+                                  ? `${div.planned_target} ${kpi.unit}`
+                                  : "—"}
+                              </td>
+                              <td className="px-4 py-3 font-mono text-slate-400">—</td>
+                              <td className="px-4 py-3 text-slate-400">—</td>
+                              <td className="px-4 py-3 text-slate-400 italic">Not submitted</td>
+                              <td className="px-4 py-3 font-mono text-[11px] text-slate-400">—</td>
+                              <td className="px-4 py-3 text-slate-400">—</td>
+                              <td className="px-4 py-3 text-right text-slate-400">—</td>
+                            </tr>
+                          );
+                        }
+
+                        const app = getColorAppearance(rep.achievement_percent, true, false);
+                        const canApproveRow =
+                          Boolean(rep.can_approve) ||
+                          (rep.review_status === "pending_approval" &&
+                            hasApprovePerm &&
+                            (isSuperAdmin ||
+                              (Boolean(rep.approver_structure_id) &&
+                                userInternalStructureId === rep.approver_structure_id)));
+                        const canValidateRow =
+                          Boolean(rep.can_validate) ||
+                          (rep.review_status === "pending_validation" && hasValidatePerm);
+
+                        return (
+                          <tr key={div.period_label} className="hover:bg-slate-50/60">
+                            <td className="px-4 py-3 font-semibold text-slate-900">
+                              {div.period_label}
+                              <span className="block text-[10px] font-normal text-slate-400">
+                                {div.display_start_date} → {div.display_end_date}
+                              </span>
+                              <div className="mt-1">
+                                <ReportReviewBadge status={rep.review_status} compact />
+                              </div>
+                            </td>
+                            <td className="px-4 py-3 font-mono">
+                              {div.planned_target !== null && div.planned_target !== undefined
+                                ? `${div.planned_target} ${kpi.unit}`
+                                : "—"}
+                            </td>
+                            <td className="px-4 py-3 font-mono font-bold" style={{ color: app.color }}>
+                              {rep.reported_actual !== null && rep.reported_actual !== undefined
+                                ? `${rep.reported_actual} ${kpi.unit}`
+                                : "Narrative Only"}
+                            </td>
+                            <td className="px-4 py-3">
+                              {rep.achievement_percent !== null && rep.achievement_percent !== undefined ? (
+                                <div className="flex items-center gap-1.5">
+                                  <span className="font-mono font-semibold" style={{ color: app.color }}>
+                                    {rep.achievement_percent}%
+                                  </span>
+                                  <PerformanceColorBadge color={app.color} label={app.label} variant="tint" />
+                                </div>
+                              ) : (
+                                "—"
+                              )}
+                            </td>
+                            <td className="px-4 py-3">
+                              <span className="font-medium text-slate-800 block">
+                                {rep.submittedByUser?.full_name || "Unknown User"}
+                              </span>
+                              {rep.submittedByUser?.email && (
+                                <span className="text-[10px] text-slate-400">{rep.submittedByUser.email}</span>
+                              )}
+                            </td>
+                            <td className="px-4 py-3 font-mono text-[11px] text-slate-500">
+                              {rep.submitted_at ? new Date(rep.submitted_at).toLocaleString() : "—"}
+                            </td>
+                            <td className="px-4 py-3 max-w-xs text-slate-600">
+                              <div>{rep.narrative || "—"}</div>
+                              {rep.evidence_attachments && rep.evidence_attachments.length > 0 && (
+                                <div className="mt-1.5 space-y-1">
+                                  {rep.evidence_attachments.map((att, aIdx) => (
+                                    <button
+                                      key={aIdx}
+                                      type="button"
+                                      onClick={() =>
+                                        setPreviewFile({
+                                          name: att.file_name,
+                                          url: att.file_path,
+                                          label: att.label,
+                                          description: att.description,
+                                          mimeType: att.mime_type,
+                                        })
+                                      }
+                                      className="w-full text-left text-[10px] bg-slate-50 hover:bg-slate-100 border rounded px-2 py-1 transition-colors flex items-start gap-1.5"
+                                    >
+                                      <Paperclip className="h-3 w-3 text-blue-600 shrink-0 mt-0.5" />
+                                      <div className="min-w-0">
+                                        <span className="font-semibold text-blue-700 block truncate">
+                                          {att.label || att.file_name}
+                                        </span>
+                                        {att.description && (
+                                          <span className="text-slate-500 block truncate">{att.description}</span>
+                                        )}
+                                      </div>
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                            </td>
+                            <td className="px-4 py-3 text-right">
+                              {(canApproveRow || canValidateRow) ? (
+                                <div className="inline-flex items-center gap-1.5">
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    className="h-7 px-2.5 text-[11px] bg-emerald-600 text-white hover:bg-emerald-700 gap-1"
+                                    onClick={() => {
+                                      setReviewComment("");
+                                      setReviewDialog({
+                                        mode: canValidateRow ? "validate" : "approve",
+                                        division: div,
+                                      });
+                                    }}
+                                  >
+                                    <CheckCircle2 className="h-3 w-3" />
+                                    {canValidateRow ? "Validate" : "Approve"}
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    className="h-7 px-2.5 text-[11px] bg-rose-600 text-white hover:bg-rose-700 gap-1"
+                                    onClick={() => {
+                                      setReviewComment("");
+                                      setReviewDialog({ mode: "reject", division: div });
+                                    }}
+                                  >
+                                    <XCircle className="h-3 w-3" />
+                                    Reject
+                                  </Button>
+                                </div>
+                              ) : (
+                                <span className="text-[11px] text-slate-400">—</span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+
+                  {plannedTotalPages > 1 && (
+                    <div className="flex items-center justify-between px-4 py-3 border-t bg-slate-50/40 text-xs">
+                      <span className="text-slate-500">
+                        Showing {(safePlannedPage - 1) * PLANNED_TARGET_PAGE_SIZE + 1}–
+                        {Math.min(safePlannedPage * PLANNED_TARGET_PAGE_SIZE, filteredPlannedDivisions.length)} of{" "}
+                        {filteredPlannedDivisions.length} periods
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-7 px-2.5 text-xs"
+                          disabled={safePlannedPage <= 1}
+                          onClick={() => setPlannedTargetPage((p) => Math.max(1, p - 1))}
+                        >
+                          Previous
+                        </Button>
+                        <span className="px-2 font-mono text-slate-600">
+                          Page {safePlannedPage} / {plannedTotalPages}
+                        </span>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-7 px-2.5 text-xs"
+                          disabled={safePlannedPage >= plannedTotalPages}
+                          onClick={() => setPlannedTargetPage((p) => Math.min(plannedTotalPages, p + 1))}
+                        >
+                          Next
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* TAB 3: REPORT — Plan-Draft-Style Cascaded Period Classification Cards (Unwrapped) */}
         <TabsContent value="report" className="space-y-4">
           {!activeAssignment ? (
             <Card>
