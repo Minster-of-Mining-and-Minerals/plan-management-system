@@ -10,6 +10,8 @@ const {
   UnitCategory,
   LicenseType,
   LicenseMineral,
+  ProductionItem,
+  ProductionItemUnit,
   ProductionItemMineral,
   CompanyLicense,
   sequelize,
@@ -363,8 +365,87 @@ async function createMineral(data, userId) {
     if (unitsInput || baseUnitId || defaultUnitId) {
       await setMineralUnits(mineral.mineral_id, unitsInput || [], baseUnitId, defaultUnitId, transaction);
     }
+    await syncLinkedProductionItem(mineral, transaction);
     return mineral;
   });
+}
+
+/**
+ * Ensures every Mineral in Minerals & Production Item Configuration has a 1:1
+ * linked ProductionItem row (and ProductionItemUnit rows) so production_item_id
+ * is never null on assignments or reports.
+ */
+async function syncLinkedProductionItem(mineral, transaction = null) {
+  if (!mineral) return null;
+  let item = null;
+
+  if (mineral.legacy_production_item_id) {
+    item = await ProductionItem.findByPk(mineral.legacy_production_item_id, { transaction });
+  }
+  if (!item) {
+    item = await ProductionItem.findOne({
+      where: {
+        [Op.or]: [
+          { code: { [Op.iLike]: mineral.code } },
+          { name: { [Op.iLike]: mineral.name } },
+        ],
+      },
+      transaction,
+    });
+  }
+
+  const itemFields = {
+    name: mineral.name,
+    code: mineral.code,
+    category: mineral.category || "Mineral",
+    unit_category_id: mineral.unit_category_id || null,
+    base_unit_id: mineral.base_unit_id,
+    default_reporting_unit_id: mineral.default_reporting_unit_id || mineral.base_unit_id,
+    description: mineral.description || null,
+    is_active: mineral.is_active !== false,
+  };
+
+  if (item) {
+    await item.update(itemFields, { transaction });
+  } else {
+    item = await ProductionItem.create(
+      {
+        ...itemFields,
+        created_by: mineral.created_by || null,
+      },
+      { transaction }
+    );
+  }
+
+  if (mineral.legacy_production_item_id !== item.production_item_id) {
+    await mineral.update({ legacy_production_item_id: item.production_item_id }, { transaction });
+  }
+
+  // Sync supported units from MineralUnit -> ProductionItemUnit
+  const mineralUnits = await MineralUnit.findAll({
+    where: { mineral_id: mineral.mineral_id },
+    transaction,
+  });
+  for (const mu of mineralUnits) {
+    const existingPiu = await ProductionItemUnit.findOne({
+      where: { production_item_id: item.production_item_id, unit_id: mu.unit_id },
+      transaction,
+    });
+    if (!existingPiu) {
+      await ProductionItemUnit.create(
+        {
+          production_item_id: item.production_item_id,
+          unit_id: mu.unit_id,
+          is_default: Boolean(mu.is_default),
+        },
+        { transaction }
+      );
+    } else if (existingPiu.is_default !== Boolean(mu.is_default)) {
+      await existingPiu.update({ is_default: Boolean(mu.is_default) }, { transaction });
+    }
+  }
+
+  return item;
 }
 
 async function updateMineral(mineralId, data) {
@@ -410,6 +491,7 @@ async function updateMineral(mineralId, data) {
       ).map((r) => r.license_id);
       await syncLicenseMineralText(licenseIds, transaction);
     }
+    await syncLinkedProductionItem(mineral, transaction);
     return mineral;
   });
 }
@@ -434,5 +516,6 @@ module.exports = {
   deleteMineral,
   setLicenseMinerals,
   syncLicenseMineralText,
+  syncLinkedProductionItem,
   getAllowedProductionItemIdsForLicense,
 };

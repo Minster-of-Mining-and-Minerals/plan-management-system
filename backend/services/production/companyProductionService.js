@@ -512,8 +512,14 @@ async function createAssignment(data, userId) {
       err.status = 400;
       throw err;
     }
-    if (!resolvedItemId && mineral.legacy_production_item_id) {
-      resolvedItemId = mineral.legacy_production_item_id;
+    if (!resolvedItemId) {
+      if (mineral.legacy_production_item_id) {
+        resolvedItemId = mineral.legacy_production_item_id;
+      } else {
+        const { syncLinkedProductionItem } = require("./mineralService");
+        const syncedItem = await syncLinkedProductionItem(mineral);
+        resolvedItemId = syncedItem ? syncedItem.production_item_id : null;
+      }
     }
     if (license_id) {
       const onLicense = await LicenseMineral.findOne({
@@ -536,7 +542,13 @@ async function createAssignment(data, userId) {
         throw err;
       }
       resolvedMineralId = mineral.mineral_id;
-      resolvedItemId = mineral.legacy_production_item_id || null;
+      if (mineral.legacy_production_item_id) {
+        resolvedItemId = mineral.legacy_production_item_id;
+      } else {
+        const { syncLinkedProductionItem } = require("./mineralService");
+        const syncedItem = await syncLinkedProductionItem(mineral);
+        resolvedItemId = syncedItem ? syncedItem.production_item_id : null;
+      }
     } else {
       if (!item.is_active) {
         const err = new Error(`Production item "${item.name}" is inactive and cannot be assigned.`);
@@ -656,7 +668,13 @@ async function updateAssignment(assignmentId, data) {
     }
     if (resolvedMineral) {
       assignment.mineral_id = resolvedMineral.mineral_id;
-      assignment.production_item_id = resolvedMineral.legacy_production_item_id || null;
+      if (resolvedMineral.legacy_production_item_id) {
+        assignment.production_item_id = resolvedMineral.legacy_production_item_id;
+      } else {
+        const { syncLinkedProductionItem } = require("./mineralService");
+        const syncedItem = await syncLinkedProductionItem(resolvedMineral);
+        assignment.production_item_id = syncedItem ? syncedItem.production_item_id : null;
+      }
       if (!data.default_reporting_unit_id) {
         assignment.default_reporting_unit_id =
           resolvedMineral.default_reporting_unit_id ||
