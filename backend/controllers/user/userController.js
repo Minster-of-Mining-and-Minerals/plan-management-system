@@ -338,6 +338,13 @@ const createUser = async (req, res) => {
         transaction: t,
       });
       if (existingUser) {
+        if (req.user?.is_company) {
+          await t.rollback();
+          return res.status(403).json({
+            success: false,
+            message: "Company accounts cannot add existing users or assign users across multiple companies.",
+          });
+        }
         if (
           !existingUser.company_id ||
           existingUser.region_id ||

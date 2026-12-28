@@ -352,6 +352,7 @@ export function CompanyDetail({ companyId }: { companyId: string }) {
             companyId={company.company_id}
             companyName={company.name}
             sideActions={sideActionTabs}
+            userDetailBasePath="/users/list"
           />
         )}
         {activeTab === "roles" && (
@@ -359,7 +360,7 @@ export function CompanyDetail({ companyId }: { companyId: string }) {
             <CompanyRoleList
               sideActions={sideActionTabs}
               companyId={company.company_id}
-              basePath={`/companies/${company.company_id}/users/roles`}
+              basePath="/users/roles"
             />
           </div>
         )}

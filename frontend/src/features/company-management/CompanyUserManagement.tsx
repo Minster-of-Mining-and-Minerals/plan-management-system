@@ -114,7 +114,13 @@ export function CompanyUserManagement({
     { skip: !companyId }
   );
 
-  const isFederalAdmin = !session?.user?.company_id;
+  const isFederalAdmin = Boolean(
+    session?.user &&
+      !session.user.company_id &&
+      !session.user.region_id &&
+      !session.user.gcl_producer_id &&
+      !session.user.purchasing_center_id
+  );
   const { data: allCompaniesRes } = useGetCompaniesQuery(undefined, {
     skip: !isFederalAdmin,
   });

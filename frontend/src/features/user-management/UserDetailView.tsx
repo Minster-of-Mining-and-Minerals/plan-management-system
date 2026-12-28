@@ -61,7 +61,7 @@ import { ProfileHeroBanner } from "@/components/common/ProfileHeroBanner";
 import { SectorLogo } from "@/components/common/SectorLogo";
 import { UserAvatar } from "@/components/common/UserAvatar";
 import { ProfileImageUpload } from "@/components/common/ProfileImageUpload";
-import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useStructureScope } from "@/hooks/useStructureScope";
 import { withStructureQuery } from "@/utils/structureQueryUtils";
@@ -96,12 +96,19 @@ export default function UserDetailView({
   backPath: propBackPath,
 }: UserDetailViewProps = {}) {
   const params = useParams();
+  const pathname = usePathname() || "";
   const router = useRouter();
   const searchParams = useSearchParams();
   const userId = propUserId || (params?.userId as string);
   const structureQueryId = searchParams.get("government_structure_id");
   const { data: session } = useSession();
   const isCurrentUser = session?.user?.id === userId;
+
+  const isInEntityPortal =
+    pathname.includes("/companies/") ||
+    pathname.includes("/gcl-producers/") ||
+    pathname.includes("/purchasing-centers/") ||
+    Boolean((params as any)?.id && pathname.includes(`/${(params as any).id}/users/`));
 
   const { data: user, isLoading, isError } = useGetUserByIdQuery(userId, {
     skip: !userId,
@@ -121,11 +128,11 @@ export default function UserDetailView({
   const effectiveGclProducerId = (user as any)?.gcl_producer_id || routeId;
   const effectiveBackPath =
     propBackPath ||
-    (isGclUser && effectiveGclProducerId
+    (isInEntityPortal && isGclUser && effectiveGclProducerId
       ? `/gcl-producers/${effectiveGclProducerId}/users/list`
-      : isRegionalUser && effectiveRegionId
+      : isInEntityPortal && isRegionalUser && effectiveRegionId
       ? `/${effectiveRegionId}/users/list`
-      : isCompanyUser && user?.company_id
+      : isInEntityPortal && isCompanyUser && user?.company_id
       ? `/companies/${user.company_id}/users/list`
       : withStructureQuery("/users/list", structureQueryId || user?.government_structure_id));
 
@@ -153,7 +160,13 @@ export default function UserDetailView({
     skip: !isCompanyUser,
   });
 
-  const isFederalAdmin = !session?.user?.company_id;
+  const isFederalAdmin = Boolean(
+    session?.user &&
+      !session.user.company_id &&
+      !session.user.region_id &&
+      !session.user.gcl_producer_id &&
+      !session.user.purchasing_center_id
+  );
   const { data: allCompaniesRes } = useGetCompaniesQuery(undefined, {
     skip: !isCompanyUser || !isFederalAdmin,
   });
