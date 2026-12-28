@@ -19,6 +19,7 @@ import {
   Mail,
   Shield,
   KeyRound,
+  Scale,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -54,20 +55,21 @@ import {
 import { useGetUsersQuery, useCreateUserMutation } from "@/redux/api/userApi";
 import { useGetRolesQuery } from "@/redux/api/roleApi";
 import { GclOperationsDashboardView } from "./GclOperationsDashboardView";
+import { GclProducerProductionDetailTab } from "./GclProducerProductionDetailTab";
 import { GclUserManagement } from "./GclUserManagement";
 import { GclDepartmentManagement } from "./GclDepartmentManagement";
 import GclRoleList from "@/features/template/component/roleList/GclRoleList";
 import PermissionList from "@/features/template/component/permissionList/permissionList";
 import type { ActionButton } from "@/types/tableLayout";
 
-type TabType = "overview" | "facilities" | "departments" | "users" | "roles" | "permissions";
+type TabType = "overview" | "facilities" | "production" | "departments" | "users" | "roles" | "permissions";
 
 export function GclProducerDetail({ producerId }: { producerId: string }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const tabParam = searchParams.get("tab") as TabType | null;
   const [activeTab, setActiveTab] = useState<TabType>(
-    tabParam && ["overview", "facilities", "departments", "users", "roles", "permissions"].includes(tabParam)
+    tabParam && ["overview", "facilities", "production", "departments", "users", "roles", "permissions"].includes(tabParam)
       ? tabParam
       : "overview"
   );
@@ -349,6 +351,7 @@ export function GclProducerDetail({ producerId }: { producerId: string }) {
   const tabs: { id: TabType; label: string; icon: React.ReactNode }[] = [
     { id: "overview", label: "Overview", icon: <LayoutDashboard className="w-4 h-4" /> },
     { id: "facilities", label: `Facilities (${facilities.length})`, icon: <Factory className="w-4 h-4" /> },
+    { id: "production", label: "Production Reporting", icon: <Scale className="w-4 h-4" /> },
     { id: "departments", label: `Departments (${departments.length})`, icon: <Layers className="w-4 h-4" /> },
     { id: "users", label: `Users (${users.length})`, icon: <Users className="w-4 h-4" /> },
     { id: "roles", label: "Roles", icon: <Shield className="w-4 h-4" /> },
@@ -425,6 +428,8 @@ export function GclProducerDetail({ producerId }: { producerId: string }) {
 
       {/* Tab Content */}
       {activeTab === "overview" && <GclOperationsDashboardView producerId={producerId} />}
+
+      {activeTab === "production" && <GclProducerProductionDetailTab producerId={producerId} />}
 
       {activeTab === "facilities" && (
         <TableLayout

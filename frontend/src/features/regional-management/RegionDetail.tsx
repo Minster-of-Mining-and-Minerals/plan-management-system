@@ -33,6 +33,7 @@ import {
   MapPin,
   Info,
   Network,
+  BarChart3,
 } from "lucide-react";
 import { PermissionStats as StatsComponent } from "@/features/template/component/permissionList/Stats";
 import { ResourceGroup as ResourceGroupComponent } from "@/features/template/component/permissionList/ResourceGroup";
@@ -85,12 +86,13 @@ import { cn } from "@/lib/utils";
 import { matchesActiveInactiveFilter } from "@/utils/tableUtils";
 import { sortStructuresByTreeDepth } from "@/utils/structureTreeOrderUtils";
 import RegionalStructureHierarchy from "./RegionalStructureHierarchy";
+import { RegionNationalReportingTab } from "./RegionNationalReportingTab";
 import ExternalStructureTree from "@/features/external-structure/ExternalStructureTree";
 import { pluralizeUnitLabel, resolveStructureLabels } from "@/lib/structureLabels";
 import type { RegionalStructure } from "@/redux/types/region";
 import type { FilterField, ActionButton } from "@/types/tableLayout";
 
-type TabType = "departments" | "users" | "roles" | "permissions" | "branding" | "external";
+type TabType = "departments" | "users" | "roles" | "permissions" | "branding" | "external" | "national-reporting";
 
 export function RegionDetail({ regionId }: { regionId: string }) {
   const router = useRouter();
@@ -99,7 +101,7 @@ export function RegionDetail({ regionId }: { regionId: string }) {
   const tabParam = searchParams.get("tab") as TabType | null;
 
   const [activeTab, setActiveTabState] = useState<TabType>(
-    tabParam && ["departments", "users", "roles", "permissions", "branding", "external"].includes(tabParam)
+    tabParam && ["departments", "users", "roles", "permissions", "branding", "external", "national-reporting"].includes(tabParam)
       ? tabParam
       : "departments"
   );
@@ -521,6 +523,12 @@ export function RegionDetail({ regionId }: { regionId: string }) {
       icon: <Shield className="h-4 w-4" />,
       variant: activeTab === "permissions" ? "default" : "outline",
       onClick: () => setActiveTab("permissions"),
+    },
+    {
+      label: "National Reporting",
+      icon: <BarChart3 className="h-4 w-4" />,
+      variant: activeTab === "national-reporting" ? "default" : "outline",
+      onClick: () => setActiveTab("national-reporting"),
     },
     {
       label: "UI & Configuration",
@@ -1181,6 +1189,14 @@ export function RegionDetail({ regionId }: { regionId: string }) {
       )}
 
       {/* ===================== TAB 5: UI CONFIGURATION & BRANDING ===================== */}
+      {activeTab === "national-reporting" && (
+        <RegionNationalReportingTab
+          regionId={regionId}
+          regionName={region.name}
+          sideActionTabs={sideActionTabs}
+        />
+      )}
+
       {activeTab === "branding" && (
         <div className="space-y-6">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-card p-6 rounded-lg border shadow-xs">
