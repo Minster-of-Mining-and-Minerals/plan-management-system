@@ -17,6 +17,8 @@ import {
   Phone,
   Power,
   RotateCcw,
+  Trash2,
+  AlertTriangle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -43,6 +45,9 @@ import {
   useUpdateUserMutation,
   useToggleUserStatusMutation,
   useResetUserPasswordMutation,
+  useGetCompanyUserRemovalSummaryQuery,
+  useRemoveUserFromCompanyMutation,
+  useDeleteCompanyUserAccountMutation,
 } from "@/redux/api/userApi";
 import {
   useGetCompaniesQuery,
@@ -93,6 +98,10 @@ export function CompanyUserManagement({
 
   const [statusFilter, setStatusFilter] = useState("");
   const [deptFilter, setDeptFilter] = useState("");
+  const [removalTargetUser, setRemovalTargetUser] = useState<User | null>(null);
+  const [alsoRemoveOtherCompanies, setAlsoRemoveOtherCompanies] = useState(false);
+
+  const canSuperAdminDeleteCompanyUser = isSuperAdmin && !session?.user?.company_id;
 
   // Queries
   const {
@@ -134,6 +143,18 @@ export function CompanyUserManagement({
   const [updateUser, { isLoading: isUpdating }] = useUpdateUserMutation();
   const [toggleStatus] = useToggleUserStatusMutation();
   const [resetPassword] = useResetUserPasswordMutation();
+  const [removeUserFromCompany, { isLoading: isRemovingFromCompany }] =
+    useRemoveUserFromCompanyMutation();
+  const [deleteCompanyUserAccount, { isLoading: isDeletingAccount }] =
+    useDeleteCompanyUserAccountMutation();
+
+  const {
+    data: removalSummary,
+    isFetching: isLoadingRemovalSummary,
+  } = useGetCompanyUserRemovalSummaryQuery(
+    { id: removalTargetUser?.user_id || "", company_id: companyId || undefined },
+    { skip: !removalTargetUser || !canSuperAdminDeleteCompanyUser }
+  );
 
   // Create / Edit Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -382,6 +403,21 @@ export function CompanyUserManagement({
                   <RotateCcw className="w-4 h-4" />
                 </Button>
               )}
+
+              {canSuperAdminDeleteCompanyUser && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setAlsoRemoveOtherCompanies(false);
+                    setRemovalTargetUser(user);
+                  }}
+                  className="h-8 w-8 p-0 text-destructive hover:text-destructive hover:bg-destructive/10"
+                  title="Remove / Delete Company User (Super Admin)"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </Button>
+              )}
             </div>
           );
         },
@@ -616,6 +652,172 @@ export function CompanyUserManagement({
               </Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Super Admin Company User Removal / Deletion Dialog */}
+      <Dialog
+        open={Boolean(removalTargetUser)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setRemovalTargetUser(null);
+            setAlsoRemoveOtherCompanies(false);
+          }
+        }}
+      >
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-destructive">
+              <Trash2 className="w-5 h-5" />
+              Remove or Delete Company User
+            </DialogTitle>
+          </DialogHeader>
+
+          {isLoadingRemovalSummary || !removalSummary ? (
+            <div className="py-6 text-center text-xs text-muted-foreground">
+              Checking user memberships and report references...
+            </div>
+          ) : (
+            <div className="space-y-4 text-xs">
+              <div className="rounded-lg border bg-muted/30 p-3 space-y-1">
+                <div className="font-semibold text-sm text-foreground">
+                  {removalSummary.user.full_name}
+                </div>
+                <div className="text-muted-foreground font-mono">
+                  {removalSummary.user.email}
+                </div>
+                <div className="text-muted-foreground pt-1">
+                  Attached data &amp; reports:{" "}
+                  <strong className="text-foreground">
+                    {removalSummary.reference_counts.total}
+                  </strong>{" "}
+                  ({removalSummary.reference_counts.production_reports} production reports,{" "}
+                  {removalSummary.reference_counts.document_reports} document reports,{" "}
+                  {removalSummary.reference_counts.targets} targets)
+                </div>
+              </div>
+
+              {removalSummary.planned_outcome === "hard_deleted" ? (
+                <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-emerald-800 dark:text-emerald-300">
+                  <strong>Complete Deletion:</strong> This user has 0 attached reports or target
+                  history. Deleting the account will permanently remove the user record and free
+                  their email and phone number.
+                </div>
+              ) : (
+                <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-amber-800 dark:text-amber-300">
+                  <strong>Preserved History Deletion:</strong> This user has{" "}
+                  {removalSummary.reference_counts.total} historical record(s). Deleting the
+                  account will deactivate and anonymize the account (freeing email &amp; phone)
+                  while keeping report history intact.
+                </div>
+              )}
+
+              {removalSummary.is_multi_company && (
+                <div className="rounded-lg border border-blue-500/30 bg-blue-500/10 p-3 space-y-2">
+                  <div className="font-semibold text-blue-800 dark:text-blue-300">
+                    Multi-Company User ({removalSummary.companies.length} companies)
+                  </div>
+                  <div className="text-blue-700 dark:text-blue-300">
+                    Also belongs to:{" "}
+                    {removalSummary.other_companies.map((c) => c.company_name).join(", ")}
+                  </div>
+                  <label className="flex items-center gap-2 pt-1 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={alsoRemoveOtherCompanies}
+                      onChange={(e) => setAlsoRemoveOtherCompanies(e.target.checked)}
+                      className="h-4 w-4 rounded border-input accent-destructive"
+                    />
+                    <span className="font-medium text-foreground">
+                      Also remove from all other companies to delete account
+                    </span>
+                  </label>
+                </div>
+              )}
+
+              {removalSummary.account_delete_last_user_warnings.length > 0 && (
+                <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 flex items-start gap-2 text-destructive">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <div>
+                    <strong>Last Active User Warning:</strong> Deleting this account will leave{" "}
+                    {removalSummary.account_delete_last_user_warnings
+                      .map((w) => w.company_name)
+                      .join(", ")}{" "}
+                    with <strong>no active user accounts</strong>.
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          <DialogFooter className="flex flex-wrap gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setRemovalTargetUser(null);
+                setAlsoRemoveOtherCompanies(false);
+              }}
+            >
+              Cancel
+            </Button>
+
+            {removalSummary?.is_multi_company && companyId && (
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={isRemovingFromCompany || isDeletingAccount}
+                onClick={async () => {
+                  try {
+                    await removeUserFromCompany({
+                      id: removalSummary.user.user_id,
+                      company_id: companyId,
+                    }).unwrap();
+                    actionFeedback.success("User removed from this company only.");
+                    setRemovalTargetUser(null);
+                    refetch();
+                  } catch (err: any) {
+                    actionFeedback.error(err?.data?.message || "Failed to remove user.");
+                  }
+                }}
+              >
+                {isRemovingFromCompany ? "Removing..." : "Remove from this company only"}
+              </Button>
+            )}
+
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={
+                !removalSummary ||
+                isLoadingRemovalSummary ||
+                isDeletingAccount ||
+                isRemovingFromCompany ||
+                (removalSummary.is_multi_company && !alsoRemoveOtherCompanies)
+              }
+              onClick={async () => {
+                if (!removalSummary) return;
+                try {
+                  const res = await deleteCompanyUserAccount({
+                    id: removalSummary.user.user_id,
+                    also_remove_other_companies: alsoRemoveOtherCompanies,
+                  }).unwrap();
+                  actionFeedback.success(res?.message || "Company user account deleted.");
+                  setRemovalTargetUser(null);
+                  setAlsoRemoveOtherCompanies(false);
+                  refetch();
+                } catch (err: any) {
+                  actionFeedback.error(err?.data?.message || "Failed to delete account.");
+                }
+              }}
+            >
+              {isDeletingAccount
+                ? "Deleting..."
+                : removalSummary?.planned_outcome === "hard_deleted"
+                ? "Delete User Permanently"
+                : "Delete Account (Keep History)"}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

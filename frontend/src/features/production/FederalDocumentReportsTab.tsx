@@ -312,7 +312,11 @@ export function FederalDocumentReportsTab() {
               </Button>
             ) : (
               <span className="text-[11px] text-muted-foreground">
-                {rep.reviewer?.full_name || "Reviewed"}
+                {rep.reviewer?.full_name
+                  ? `${rep.reviewer.full_name}${
+                      (rep.reviewer as any).email?.endsWith("@removed.invalid") ? " (removed user)" : ""
+                    }`
+                  : "Reviewed"}
               </span>
             )}
           </div>

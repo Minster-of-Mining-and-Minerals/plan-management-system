@@ -2433,6 +2433,86 @@ const getUserDisplayNames = async (req, res) => {
   }
 };
 
+const getCompanyUserRemovalSummaryHandler = async (req, res) => {
+  try {
+    if (!isSuperAdminActor(req)) {
+      return res.status(403).json({
+        success: false,
+        message: "Forbidden: Only Super Admin can inspect company user removal.",
+      });
+    }
+    const companyUserRemovalService = require("../../services/user/companyUserRemovalService");
+    const data = await companyUserRemovalService.getCompanyUserRemovalSummary(
+      req.params.id,
+      req.query.company_id || null
+    );
+    return res.status(200).json({ success: true, data });
+  } catch (error) {
+    return res.status(error.status || 500).json({
+      success: false,
+      message: error.message || "Failed to inspect company user removal.",
+    });
+  }
+};
+
+const removeUserFromCompanyHandler = async (req, res) => {
+  try {
+    if (!isSuperAdminActor(req)) {
+      return res.status(403).json({
+        success: false,
+        message: "Forbidden: Only Super Admin can remove users from companies.",
+      });
+    }
+    const companyUserRemovalService = require("../../services/user/companyUserRemovalService");
+    const data = await companyUserRemovalService.removeUserFromCompany(
+      req.params.id,
+      req.body?.company_id,
+      req.user?.user_id,
+      req.body?.reason || "Removed from company by Super Admin"
+    );
+    return res.status(200).json({
+      success: true,
+      message: "User removed from company successfully.",
+      data,
+    });
+  } catch (error) {
+    return res.status(error.status || 500).json({
+      success: false,
+      message: error.message || "Failed to remove user from company.",
+    });
+  }
+};
+
+const deleteCompanyUserAccountHandler = async (req, res) => {
+  try {
+    if (!isSuperAdminActor(req)) {
+      return res.status(403).json({
+        success: false,
+        message: "Forbidden: Only Super Admin can delete company user accounts.",
+      });
+    }
+    const companyUserRemovalService = require("../../services/user/companyUserRemovalService");
+    const data = await companyUserRemovalService.deleteCompanyUserAccount(req.params.id, {
+      also_remove_other_companies: Boolean(req.body?.also_remove_other_companies),
+      actorUserId: req.user?.user_id,
+      reason: req.body?.reason || "Deleted company user account by Super Admin",
+    });
+    return res.status(200).json({
+      success: true,
+      message:
+        data.outcome === "hard_deleted"
+          ? "Company user account permanently deleted."
+          : "Company user account removed and anonymized (historical reports preserved).",
+      data,
+    });
+  } catch (error) {
+    return res.status(error.status || 500).json({
+      success: false,
+      message: error.message || "Failed to delete company user account.",
+    });
+  }
+};
+
 module.exports = {
   createUser,
   getUsers,
@@ -2444,4 +2524,7 @@ module.exports = {
   resetUserPassword,
   getProfile,
   updateProfile,
+  getCompanyUserRemovalSummaryHandler,
+  removeUserFromCompanyHandler,
+  deleteCompanyUserAccountHandler,
 };

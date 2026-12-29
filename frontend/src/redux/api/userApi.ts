@@ -176,8 +176,93 @@ export const userApi = baseApi.injectEndpoints({
         body,
       }),
     }),
+
+    /** ---------------------------
+     * SUPER ADMIN: COMPANY USER REMOVAL & DELETION
+     * --------------------------- */
+    getCompanyUserRemovalSummary: builder.query<
+      CompanyUserRemovalSummary,
+      { id: string; company_id?: string }
+    >({
+      query: ({ id, company_id }) => ({
+        url: `/users/${id}/company-removal-summary`,
+        method: "GET",
+        params: company_id ? { company_id } : undefined,
+      }),
+      transformResponse: (response: { success: boolean; data: CompanyUserRemovalSummary }) =>
+        response.data,
+    }),
+
+    removeUserFromCompany: builder.mutation<
+      any,
+      { id: string; company_id: string; reason?: string }
+    >({
+      query: ({ id, company_id, reason }) => ({
+        url: `/users/${id}/remove-from-company`,
+        method: "POST",
+        body: { company_id, reason },
+      }),
+      invalidatesTags: ["User"],
+    }),
+
+    deleteCompanyUserAccount: builder.mutation<
+      any,
+      { id: string; also_remove_other_companies?: boolean; reason?: string }
+    >({
+      query: ({ id, also_remove_other_companies, reason }) => ({
+        url: `/users/${id}/company-account`,
+        method: "DELETE",
+        body: { also_remove_other_companies, reason },
+      }),
+      invalidatesTags: ["User"],
+    }),
   }),
 });
+
+export interface CompanyUserRemovalSummary {
+  user: {
+    user_id: string;
+    full_name: string;
+    email: string;
+    phone_number: string | null;
+    is_active: boolean;
+    last_login_at: string | null;
+    primary_company_id: string | null;
+  };
+  companies: Array<{
+    company_id: string;
+    company_name: string;
+    company_code: string;
+    is_primary: boolean;
+    is_active: boolean;
+  }>;
+  other_companies: Array<{
+    company_id: string;
+    company_name: string;
+    company_code: string;
+  }>;
+  is_multi_company: boolean;
+  reference_counts: {
+    production_reports: number;
+    document_reports: number;
+    targets: number;
+    amendments: number;
+    approval_history: number;
+    assignments: number;
+    total: number;
+  };
+  planned_outcome: "hard_deleted" | "removed_kept_history";
+  last_user_warnings: Array<{
+    company_id: string;
+    company_name: string;
+    company_code: string;
+  }>;
+  account_delete_last_user_warnings: Array<{
+    company_id: string;
+    company_name: string;
+    company_code: string;
+  }>;
+}
 
 export const {
   useGetUsersQuery,
@@ -193,4 +278,7 @@ export const {
   useGetUserPositionsQuery,
   useExportUsersMutation,
   useChangePasswordMutation,
+  useGetCompanyUserRemovalSummaryQuery,
+  useRemoveUserFromCompanyMutation,
+  useDeleteCompanyUserAccountMutation,
 } = userApi;

@@ -11,6 +11,9 @@ const {
   getProfile,
   updateProfile,
   getUserDisplayNames,
+  getCompanyUserRemovalSummaryHandler,
+  removeUserFromCompanyHandler,
+  deleteCompanyUserAccountHandler,
 } = require("../../controllers/user/userController");
 const {
   authenticateToken,
@@ -287,5 +290,10 @@ router.post(
   ]),
   resetUserPassword
 );
+
+// Super Admin only: Company user removal preview, single-company removal, and full account deletion
+router.get("/:id/company-removal-summary", getCompanyUserRemovalSummaryHandler);
+router.post("/:id/remove-from-company", removeUserFromCompanyHandler);
+router.delete("/:id/company-account", deleteCompanyUserAccountHandler);
 
 module.exports = router;
