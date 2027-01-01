@@ -89,6 +89,11 @@ export interface ShortTermDivision {
     review_comment?: string | null;
     reviewed_at?: string | null;
     approver_structure_id?: string | null;
+    approver_department_name?: string | null;
+    reviewed_by_name?: string | null;
+    validated_by_name?: string | null;
+    approved_by_name?: string | null;
+    waiting_for_names?: string[];
     /** Only approved reports count toward progress and dashboards. */
     counts_in_progress?: boolean;
     can_approve?: boolean;

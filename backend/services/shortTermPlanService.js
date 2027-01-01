@@ -811,7 +811,12 @@ class ShortTermPlanService {
             {
               model: ShortTermPeriodReport,
               as: "reports",
-              include: [{ model: User, as: "submittedByUser", attributes: ["user_id", "full_name", "email"] }],
+              include: [
+                { model: User, as: "submittedByUser", attributes: ["user_id", "full_name", "email"] },
+                { model: User, as: "reviewedByUser", attributes: ["user_id", "full_name", "email"] },
+                { model: User, as: "validatedByUser", attributes: ["user_id", "full_name", "email"] },
+                { model: InternalStructure, as: "approverDepartment", attributes: ["internal_structure_id", "name"] },
+              ],
             },
           ],
         },
@@ -837,8 +842,7 @@ class ShortTermPlanService {
     const kpiFreq = normalizeFrequency(item.reporting_frequency || plan?.default_frequency || "weekly");
     const todayGc = getTodayDateInAddisAbaba();
 
-    item.assignments = (item.assignments || [])
-      .filter((a) => {
+    const filteredAssignments = (item.assignments || []).filter((a) => {
         if (!viewCaps.hasViewAll) {
           if ((viewCaps.hasApprove || viewCaps.hasValidate) && assignmentMatchesApprovalScope(a, approvalSubtreeIds, currentUser, scope.isSuperAdmin, viewCaps)) {
             return true;
@@ -849,8 +853,39 @@ class ShortTermPlanService {
           return false;
         }
         return isOwnerSector || assignmentMatchesScope(a, scope.visibleStructureIds, currentUser);
-      })
-      .map((a) => {
+      });
+
+    // Resolve waiting-for approver / validator names for pending reports
+    const deptApproversCache = new Map();
+    const sectorValidatorsCache = new Map();
+    for (const a of filteredAssignments) {
+      for (const r of a.reports || []) {
+        if (r.review_status === "pending_approval" && r.approver_structure_id) {
+          if (!deptApproversCache.has(r.approver_structure_id)) {
+            const approvers = await shortTermReportApproval.loadDepartmentApprovers(r.approver_structure_id);
+            deptApproversCache.set(
+              r.approver_structure_id,
+              approvers.map((u) => u.full_name || u.email).filter(Boolean)
+            );
+          }
+          r.waiting_for_names = deptApproversCache.get(r.approver_structure_id) || [];
+        } else if (r.review_status === "pending_validation") {
+          const secId = a.government_structure_id || plan?.government_structure_id || null;
+          if (secId) {
+            if (!sectorValidatorsCache.has(secId)) {
+              const validators = await shortTermReportApproval.loadSectorValidators(secId);
+              sectorValidatorsCache.set(
+                secId,
+                validators.map((u) => u.full_name || u.email).filter(Boolean)
+              );
+            }
+            r.waiting_for_names = sectorValidatorsCache.get(secId) || [];
+          }
+        }
+      }
+    }
+
+    item.assignments = filteredAssignments.map((a) => {
       const effFreq = normalizeFrequency(a.reporting_frequency_override || kpiFreq);
       const divisions = generateShortTermDivisions(plan.start_date, plan.end_date, effFreq, plan.calendar_system);
       const actorContext = {

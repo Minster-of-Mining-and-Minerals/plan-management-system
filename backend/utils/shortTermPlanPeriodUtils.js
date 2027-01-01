@@ -384,6 +384,16 @@ function summarizeAssignmentProgress(kpi, assignment, divisions, reports = [], w
               review_comment: report.review_comment || null,
               reviewed_at: report.reviewed_at || null,
               approver_structure_id: report.approver_structure_id || null,
+              approver_department_name: report.approverDepartment?.name || null,
+              reviewed_by_name: report.reviewedByUser?.full_name || report.reviewedByUser?.email || null,
+              validated_by_name: report.validatedByUser?.full_name || report.validatedByUser?.email || null,
+              approved_by_name:
+                report.validatedByUser?.full_name ||
+                report.validatedByUser?.email ||
+                report.reviewedByUser?.full_name ||
+                report.reviewedByUser?.email ||
+                null,
+              waiting_for_names: Array.isArray(report.waiting_for_names) ? report.waiting_for_names : [],
               has_approved_snapshot: Boolean(report.has_approved_snapshot),
               approved_reported_actual: report.approved_reported_actual ?? null,
               approved_achievement_percent: report.approved_achievement_percent ?? null,

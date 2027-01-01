@@ -219,7 +219,7 @@ export default function UserDetailView({
   );
 
   const { data: internalStructures = EMPTY_STRUCTURES } = useGetInternalStructuresQuery(
-    { government_structure_id: selectedGovId || undefined, is_active: true },
+    { government_structure_id: selectedGovId || undefined, is_active: true, sector_scope: "self" },
     { skip: isRegionalUser || !selectedGovId }
   );
 
@@ -873,7 +873,13 @@ export default function UserDetailView({
                           control={form.control}
                           name="government_structure_id"
                           render={({ field }) => (
-                            <Select onValueChange={field.onChange} value={field.value || ""}>
+                            <Select
+                              onValueChange={(val) => {
+                                field.onChange(val);
+                                form.setValue("internal_structure_id", "");
+                              }}
+                              value={field.value || ""}
+                            >
                               <SelectTrigger className="w-full">
                                 <SelectValue placeholder="Select sector structure" />
                               </SelectTrigger>

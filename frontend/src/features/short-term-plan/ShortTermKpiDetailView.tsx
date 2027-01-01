@@ -94,6 +94,42 @@ import {
 import { toast } from "sonner";
 import { ReportReviewBadge } from "./ReportReviewBadge";
 
+function renderReviewStatusWithActor(rep: any) {
+  if (!rep) return null;
+  const status = rep.review_status || "approved";
+  const waitingNames: string[] = Array.isArray(rep.waiting_for_names) ? rep.waiting_for_names : [];
+  const deptName: string | null = rep.approver_department_name || null;
+  const approvedBy: string | null = rep.approved_by_name || rep.validated_by_name || rep.reviewed_by_name || null;
+
+  let actorText: string | null = null;
+  let actorClass = "text-slate-500";
+  if (status === "pending_approval") {
+    const target = waitingNames.length > 0 ? waitingNames.join(", ") : deptName || "approver";
+    actorText = `Waiting for ${target}${waitingNames.length > 0 && deptName ? ` (${deptName})` : ""} for approval`;
+    actorClass = "text-amber-700";
+  } else if (status === "pending_validation") {
+    const target = waitingNames.length > 0 ? waitingNames.join(", ") : "sector validator";
+    actorText = `Waiting for ${target} for validation`;
+    actorClass = "text-indigo-700";
+  } else if (status === "approved" || status === "submitted") {
+    actorText = approvedBy ? `Approved by ${approvedBy}` : "Auto-approved";
+    actorClass = "text-emerald-700";
+  }
+
+  return (
+    <div className="mt-1 flex flex-col gap-0.5">
+      <div>
+        <ReportReviewBadge status={rep.review_status} compact />
+      </div>
+      {actorText && (
+        <span className={`text-[10px] font-medium leading-tight ${actorClass}`}>
+          {actorText}
+        </span>
+      )}
+    </div>
+  );
+}
+
 interface ShortTermKpiDetailViewProps {
   kpiId: string;
 }
@@ -831,9 +867,7 @@ export function ShortTermKpiDetailView({ kpiId }: ShortTermKpiDetailViewProps) {
                             <span className="block text-[10px] font-normal text-slate-400">
                               {div.display_start_date} → {div.display_end_date}
                             </span>
-                            <div className="mt-1">
-                              <ReportReviewBadge status={rep.review_status} compact />
-                            </div>
+                            {renderReviewStatusWithActor(rep)}
                           </td>
                           <td className="px-4 py-3 font-mono">{div.planned_target ?? "—"}</td>
                           <td className="px-4 py-3 font-mono font-bold" style={{ color: app.color }}>
@@ -1123,9 +1157,7 @@ export function ShortTermKpiDetailView({ kpiId }: ShortTermKpiDetailViewProps) {
                               <span className="block text-[10px] font-normal text-slate-400">
                                 {div.display_start_date} → {div.display_end_date}
                               </span>
-                              <div className="mt-1">
-                                <ReportReviewBadge status={rep.review_status} compact />
-                              </div>
+                              {renderReviewStatusWithActor(rep)}
                             </td>
                             <td className="px-4 py-3 font-mono">
                               {div.planned_target !== null && div.planned_target !== undefined
@@ -1533,13 +1565,11 @@ export function ShortTermKpiDetailView({ kpiId }: ShortTermKpiDetailViewProps) {
                                 variant="solid"
                               />
                             </div>
-                            <div className="flex items-center justify-between gap-2 pt-1">
+                            <div className="flex items-start justify-between gap-2 pt-1">
                               <p className="text-xs text-muted-foreground">
                                 Period {idx + 1} of {selectedMonth.divisions.length}
                               </p>
-                              {div.report && (
-                                <ReportReviewBadge status={div.report.review_status} compact />
-                              )}
+                              {div.report && renderReviewStatusWithActor(div.report)}
                             </div>
                           </CardHeader>
 

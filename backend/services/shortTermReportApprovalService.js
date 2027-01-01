@@ -1170,6 +1170,7 @@ module.exports = {
   resolveApprovalGate,
   resolveReporterDepartmentId,
   resolveSectorIdForReport,
+  loadDepartmentApprovers,
   loadSectorValidators,
   applyGateOnSubmit,
   reviewReport,
