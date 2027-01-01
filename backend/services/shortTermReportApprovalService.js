@@ -59,7 +59,7 @@ function userCanValidatePermission(user) {
  * 2. Otherwise fall back to the assignment's department, assigned user's
  *    department, or submitter's department.
  */
-async function resolveReporterDepartmentId(assignment, submitter, transaction = null) {
+async function resolveReporterDepartmentId(assignment, submitter, transaction = null, previousSubmitterId = null) {
   const deptIds = [
     assignment?.internal_structure_id,
     ...(Array.isArray(assignment?.internal_structure_ids) ? assignment.internal_structure_ids : []),
@@ -73,6 +73,26 @@ async function resolveReporterDepartmentId(assignment, submitter, transaction = 
       const subtree = await collectDepartmentSubtreeIds(parentDeptId, transaction);
       if (subtree.has(submitter.internal_structure_id)) {
         return submitter.internal_structure_id;
+      }
+    }
+  }
+
+  // If updated by an admin or parent-level user outside the assigned subtree,
+  // preserve the original leaf reporter's department if available.
+  if (previousSubmitterId && previousSubmitterId !== submitter?.user_id) {
+    const prevUser = await User.findByPk(previousSubmitterId, {
+      attributes: ["user_id", "internal_structure_id"],
+      transaction,
+    });
+    if (prevUser?.internal_structure_id) {
+      if (deptIds.length === 0 || deptIds.includes(prevUser.internal_structure_id)) {
+        return prevUser.internal_structure_id;
+      }
+      for (const parentDeptId of deptIds) {
+        const subtree = await collectDepartmentSubtreeIds(parentDeptId, transaction);
+        if (subtree.has(prevUser.internal_structure_id)) {
+          return prevUser.internal_structure_id;
+        }
       }
     }
   }
@@ -244,9 +264,9 @@ function approvalsLink() {
  * in the hierarchy but a sector validator exists, or approved automatically
  * when neither exists.
  */
-async function applyGateOnSubmit({ report, assignment, kpi, submitter, io = null, transaction = null }) {
+async function applyGateOnSubmit({ report, assignment, kpi, submitter, previousSubmitterId = null, io = null, transaction = null }) {
   const sectorId = await resolveSectorIdForReport(assignment, submitter, kpi, transaction);
-  const reporterDeptId = await resolveReporterDepartmentId(assignment, submitter, transaction);
+  const reporterDeptId = await resolveReporterDepartmentId(assignment, submitter, transaction, previousSubmitterId);
   let gate = reporterDeptId ? await resolveApprovalGate(reporterDeptId, transaction, sectorId) : null;
   if (!gate && !reporterDeptId && sectorId) {
     // Sector-level assignment without a department: check top-level departments in the sector organogram
@@ -316,6 +336,10 @@ async function applyGateOnSubmit({ report, assignment, kpi, submitter, io = null
         validated_by: null,
         validated_at: null,
         review_comment: null,
+        has_approved_snapshot: true,
+        approved_submission_type: report.submission_type,
+        approved_reported_actual: report.reported_actual,
+        approved_achievement_percent: report.achievement_percent,
       },
       { transaction }
     );
@@ -575,6 +599,14 @@ async function reviewReport(reportId, decision, { user, req = null, comment = nu
     reviewed_by: user.user_id,
     reviewed_at: new Date(),
     review_comment: trimmed || null,
+    ...(decision === REVIEW_STATUS.APPROVED
+      ? {
+          has_approved_snapshot: true,
+          approved_submission_type: report.submission_type,
+          approved_reported_actual: report.reported_actual,
+          approved_achievement_percent: report.achievement_percent,
+        }
+      : {}),
   });
 
   if (report.submitted_by) {
@@ -632,6 +664,10 @@ async function validateReport(reportId, { user, req = null, comment = null, io =
     reviewed_by: report.reviewed_by || user.user_id,
     reviewed_at: report.reviewed_at || now,
     review_comment: trimmed || report.review_comment || null,
+    has_approved_snapshot: true,
+    approved_submission_type: report.submission_type,
+    approved_reported_actual: report.reported_actual,
+    approved_achievement_percent: report.achievement_percent,
   });
 
   if (report.submitted_by) {

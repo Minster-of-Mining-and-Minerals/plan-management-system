@@ -199,6 +199,11 @@ export function ShortTermApprovalsView() {
                             {r.kpi?.code || "KPI"}
                           </span>
                           <ReportReviewBadge status={r.review_status} />
+                          {r.has_approved_snapshot && r.review_status !== "approved" && (
+                            <span className="rounded-full bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                              Updated (Prev Approved: {r.approved_reported_actual ?? "—"})
+                            </span>
+                          )}
                         </div>
                         <h2 className="text-base font-semibold text-foreground">{r.kpi?.title || "Untitled KPI"}</h2>
                         <p className="text-xs text-muted-foreground">

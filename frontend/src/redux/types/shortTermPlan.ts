@@ -125,6 +125,9 @@ export interface ShortTermApprovalItem {
   review_status: string;
   review_comment: string | null;
   reviewed_at: string | null;
+  has_approved_snapshot?: boolean;
+  approved_reported_actual?: number | null;
+  approved_achievement_percent?: number | null;
   kpi?: {
     short_term_kpi_id: string;
     title: string;

@@ -71,6 +71,10 @@ module.exports = (sequelize, DataTypes) => {
       validated_at: { type: DataTypes.DATE, allowNull: true },
       review_comment: { type: DataTypes.TEXT, allowNull: true },
       approver_structure_id: { type: DataTypes.UUID, allowNull: true },
+      has_approved_snapshot: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+      approved_submission_type: { type: DataTypes.STRING(30), allowNull: true },
+      approved_reported_actual: { type: DataTypes.FLOAT, allowNull: true },
+      approved_achievement_percent: { type: DataTypes.FLOAT, allowNull: true },
     },
     {
       sequelize,

@@ -202,7 +202,38 @@ function generateShortTermDivisions(startDateStr, endDateStr, frequency = "weekl
  */
 function isReportCountable(report) {
   const status = report?.review_status;
-  return status === "approved" || status === "submitted" || !status;
+  return (
+    status === "approved" ||
+    status === "submitted" ||
+    !status ||
+    Boolean(report?.has_approved_snapshot)
+  );
+}
+
+function getEffectiveCountableValues(report) {
+  if (!report) {
+    return { submission_type: null, reported_actual: null, achievement_percent: null };
+  }
+  const status = report.review_status;
+  if (status === "approved" || status === "submitted" || !status) {
+    return {
+      submission_type: report.submission_type,
+      reported_actual: report.reported_actual,
+      achievement_percent: report.achievement_percent,
+    };
+  }
+  if (report.has_approved_snapshot) {
+    return {
+      submission_type: report.approved_submission_type || report.submission_type,
+      reported_actual: report.approved_reported_actual ?? null,
+      achievement_percent: report.approved_achievement_percent ?? null,
+    };
+  }
+  return {
+    submission_type: report.submission_type,
+    reported_actual: report.reported_actual,
+    achievement_percent: report.achievement_percent,
+  };
 }
 
 function resolveReportReviewFlags(report, actorContext = null) {
@@ -313,12 +344,13 @@ function summarizeAssignmentProgress(kpi, assignment, divisions, reports = [], w
     if (report && report.review_status === "rejected") rejectedCount += 1;
 
     if (report && isReportCountable(report)) {
-      if (report.submission_type === "narrative_only") {
+      const eff = getEffectiveCountableValues(report);
+      if (eff.submission_type === "narrative_only") {
         narrativeOnlyCount += 1;
-      } else if (report.reported_actual !== null && report.reported_actual !== undefined) {
+      } else if (eff.reported_actual !== null && eff.reported_actual !== undefined) {
         numericReportsCount += 1;
-        numericActualSum += Number(report.reported_actual);
-        latestNumericActual = Number(report.reported_actual);
+        numericActualSum += Number(eff.reported_actual);
+        latestNumericActual = Number(eff.reported_actual);
       }
     }
 
@@ -352,6 +384,9 @@ function summarizeAssignmentProgress(kpi, assignment, divisions, reports = [], w
               review_comment: report.review_comment || null,
               reviewed_at: report.reviewed_at || null,
               approver_structure_id: report.approver_structure_id || null,
+              has_approved_snapshot: Boolean(report.has_approved_snapshot),
+              approved_reported_actual: report.approved_reported_actual ?? null,
+              approved_achievement_percent: report.approved_achievement_percent ?? null,
               counts_in_progress: isReportCountable(report),
               can_approve: flags.can_approve,
               can_validate: flags.can_validate,
@@ -507,6 +542,7 @@ function summarizeAssignmentByPeriodScope(kpi, assignment, divisions, reports = 
 
 module.exports = {
   isReportCountable,
+  getEffectiveCountableValues,
   canUserViewShortTermReport,
   resolveReportReviewFlags,
   VALID_FREQUENCIES,

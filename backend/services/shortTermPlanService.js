@@ -883,8 +883,14 @@ class ShortTermPlanService {
           }
           if (d.report && d.report.counts_in_progress !== false) {
             reportedCount += 1;
-            if (d.report.reported_actual !== null && d.report.reported_actual !== undefined) {
-              monthActual += Number(d.report.reported_actual);
+            const effActual =
+              d.report.review_status === "approved" || d.report.review_status === "submitted" || !d.report.review_status
+                ? d.report.reported_actual
+                : d.report.has_approved_snapshot
+                ? d.report.approved_reported_actual
+                : d.report.reported_actual;
+            if (effActual !== null && effActual !== undefined) {
+              monthActual += Number(effActual);
               hasMonthActual = true;
             }
           }
@@ -894,9 +900,26 @@ class ShortTermPlanService {
         if (evalMode === "percentage" && hasMonthActual) {
           const lastNumeric = [...childDivs]
             .reverse()
-            .find((d) => d.report?.reported_actual != null && d.report.counts_in_progress !== false);
-          if (lastNumeric?.report?.reported_actual != null) {
-            monthActual = Number(lastNumeric.report.reported_actual);
+            .find((d) => {
+              if (!d.report || d.report.counts_in_progress === false) return false;
+              const effActual =
+                d.report.review_status === "approved" || d.report.review_status === "submitted" || !d.report.review_status
+                  ? d.report.reported_actual
+                  : d.report.has_approved_snapshot
+                  ? d.report.approved_reported_actual
+                  : d.report.reported_actual;
+              return effActual != null;
+            });
+          if (lastNumeric?.report) {
+            const effActual =
+              lastNumeric.report.review_status === "approved" ||
+              lastNumeric.report.review_status === "submitted" ||
+              !lastNumeric.report.review_status
+                ? lastNumeric.report.reported_actual
+                : lastNumeric.report.approved_reported_actual;
+            if (effActual != null) {
+              monthActual = Number(effActual);
+            }
           }
         }
 
@@ -1196,6 +1219,7 @@ class ShortTermPlanService {
       },
     });
 
+    const previousSubmitterId = existing?.submitted_by || null;
     let saved;
     if (existing) {
       await existing.update({
@@ -1236,6 +1260,7 @@ class ShortTermPlanService {
       assignment,
       kpi,
       submitter,
+      previousSubmitterId,
       io: options.io || null,
     });
     const result = saved.toJSON();
