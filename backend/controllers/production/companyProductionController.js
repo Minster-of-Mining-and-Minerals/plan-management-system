@@ -191,6 +191,24 @@ async function saveTargetHierarchyHandler(req, res, next) {
       userId: req.user ? req.user.user_id : null,
     });
 
+    const rootTarget = Array.isArray(savedTargets)
+      ? savedTargets.find((t) => t.target_period_type === "year") || savedTargets[0]
+      : null;
+
+    await safeRecordAudit(req, {
+      module: AUDIT_MODULES.COMPANY_PRODUCTIONS,
+      action: rootTarget && Number(rootTarget.version_number || 1) > 1 ? "target_hierarchy_updated" : "target_hierarchy_created",
+      entityType: "company_production_assignment",
+      entityId: assignmentId,
+      description: `Ministry ${rootTarget && Number(rootTarget.version_number || 1) > 1 ? "updated" : "saved"} production target hierarchy (v${rootTarget?.version_number || 1})`,
+      metadata: {
+        version_number: rootTarget?.version_number || 1,
+        root_target_quantity: rootTarget ? Number(rootTarget.target_quantity) : null,
+        revision_reason: revision_reason || null,
+        updated_by: req.user ? req.user.user_id : null,
+      },
+    });
+
     return res.status(200).json({
       success: true,
       message: "Production target hierarchy saved successfully.",

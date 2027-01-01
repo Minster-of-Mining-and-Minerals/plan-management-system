@@ -592,32 +592,33 @@ function CompanyProductionAssignmentsInner({
     return sum;
   }, [childQuantities, displayedChildPeriods]);
 
-  const parentQuantityNum = parseFloat(annualQuantity) || 0;
-  const unallocatedRemainder = parentQuantityNum - calculatedChildSum;
-  const isOverAllocated = calculatedChildSum > parentQuantityNum + 0.0001;
+  const parentQuantityNum = parseFloat(annualQuantity);
+  const validParentQuantity = isNaN(parentQuantityNum) ? 0 : parentQuantityNum;
+  const unallocatedRemainder = validParentQuantity - calculatedChildSum;
+  const isOverAllocated = calculatedChildSum > validParentQuantity + 0.0001;
   const isUnderAllocated =
-    displayedChildPeriods.length > 0 && parentQuantityNum > 0 && calculatedChildSum < parentQuantityNum - 0.0001;
+    displayedChildPeriods.length > 0 && !isNaN(parentQuantityNum) && parentQuantityNum >= 0 && calculatedChildSum < validParentQuantity - 0.0001;
 
   const handleSaveTargets = async (e: React.FormEvent) => {
     e.preventDefault();
     setTargetError("");
 
     if (!targetModalAssignment || !effectiveRootPeriod) return;
-    if (!parentQuantityNum || parentQuantityNum <= 0) {
-      setTargetError("Annual Target quantity must be a positive number.");
+    if (isNaN(parentQuantityNum) || parentQuantityNum < 0) {
+      setTargetError("Annual Target quantity must be zero or a positive number.");
       return;
     }
 
     if (isOverAllocated) {
       setTargetError(
-        `Sum of child targets (${calculatedChildSum}) exceeds Annual Target (${parentQuantityNum}).`
+        `Sum of child targets (${calculatedChildSum}) exceeds Annual Target (${validParentQuantity}).`
       );
       return;
     }
 
     if (isUnderAllocated) {
       setTargetError(
-        `Sum of child targets (${calculatedChildSum}) must equal Annual Target (${parentQuantityNum}).`
+        `Sum of child targets (${calculatedChildSum}) must equal Annual Target (${validParentQuantity}).`
       );
       return;
     }
@@ -625,10 +626,10 @@ function CompanyProductionAssignmentsInner({
     if (displayedChildPeriods.length > 0) {
       const emptyChild = displayedChildPeriods.find((cp) => {
         const val = parseFloat(childQuantities[cp.period_label] || "");
-        return isNaN(val) || val <= 0;
+        return isNaN(val) || val < 0;
       });
       if (emptyChild) {
-        setTargetError(`Please enter a positive target quantity for '${emptyChild.period_label}'.`);
+        setTargetError(`Please enter a non-negative target quantity (0 or greater) for '${emptyChild.period_label}'.`);
         return;
       }
     }
@@ -648,7 +649,7 @@ function CompanyProductionAssignmentsInner({
         period_label: effectiveRootPeriod.period_label,
         period_start_date: effectiveRootPeriod.period_start_date,
         period_end_date: effectiveRootPeriod.period_end_date,
-        target_quantity: parentQuantityNum,
+        target_quantity: validParentQuantity,
         unit_id: targetModalAssignment.default_reporting_unit_id || targetModalAssignment.productionItem?.base_unit_id,
         children: childrenPayload,
       },
@@ -809,6 +810,15 @@ function CompanyProductionAssignmentsInner({
                   {rootTarget.unit?.symbol || "units"}
                 </span>
                 <span className="text-[10px] font-mono text-muted-foreground">v{rootTarget.version_number}</span>
+                {Number(rootTarget.version_number || 1) > 1 && (
+                  <Badge
+                    variant="outline"
+                    className="bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30 text-[10px]"
+                    title={`Updated by ${(rootTarget as any).reviewer?.full_name || (rootTarget as any).creator?.full_name || (rootTarget as any).creator?.email || "Admin"}${rootTarget.revision_reason ? ` — ${rootTarget.revision_reason}` : ""}`}
+                  >
+                    Updated
+                  </Badge>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-1">

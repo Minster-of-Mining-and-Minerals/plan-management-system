@@ -1565,7 +1565,20 @@ export function FederalProductionReportsView() {
                       <td className="py-3 px-4 font-medium">{row.item_name}</td>
                       <td className="py-3 px-4 whitespace-nowrap">{row.period_label}</td>
                       <td className="py-3 px-4 text-right font-mono">
-                        {isExp ? "Not needed" : row.target_quantity !== null ? `${Number(row.target_quantity).toLocaleString()} ${row.unit_symbol}` : "—"}
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <span>
+                            {isExp ? "Not needed" : row.target_quantity !== null ? `${Number(row.target_quantity).toLocaleString()} ${row.unit_symbol}` : "—"}
+                          </span>
+                          {!isExp && row.is_target_revised && (
+                            <Badge
+                              variant="outline"
+                              className="bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30 text-[10px]"
+                              title={`Target updated to v${row.target_version}${row.target_updated_by ? ` by ${row.target_updated_by}` : ""}${row.target_revision_reason ? ` — ${row.target_revision_reason}` : ""}`}
+                            >
+                              Updated v{row.target_version}
+                            </Badge>
+                          )}
+                        </div>
                       </td>
                       <td className="py-3 px-4 text-right font-mono font-bold">
                         {row.actual_reported !== null ? `${Number(row.actual_reported).toLocaleString()} ${row.unit_symbol}` : "—"}

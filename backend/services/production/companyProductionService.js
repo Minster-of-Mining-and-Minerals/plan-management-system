@@ -192,11 +192,19 @@ async function listAssignments(query = {}) {
       {
         model: CompanyProductionTarget,
         as: "targets",
+        where: { status: { [Op.ne]: "superseded" } },
         required: false,
-        include: [{ model: GoldMeasurementUnit, as: "unit" }],
+        include: [
+          { model: GoldMeasurementUnit, as: "unit" },
+          { model: User, as: "creator", attributes: ["user_id", "full_name", "email"], required: false },
+          { model: User, as: "reviewer", attributes: ["user_id", "full_name", "email"], required: false },
+        ],
       },
     ],
-    order: [["created_at", "DESC"]],
+    order: [
+      ["created_at", "DESC"],
+      [{ model: CompanyProductionTarget, as: "targets" }, "version_number", "DESC"],
+    ],
   });
 
   const assignmentIds = rows.map((r) => r.assignment_id).filter(Boolean);
@@ -378,10 +386,16 @@ async function getAssignmentById(assignmentId) {
       {
         model: CompanyProductionTarget,
         as: "targets",
+        where: { status: { [Op.ne]: "superseded" } },
         required: false,
-        include: [{ model: GoldMeasurementUnit, as: "unit" }],
+        include: [
+          { model: GoldMeasurementUnit, as: "unit" },
+          { model: User, as: "creator", attributes: ["user_id", "full_name", "email"], required: false },
+          { model: User, as: "reviewer", attributes: ["user_id", "full_name", "email"], required: false },
+        ],
       },
     ],
+    order: [[{ model: CompanyProductionTarget, as: "targets" }, "version_number", "DESC"]],
   });
 
   if (!assignment) {
@@ -964,8 +978,8 @@ async function saveTargetHierarchy({ assignmentId, targets, revisionReason, user
       }
 
       const numQuantity = Number(target_quantity);
-      if (isNaN(numQuantity) || numQuantity <= 0) {
-        const err = new Error(`Target quantity for '${period_label}' must be a positive number.`);
+      if (isNaN(numQuantity) || numQuantity < 0) {
+        const err = new Error(`Target quantity for '${period_label}' must be zero or a positive number.`);
         err.status = 400;
         throw err;
       }
@@ -1036,6 +1050,8 @@ async function saveTargetHierarchy({ assignmentId, targets, revisionReason, user
           status: "approved",
           revision_reason: revisionReason || null,
           created_by: userId,
+          reviewed_by: userId || null,
+          reviewed_at: new Date(),
         },
         { transaction: t }
       );
@@ -1052,6 +1068,21 @@ async function saveTargetHierarchy({ assignmentId, targets, revisionReason, user
     for (const rootTarget of targets) {
       await insertTargetNode(rootTarget, null, null);
     }
+
+    await CompanyProductionTargetApprovalHistory.create(
+      {
+        assignment_id: assignmentId,
+        version_number: newVersion,
+        action: latestTarget ? "revised" : "approved",
+        previous_status: latestTarget ? latestTarget.status : null,
+        new_status: "approved",
+        comments: revisionReason
+          ? `Ministry target ${latestTarget ? "updated" : "configured"}: ${revisionReason}`
+          : `Ministry target ${latestTarget ? "updated" : "configured"} (v${newVersion})`,
+        actor_id: userId || null,
+      },
+      { transaction: t }
+    );
   });
 
   return await getTargetsByAssignment(assignmentId, newVersion);
@@ -1854,7 +1885,11 @@ async function calculateProductionPerformance({
       status: approvedStatusList,
       target_period_type: "year",
     },
-    include: [{ model: GoldMeasurementUnit, as: "unit" }],
+    include: [
+      { model: GoldMeasurementUnit, as: "unit" },
+      { model: User, as: "creator", attributes: ["user_id", "full_name", "email"], required: false },
+      { model: User, as: "reviewer", attributes: ["user_id", "full_name", "email"], required: false },
+    ],
     order: [["version_number", "DESC"], ["period_start_date", "ASC"]],
   });
 
@@ -2181,6 +2216,17 @@ async function calculateProductionPerformance({
     },
     report_count: submittedReportCount,
     target_version: target ? target.version_number : null,
+    target_metadata: latestRootTarget
+      ? {
+          version_number: latestRootTarget.version_number || 1,
+          is_revised: (latestRootTarget.version_number || 1) > 1 || Boolean(latestRootTarget.is_amendment),
+          revision_reason: latestRootTarget.revision_reason || null,
+          updated_by_id: latestRootTarget.reviewed_by || latestRootTarget.created_by || null,
+          updated_by_name: latestRootTarget.reviewer?.full_name || latestRootTarget.creator?.full_name || null,
+          updated_by_email: latestRootTarget.reviewer?.email || latestRootTarget.creator?.email || null,
+          updated_at: latestRootTarget.updated_at || latestRootTarget.created_at || null,
+        }
+      : null,
   };
 }
 
@@ -2215,6 +2261,7 @@ async function getFederalDashboard(query = {}) {
       {
         model: CompanyProductionTarget,
         as: "targets",
+        where: { status: { [Op.ne]: "superseded" } },
         required: false,
         include: [{ model: GoldMeasurementUnit, as: "unit" }],
       },
@@ -2401,6 +2448,7 @@ async function getCompanyDashboard(companyId, query = {}) {
       {
         model: CompanyProductionTarget,
         as: "targets",
+        where: { status: { [Op.ne]: "superseded" } },
         required: false,
         include: [{ model: GoldMeasurementUnit, as: "unit" }],
       },
@@ -4750,7 +4798,11 @@ async function getMonthlyReportOverview(query = {}) {
         as: "targets",
         where: { status: ["approved", "published"] },
         required: false,
-        include: [{ model: GoldMeasurementUnit, as: "unit" }],
+        include: [
+          { model: GoldMeasurementUnit, as: "unit" },
+          { model: User, as: "creator", attributes: ["user_id", "full_name", "email"], required: false },
+          { model: User, as: "reviewer", attributes: ["user_id", "full_name", "email"], required: false },
+        ],
       },
       {
         model: CompanyProductionReport,
@@ -4865,6 +4917,11 @@ async function getMonthlyReportOverview(query = {}) {
         period_start_date: startDate,
         period_end_date: endDate,
         target_quantity: annualTarget,
+        target_version: latestVersion || null,
+        is_target_revised: Boolean(latestVersion && latestVersion > 1),
+        target_updated_by: rootTarget?.reviewer?.full_name || rootTarget?.creator?.full_name || rootTarget?.creator?.email || null,
+        target_updated_at: rootTarget?.updated_at || rootTarget?.created_at || null,
+        target_revision_reason: rootTarget?.revision_reason || null,
         actual_reported: validReports.length > 0 ? actualSum : null,
         variance,
         performance_percent: perfPct,
@@ -4946,6 +5003,11 @@ async function getMonthlyReportOverview(query = {}) {
         period_start_date: p.start_date,
         period_end_date: p.end_date,
         target_quantity: monthlyTarget,
+        target_version: latestVersion || null,
+        is_target_revised: Boolean(latestVersion && latestVersion > 1),
+        target_updated_by: (monthTargetRow || rootTarget)?.reviewer?.full_name || (monthTargetRow || rootTarget)?.creator?.full_name || (monthTargetRow || rootTarget)?.creator?.email || null,
+        target_updated_at: (monthTargetRow || rootTarget)?.updated_at || (monthTargetRow || rootTarget)?.created_at || null,
+        target_revision_reason: (monthTargetRow || rootTarget)?.revision_reason || null,
         actual_reported: actualReported,
         variance,
         performance_percent: perfPct,
@@ -5433,7 +5495,11 @@ async function buildReportingMatrixDataset(query = {}) {
             assignment_id: assignmentIds,
             status: ["approved", "published"],
           },
-          include: [{ model: GoldMeasurementUnit, as: "unit" }],
+          include: [
+            { model: GoldMeasurementUnit, as: "unit" },
+            { model: User, as: "creator", attributes: ["user_id", "full_name", "email"], required: false },
+            { model: User, as: "reviewer", attributes: ["user_id", "full_name", "email"], required: false },
+          ],
           order: [["version_number", "DESC"]],
         }),
         CompanyProductionReport.findAll({
@@ -5630,6 +5696,11 @@ async function buildReportingMatrixDataset(query = {}) {
       user_count: userCount,
       has_user: userCount > 0,
       annual_target: reportingMode === "document_only" ? null : annualTarget,
+      target_version: reportingMode === "document_only" ? null : latestVersion,
+      is_target_revised: reportingMode === "document_only" ? false : Boolean(latestVersion && latestVersion > 1),
+      target_updated_by: rootTarget?.reviewer?.full_name || rootTarget?.creator?.full_name || rootTarget?.creator?.email || null,
+      target_updated_at: rootTarget?.updated_at || rootTarget?.created_at || null,
+      target_revision_reason: rootTarget?.revision_reason || null,
       target_to_date: reportingMode === "document_only" ? null : targetToDate,
       approved_to_date: reportingMode === "document_only" ? null : approvedToDate,
       pace_percent: pacePercent,
