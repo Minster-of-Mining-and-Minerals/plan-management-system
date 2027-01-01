@@ -1031,7 +1031,7 @@ async function reconcilePendingReports({ sectorId = null, io = null, autoApprove
 
       // No parent approver left in chain; check sector validators
       const validators = reportSectorId ? await getCachedSectorValidators(reportSectorId) : [];
-      if (validators.length > 0 || !autoApproveOrphaned) {
+      if (validators.length > 0) {
         await recordReview(
           report,
           "rerouted",
@@ -1071,19 +1071,23 @@ async function reconcilePendingReports({ sectorId = null, io = null, autoApprove
         continue;
       }
 
-      // Neither approvers nor validators remain and autoApproveOrphaned is enabled
+      // Neither approvers nor sector validators remain -> finalize as approved
       await recordReview(
         report,
         "auto_approved",
         null,
-        "Auto-approved after gate reconciliation (no active approvers or validators remain).",
+        "Auto-approved after gate reconciliation (no active approvers or sector validators remain).",
         null,
         null
       );
       await report.update({
         review_status: REVIEW_STATUS.APPROVED,
         approver_structure_id: null,
-        reviewed_at: new Date(),
+        reviewed_at: report.reviewed_at || new Date(),
+        has_approved_snapshot: true,
+        approved_submission_type: report.submission_type,
+        approved_reported_actual: report.reported_actual,
+        approved_achievement_percent: report.achievement_percent,
       });
       autoApproved += 1;
     } else if (report.review_status === REVIEW_STATUS.PENDING_VALIDATION) {
@@ -1130,24 +1134,26 @@ async function reconcilePendingReports({ sectorId = null, io = null, autoApprove
         }
       }
 
-      if (autoApproveOrphaned) {
-        const validators = reportSectorId ? await getCachedSectorValidators(reportSectorId) : [];
-        if (validators.length === 0) {
-          await recordReview(
-            report,
-            "auto_approved",
-            null,
-            "Auto-approved after gate reconciliation (no active sector validators remain).",
-            null,
-            null
-          );
-          await report.update({
-            review_status: REVIEW_STATUS.APPROVED,
-            approver_structure_id: null,
-            reviewed_at: new Date(),
-          });
-          autoApproved += 1;
-        }
+      const validators = reportSectorId ? await getCachedSectorValidators(reportSectorId) : [];
+      if (validators.length === 0) {
+        await recordReview(
+          report,
+          "auto_approved",
+          null,
+          "Auto-approved after gate reconciliation (no active sector validators remain).",
+          null,
+          null
+        );
+        await report.update({
+          review_status: REVIEW_STATUS.APPROVED,
+          approver_structure_id: null,
+          reviewed_at: report.reviewed_at || new Date(),
+          has_approved_snapshot: true,
+          approved_submission_type: report.submission_type,
+          approved_reported_actual: report.reported_actual,
+          approved_achievement_percent: report.achievement_percent,
+        });
+        autoApproved += 1;
       }
     }
   }
